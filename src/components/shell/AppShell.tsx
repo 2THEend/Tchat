@@ -1051,6 +1051,7 @@ export function AppShell() {
               setActiveGroupSpace(null);
               setCurrentPlace(place);
             }} 
+            incomingRequestsCount={incomingCount}
           />
         )}
       </main>

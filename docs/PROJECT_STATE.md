@@ -13,22 +13,27 @@
 
 ## Current Stage
 
-**Global Incoming Calls + Presence Truthfulness Implemented & Verified (Automated).**
-- **Global Incoming Call Detection (`AppShell` + Calls Domain)**:
-  - Added `TchatCallerProfile` and `TchatIncomingCall` types in `src/domains/calls/types.ts`.
-  - Added `isPendingIncomingCallForUser`, `getCallEventDedupeKey`, and `resolveGlobalIncomingCallState` in `src/domains/calls/validation.ts` for strict recipient isolation, expiration validation, and duplicate realtime event suppression.
-  - Added `getPendingIncomingCallForUser(userId)` in `src/domains/calls/callsService.ts` to query pending incoming calls for the authenticated recipient, execute authoritative server-side lazy expiration checks via `get_active_call_for_conversation`, and enrich with caller profile metadata.
-  - Added `subscribeToUserIncomingCalls(userId, handlers)` in `src/domains/calls/realtime.ts` listening to `public.calls` (`recipient_id=eq.${userId}`) with duplicate-subscription prevention, event deduplication, reconnect state resynchronization, and idempotent cleanup on logout/account switch/unmount.
-  - Created `src/components/conversations/calls/GlobalIncomingCallBanner.tsx` and mounted it in `src/components/shell/AppShell.tsx` so incoming calls appear regardless of which Tchat screen (Home, Feed, Profile, Connections, Groups) is open.
-  - **Accept** uses `respondToCall(call.id, 'accept')` and hands off directly into `ConversationView` + `ActiveCallSession` (`WebRTCCallManager`) without duplicating WebRTC logic.
-  - **Decline** uses `respondToCall(call.id, 'decline')` and immediately dismisses the global prompt.
-- **Presence Truthfulness**:
-  - Removed the deceptive static green presence indicator (`bg-emerald-400`) from `src/components/shell/AppShell.tsx` (`#app-status-header`).
-  - Removed the deceptive static pulsing green indicator (`bg-emerald-400 animate-pulse`) from `src/components/foundation/FoundationView.tsx`.
+**HomeView UI/UX Implemented & Verified (Automated).**
+- **Home Screen Architecture (`src/components/home/HomeView.tsx`)**:
+  - Implemented the editorial Home header with monospace date kicker (`WEDNESDAY, OCT 28`), elegant headline, and today activity description.
+  - Implemented the compact Action Bar (`HomeActionBar.tsx`) with History counter, Archive counter, live search filtering across conversations/connections, and '+' shortcut for Find People.
+  - Refined Today's Conversations (`TodayConversationsList.tsx`) with square-oriented avatars (`rounded-2xl`), live search filtering, and non-punitive continuity streak indicators (active flame vs. dormant clock preserving progress).
+- **Genuine Realtime Presence (`src/domains/presence/`, `ActivePresenceStrip.tsx`, `ActiveContactActionModal.tsx`)**:
+  - Built authentic Supabase Realtime presence service (`tchat:global_presence`) with tracking, cleanup, and mutual connection filtering (`filterMutualActiveConnections`).
+  - Active presence strip displays only confirmed mutual connections who are currently connected; disappears when 0 connections are online (zero fabricated or static green indicators).
+  - Tapping an active person opens a lightweight contextual action sheet with Message, Call (with mandatory intentional reason selection via `CallRequestModal`), and View Profile (`OtherUserProfileModal`).
+- **Right-Edge Group Pull-Tab & Full-Screen Space (`GroupPullTab.tsx`, `GroupSpaceDrawer.tsx`)**:
+  - Right-edge vertical handle with swipe-left / tap trigger.
+  - Opens full-screen Group Space showing active temporary groups, lifetime countdowns (1d, 3d, 1w), group creation, and discoverable group browsing.
+- **Expandable Bottom Navigation (`src/components/shell/Navigation.tsx`)**:
+  - Default single-anchor Home button with contextual alert indicator pip.
+  - Long-press / drag reveal expands into Home, Feed, and Profile with touch-release navigation.
+  - Accessible alternative expander button (`ChevronUp`/`ChevronDown`) for tap-only and screen-reader accessibility.
 - **Verification Evidence**:
-  - 28 automated tests in `test/global_incoming_calls_and_presence.test.ts` passing, plus existing call regression suites (`test/calls.test.ts` and `test/calls_webrtc.test.ts`) passing.
-  - TypeScript check (`tsc --noEmit`) and production build (`vite build`) verified clean with 0 errors.
-  - Manual cross-screen Android device testing (Tests A–H) ready for Tonbi's verification.
+  - 15 automated unit & invariant tests passing in `test/home_ui_ux.test.ts`.
+  - 43 tests passing in `test/identity_setup.test.ts`, 41 tests passing in `test/profile.test.ts`, 16 tests passing in `test/connections.test.ts`, 62 tests passing in `test/home_history_archive_separation.test.ts`.
+  - `tsc --noEmit` clean with 0 errors.
+  - `npm run build` production build succeeded.
 
 ---
 
