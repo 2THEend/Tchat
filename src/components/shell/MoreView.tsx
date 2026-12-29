@@ -21,7 +21,7 @@ interface MoreViewProps {
   onOpenConnectionChat: (userId: string, partnerProfile?: TchatConnection['other_user']) => void;
 }
 
-/* Solid, unboxed SF-Symbol-inspired tile marks (~30-32px optical weight) */
+/* Solid, unboxed SF-Symbol-inspired tile marks (~36-38px optical weight) */
 function ProfileTileGlyph({ avatarUrl, name }: { avatarUrl?: string | null; name?: string }) {
   if (avatarUrl) {
     return (
@@ -29,12 +29,12 @@ function ProfileTileGlyph({ avatarUrl, name }: { avatarUrl?: string | null; name
         src={avatarUrl}
         alt={name || 'Profile'}
         referrerPolicy="no-referrer"
-        className="w-[32px] h-[32px] rounded-[9px] object-cover ring-[0.5px] ring-black/10"
+        className="w-[38px] h-[38px] rounded-[11px] object-cover ring-[0.5px] ring-black/10"
       />
     );
   }
   return (
-    <svg width="30" height="30" viewBox="0 0 24 24" fill="#1C1C1E" aria-hidden="true">
+    <svg width="36" height="36" viewBox="0 0 24 24" fill="#1C1C1E" aria-hidden="true">
       <circle cx="12" cy="8.25" r="4.25" />
       <path d="M4.5 19.25c0-3.5 3.35-5.75 7.5-5.75s7.5 2.25 7.5 5.75a1.25 1.25 0 0 1-1.25 1.25H5.75A1.25 1.25 0 0 1 4.5 19.25Z" />
     </svg>
@@ -43,7 +43,7 @@ function ProfileTileGlyph({ avatarUrl, name }: { avatarUrl?: string | null; name
 
 function ConnectionsTileGlyph() {
   return (
-    <svg width="32" height="32" viewBox="0 0 24 24" fill="#007AFF" aria-hidden="true">
+    <svg width="38" height="38" viewBox="0 0 24 24" fill="#007AFF" aria-hidden="true">
       <circle cx="8.75" cy="8.5" r="3.5" />
       <path d="M2.5 18.75c0-2.95 2.75-4.85 6.25-4.85s6.25 1.9 6.25 4.85a1 1 0 0 1-1 1H3.5a1 1 0 0 1-1-1Z" />
       <circle cx="16.5" cy="9.25" r="2.75" opacity="0.52" />
@@ -55,7 +55,7 @@ function ConnectionsTileGlyph() {
 function RequestsTileGlyph() {
   // Clean solid envelope mark — reads as connection request/invite, not download or alert bell
   return (
-    <svg width="30" height="30" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+    <svg width="36" height="36" viewBox="0 0 24 24" fill="none" aria-hidden="true">
       <rect x="2.25" y="5" width="19.5" height="14" rx="3.2" fill="#EA580C" />
       <path
         d="M3.6 6.8 11.15 12.2a1.45 1.45 0 0 0 1.7 0l7.55-5.4"
@@ -70,7 +70,7 @@ function RequestsTileGlyph() {
 
 function FindPeopleTileGlyph() {
   return (
-    <svg width="31" height="31" viewBox="0 0 24 24" fill="#189E68" aria-hidden="true">
+    <svg width="37" height="37" viewBox="0 0 24 24" fill="#189E68" aria-hidden="true">
       <circle cx="9.75" cy="8.25" r="3.75" />
       <path d="M3 19c0-3.15 3.02-5.25 6.75-5.25S16.5 15.85 16.5 19a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1Z" />
       <path
@@ -79,6 +79,16 @@ function FindPeopleTileGlyph() {
       />
     </svg>
   );
+}
+
+function triggerTapHaptic() {
+  try {
+    if (typeof navigator !== 'undefined' && typeof navigator.vibrate === 'function') {
+      navigator.vibrate(10);
+    }
+  } catch {
+    // Ignore browsers that disallow programmatic vibration
+  }
 }
 
 export const MoreView: React.FC<MoreViewProps> = ({
@@ -263,17 +273,20 @@ export const MoreView: React.FC<MoreViewProps> = ({
                 key={tile.id}
                 id={tile.id}
                 type="button"
-                onClick={tile.onClick}
-                className="p-[18px] rounded-[22px] ios-tile hover:bg-[#FAFAFC] flex flex-col items-start justify-between h-[116px] text-left transition-colors cursor-pointer active:scale-[0.98] active:bg-neutral-100"
+                onClick={() => {
+                  triggerTapHaptic();
+                  tile.onClick();
+                }}
+                className="p-5 rounded-[24px] ios-tile hover:bg-[#FAFAFC] flex flex-col items-start justify-between aspect-[1.08/1] min-h-[144px] text-left transition-[transform,opacity,background-color] duration-[120ms] ease-out cursor-pointer active:scale-[0.97] active:opacity-85 active:bg-neutral-100"
               >
                 <div className="w-full flex items-center justify-between gap-2">
-                  <span className="text-[16px] font-semibold tracking-[-0.015em] text-neutral-900 leading-tight truncate">
+                  <span className="text-[16px] font-semibold tracking-[-0.02em] text-neutral-900 leading-tight truncate">
                     {tile.title}
                   </span>
                   {tile.badgeCount > 0 && (
                     <span
                       aria-label={`${tile.badgeCount} pending`}
-                      className="min-w-[20px] h-[20px] px-1.5 rounded-full bg-orange-600 text-white text-[11px] font-semibold flex items-center justify-center shrink-0 tabular-nums"
+                      className="min-w-[21px] h-[21px] px-1.5 rounded-full bg-[#FF3B30] text-white text-[11px] font-semibold flex items-center justify-center shrink-0 tabular-nums"
                     >
                       {tile.badgeCount}
                     </span>
