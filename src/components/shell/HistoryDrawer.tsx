@@ -164,7 +164,7 @@ export const HistoryDrawer: React.FC<HistoryDrawerProps> = ({
       <aside
         id="history-drawer-panel"
         onClick={(e) => e.stopPropagation()}
-        className="w-[84%] max-w-[330px] h-full bg-[#F6F5F2] text-stone-900 flex flex-col border-r border-stone-200/80 shadow-[8px_0_32px_rgba(0,0,0,0.12)] pt-[max(1rem,env(safe-area-inset-top,0px))] pb-[max(1rem,env(safe-area-inset-bottom,0px))]"
+        className="w-[84%] max-w-[330px] h-full bg-[#F2F2F5] text-neutral-900 flex flex-col border-r border-black/[0.06] shadow-[8px_0_32px_rgba(0,0,0,0.12)] pt-[max(1rem,env(safe-area-inset-top,0px))] pb-[max(1rem,env(safe-area-inset-bottom,0px))]"
       >
         {/* Top Segmented Header: Chats (History) & Archive */}
         <div className="px-4 pb-3 flex items-center justify-between gap-2 shrink-0">

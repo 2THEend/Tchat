@@ -48,7 +48,7 @@ export const GroupsHubView: React.FC<GroupsHubViewProps> = ({
   return (
     <div
       id="groups-hub-view"
-      className="flex-1 overflow-y-auto bg-[#F6F5F2] text-stone-900 px-5 pt-4 pb-28 space-y-6"
+      className="flex-1 overflow-y-auto bg-[#F2F2F5] text-neutral-900 px-5 pt-4 pb-28 space-y-6"
     >
       {/* Heading */}
       <header className="space-y-1">

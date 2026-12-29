@@ -143,7 +143,7 @@ export const FeedView: React.FC<FeedViewProps> = ({
   return (
     <div
       id="feed-view-container"
-      className="flex-1 overflow-y-auto bg-[#F6F5F2] text-stone-900 px-5 pt-4 pb-28 space-y-6"
+      className="flex-1 overflow-y-auto bg-[#F2F2F5] text-neutral-900 px-5 pt-4 pb-28 space-y-6"
     >
       {/* 1. Header with Refresh */}
       <div className="flex items-start justify-between gap-3">

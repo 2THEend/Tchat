@@ -286,7 +286,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
   return (
     <div
       id="profile-view-container"
-      className="flex-1 overflow-y-auto bg-[#F6F5F2] text-stone-900 px-5 pt-4 pb-28 space-y-5"
+      className="flex-1 overflow-y-auto bg-[#F2F2F5] text-neutral-900 px-5 pt-4 pb-28 space-y-5"
     >
       {/* View Title & Action */}
       <div className="flex items-start justify-between gap-3">

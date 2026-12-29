@@ -617,6 +617,34 @@ export function AppShell() {
     setCurrentPlace('home');
   };
 
+  // Sync browser/OS status bar color dynamically with active surface polarity
+  const isLightChromeActive =
+    Boolean(session || profile) &&
+    !isPasswordRecovery &&
+    !schemaPending &&
+    !(account && (account.status === 'suspended' || account.status === 'deactivated')) &&
+    Boolean(profile) &&
+    !activeConversation &&
+    !isCreatingGroup &&
+    !viewingGroup &&
+    !selectedGroupId &&
+    !activeGroupSpace &&
+    !isViewingConnections;
+
+  useEffect(() => {
+    const color = isLightChromeActive ? '#F2F2F5' : '#0c0a09';
+    document.documentElement.style.backgroundColor = color;
+    document.body.style.backgroundColor = color;
+    const metaTheme = document.querySelector('meta[name="theme-color"]');
+    if (metaTheme) {
+      metaTheme.setAttribute('content', color);
+    }
+    const metaApple = document.querySelector('meta[name="apple-mobile-web-app-status-bar-style"]');
+    if (metaApple) {
+      metaApple.setAttribute('content', isLightChromeActive ? 'default' : 'black-translucent');
+    }
+  }, [isLightChromeActive]);
+
   // 1. Initializing state (Only block if we have NO cached profile and NO session resolved yet)
   if (isInitializing && !profile) {
     return (
@@ -870,7 +898,7 @@ export function AppShell() {
       id="app-viewport-root"
       className={`w-full h-full min-h-screen flex items-center justify-center sm:p-4 transition-colors duration-200 ${
         isLightShellPlace
-          ? 'bg-[#ECEAE5] selection:bg-stone-200'
+          ? 'bg-[#E5E5EA] selection:bg-stone-200'
           : 'bg-stone-950 selection:bg-stone-800'
       }`}
     >
@@ -878,16 +906,16 @@ export function AppShell() {
         id="app-shell-container"
         className={`w-full h-full min-h-screen sm:min-h-0 sm:h-[844px] sm:max-w-md landscape:h-full landscape:max-w-none flex flex-col relative sm:rounded-[40px] sm:border sm:shadow-2xl overflow-hidden transition-colors duration-200 ${
           isLightShellPlace
-            ? 'bg-[#F6F5F2] text-stone-900 sm:border-black/[0.08] sm:shadow-black/15'
+            ? 'bg-[#F2F2F5] text-neutral-900 sm:border-black/[0.08] sm:shadow-black/15'
             : 'bg-stone-950 text-stone-100 sm:border-stone-800/70 sm:shadow-black'
         }`}
       >
-        {/* Top Header (quiet iOS circular buttons; hidden inside conversations, connections, and group sub-views) */}
+        {/* Top Header (quiet iOS Liquid Glass circular buttons; hidden inside conversations, connections, and group sub-views) */}
         {isInTopLevelPlace && (
           <header 
             id="app-status-header"
             className={`w-full pt-[max(0.75rem,env(safe-area-inset-top,0px))] px-4 pb-2 flex items-center justify-between select-none z-20 shrink-0 ${
-              isLightShellPlace ? 'bg-[#F6F5F2] text-stone-900' : 'bg-stone-950 text-stone-100'
+              isLightShellPlace ? 'bg-[#F2F2F5] text-neutral-900' : 'bg-stone-950 text-stone-100'
             }`}
           >
             {/* Left: Menu (=) opens History Drawer, or Back when viewing Profile from More */}
@@ -897,7 +925,7 @@ export function AppShell() {
                 type="button"
                 onClick={() => setCurrentPlace('more')}
                 aria-label="Back to More"
-                className="w-10 h-10 rounded-full bg-white/90 hover:bg-white border border-black/[0.06] text-stone-800 shadow-[0_2px_10px_rgba(0,0,0,0.05)] flex items-center justify-center transition-colors cursor-pointer active:scale-95"
+                className="w-10 h-10 rounded-full ios-glass flex items-center justify-center text-neutral-900 transition-transform cursor-pointer active:scale-95"
               >
                 <ArrowLeft className="w-[18px] h-[18px]" />
               </button>
@@ -908,9 +936,9 @@ export function AppShell() {
                 onClick={() => openHistoryDrawer('chats', false)}
                 aria-label="Open chats and archive drawer"
                 title="Chats and archive"
-                className={`w-10 h-10 rounded-full flex items-center justify-center transition-colors cursor-pointer active:scale-95 ${
+                className={`w-10 h-10 rounded-full flex items-center justify-center transition-transform cursor-pointer active:scale-95 ${
                   isLightShellPlace
-                    ? 'bg-white/90 hover:bg-white border border-black/[0.06] text-stone-800 shadow-[0_2px_10px_rgba(0,0,0,0.05)]'
+                    ? 'ios-glass text-neutral-900'
                     : 'bg-stone-900/90 hover:bg-stone-800 border border-stone-800 text-stone-200'
                 }`}
               >
@@ -924,7 +952,7 @@ export function AppShell() {
                   <path
                     d="M3 6.25H15M3 11.75H10.5"
                     stroke="currentColor"
-                    strokeWidth="1.75"
+                    strokeWidth="1.85"
                     strokeLinecap="round"
                   />
                 </svg>
@@ -934,12 +962,12 @@ export function AppShell() {
             {/* Center: Quiet label on Home / Profile only */}
             <div className="flex items-center justify-center min-w-0">
               {currentPlace === 'home' && (
-                <span className="text-sm font-semibold tracking-tight text-stone-900 whitespace-nowrap">
+                <span className="text-sm font-semibold tracking-tight text-neutral-900 whitespace-nowrap">
                   Tchat
                 </span>
               )}
               {currentPlace === 'profile' && (
-                <span className="text-sm font-semibold tracking-tight text-stone-900 whitespace-nowrap">
+                <span className="text-sm font-semibold tracking-tight text-neutral-900 whitespace-nowrap">
                   Profile
                 </span>
               )}
@@ -956,9 +984,9 @@ export function AppShell() {
                     onClick={() => openHistoryDrawer('chats', true)}
                     aria-label="Search chats"
                     title="Search chats"
-                    className="w-10 h-10 rounded-full bg-white/90 hover:bg-white border border-black/[0.06] text-stone-800 shadow-[0_2px_10px_rgba(0,0,0,0.05)] flex items-center justify-center transition-colors cursor-pointer active:scale-95"
+                    className="w-10 h-10 rounded-full ios-glass flex items-center justify-center text-neutral-900 transition-transform cursor-pointer active:scale-95"
                   >
-                    <Search className="w-[17px] h-[17px]" />
+                    <Search className="w-[17px] h-[17px] stroke-[2]" />
                   </button>
                 </>
               )}
@@ -969,9 +997,9 @@ export function AppShell() {
                   onClick={() => setIsDiscoveringGroups(true)}
                   aria-label="Browse discoverable groups"
                   title="Browse groups"
-                  className="w-10 h-10 rounded-full bg-white/90 hover:bg-white border border-black/[0.06] text-stone-800 shadow-[0_2px_10px_rgba(0,0,0,0.05)] flex items-center justify-center transition-colors cursor-pointer active:scale-95"
+                  className="w-10 h-10 rounded-full ios-glass flex items-center justify-center text-neutral-900 transition-transform cursor-pointer active:scale-95"
                 >
-                  <Compass className="w-[18px] h-[18px]" />
+                  <Compass className="w-[18px] h-[18px] stroke-[1.9]" />
                 </button>
               )}
               {currentPlace === 'more' && (
@@ -981,9 +1009,9 @@ export function AppShell() {
                   onClick={() => setCurrentPlace('profile')}
                   aria-label="Account and profile"
                   title="Account and profile"
-                  className="w-10 h-10 rounded-full bg-white/90 hover:bg-white border border-black/[0.06] text-stone-800 shadow-[0_2px_10px_rgba(0,0,0,0.05)] flex items-center justify-center transition-colors cursor-pointer active:scale-95"
+                  className="w-10 h-10 rounded-full ios-glass flex items-center justify-center text-neutral-900 transition-transform cursor-pointer active:scale-95"
                 >
-                  <Settings className="w-[18px] h-[18px]" />
+                  <Settings className="w-[18px] h-[18px] stroke-[1.85]" />
                 </button>
               )}
               {(currentPlace === 'feed' || currentPlace === 'profile') && (
@@ -1150,6 +1178,8 @@ export function AppShell() {
               archivedCount={archivedCount}
               conversations={conversations}
               connections={connectionsList}
+              userAvatarUrl={profile.avatar_url}
+              userName={profile.display_name || profile.username}
               onOpenProfile={() => setCurrentPlace('profile')}
               onOpenConnections={() => handleOpenConnections(incomingCount > 0 ? 'incoming' : 'connections')}
               onFindPeople={() => setIsFindingPeople(true)}

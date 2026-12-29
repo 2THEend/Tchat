@@ -1,10 +1,7 @@
 import React, { useMemo, useState } from 'react';
 import {
-  Archive,
   Search,
   User as UserIcon,
-  UserPlus,
-  Users,
   X,
 } from 'lucide-react';
 import { TchatConversation } from '../../domains/conversations/types';
@@ -16,6 +13,8 @@ interface MoreViewProps {
   archivedCount: number;
   conversations: TchatConversation[];
   connections: TchatConnection[];
+  userAvatarUrl?: string | null;
+  userName?: string;
   onOpenProfile: () => void;
   onOpenConnections: () => void;
   onFindPeople: () => void;
@@ -24,12 +23,68 @@ interface MoreViewProps {
   onOpenConnectionChat: (userId: string, partnerProfile?: TchatConnection['other_user']) => void;
 }
 
+/* Solid, unboxed SF-Symbol-inspired tile marks — no pastel icon wrappers */
+function ProfileTileGlyph({ avatarUrl, name }: { avatarUrl?: string | null; name?: string }) {
+  if (avatarUrl) {
+    return (
+      <img
+        src={avatarUrl}
+        alt={name || 'Profile'}
+        referrerPolicy="no-referrer"
+        className="w-[24px] h-[24px] rounded-[7px] object-cover ring-[0.5px] ring-black/10"
+      />
+    );
+  }
+  return (
+    <svg width="22" height="22" viewBox="0 0 24 24" fill="#1C1C1E" aria-hidden="true">
+      <circle cx="12" cy="8.25" r="4.25" />
+      <path d="M4.5 19.25c0-3.5 3.35-5.75 7.5-5.75s7.5 2.25 7.5 5.75a1.25 1.25 0 0 1-1.25 1.25H5.75A1.25 1.25 0 0 1 4.5 19.25Z" />
+    </svg>
+  );
+}
+
+function ConnectionsTileGlyph() {
+  return (
+    <svg width="23" height="23" viewBox="0 0 24 24" fill="#007AFF" aria-hidden="true">
+      <circle cx="8.75" cy="8.5" r="3.5" />
+      <path d="M2.5 18.75c0-2.95 2.75-4.85 6.25-4.85s6.25 1.9 6.25 4.85a1 1 0 0 1-1 1H3.5a1 1 0 0 1-1-1Z" />
+      <circle cx="16.5" cy="9.25" r="2.75" opacity="0.52" />
+      <path d="M16.25 13.75c2.75 0 5.25 1.5 5.25 4.1a.9.9 0 0 1-.9.9h-4.1c-.13-1.93-.95-3.44-2.16-4.54a7.7 7.7 0 0 1 1.91-.46Z" opacity="0.52" />
+    </svg>
+  );
+}
+
+function FindPeopleTileGlyph() {
+  return (
+    <svg width="23" height="23" viewBox="0 0 24 24" fill="#189E68" aria-hidden="true">
+      <circle cx="9.75" cy="8.25" r="3.75" />
+      <path d="M3 19c0-3.15 3.02-5.25 6.75-5.25S16.5 15.85 16.5 19a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1Z" />
+      <path
+        d="M19.25 7.5a.9.9 0 0 1 .9.9v1.85H22a.9.9 0 0 1 0 1.8h-1.85v1.85a.9.9 0 0 1-1.8 0v-1.85H16.5a.9.9 0 0 1 0-1.8h1.85V8.4a.9.9 0 0 1 .9-.9Z"
+        opacity="0.9"
+      />
+    </svg>
+  );
+}
+
+function ArchiveTileGlyph() {
+  return (
+    <svg width="22" height="22" viewBox="0 0 24 24" fill="#D97706" aria-hidden="true">
+      <rect x="2.5" y="4" width="19" height="4.5" rx="1.6" />
+      <path d="M4.25 9.8h15.5v8.2a2.5 2.5 0 0 1-2.5 2.5H6.75a2.5 2.5 0 0 1-2.5-2.5V9.8Z" opacity="0.88" />
+      <rect x="9.5" y="12.7" width="5" height="1.75" rx="0.875" fill="#FFFFFF" />
+    </svg>
+  );
+}
+
 export const MoreView: React.FC<MoreViewProps> = ({
   connectionsCount,
   incomingRequestsCount,
   archivedCount,
   conversations,
   connections,
+  userAvatarUrl,
+  userName,
   onOpenProfile,
   onOpenConnections,
   onFindPeople,
@@ -75,40 +130,38 @@ export const MoreView: React.FC<MoreViewProps> = ({
     {
       id: 'more-tile-profile',
       title: 'Profile',
-      subtitle: 'Identity & account',
-      icon: UserIcon,
-      iconColor: 'text-stone-700',
-      iconBg: 'bg-stone-100',
+      meta: null as string | null,
+      alertDot: false,
+      glyph: <ProfileTileGlyph avatarUrl={userAvatarUrl} name={userName} />,
       onClick: onOpenProfile,
     },
     {
       id: 'more-tile-connections',
       title: 'Connections',
-      subtitle:
+      meta:
         incomingRequestsCount > 0
-          ? `${incomingRequestsCount} pending request${incomingRequestsCount === 1 ? '' : 's'}`
-          : `${connectionsCount} connected`,
-      icon: Users,
-      iconColor: 'text-sky-600',
-      iconBg: 'bg-sky-50',
+          ? String(incomingRequestsCount)
+          : connectionsCount > 0
+          ? String(connectionsCount)
+          : null,
+      alertDot: incomingRequestsCount > 0,
+      glyph: <ConnectionsTileGlyph />,
       onClick: onOpenConnections,
     },
     {
       id: 'more-tile-find-people',
       title: 'Find People',
-      subtitle: 'Connect with context',
-      icon: UserPlus,
-      iconColor: 'text-emerald-600',
-      iconBg: 'bg-emerald-50',
+      meta: null as string | null,
+      alertDot: false,
+      glyph: <FindPeopleTileGlyph />,
       onClick: onFindPeople,
     },
     {
       id: 'more-tile-archive',
       title: 'Archive',
-      subtitle: `${archivedCount} saved thread${archivedCount === 1 ? '' : 's'}`,
-      icon: Archive,
-      iconColor: 'text-amber-600',
-      iconBg: 'bg-amber-50',
+      meta: archivedCount > 0 ? String(archivedCount) : null,
+      alertDot: false,
+      glyph: <ArchiveTileGlyph />,
       onClick: onOpenArchive,
     },
   ];
@@ -116,22 +169,22 @@ export const MoreView: React.FC<MoreViewProps> = ({
   return (
     <div
       id="more-view"
-      className="flex-1 flex flex-col min-h-0 bg-[#F6F5F2] text-stone-900 relative"
+      className="flex-1 flex flex-col min-h-0 bg-[#F2F2F5] text-neutral-900 relative"
     >
-      {/* Scrollable 2-Column Tile Grid or Search Results */}
-      <div className="flex-1 overflow-y-auto px-5 pt-4 pb-36">
+      {/* Scrollable 2-Column Flat Tile Grid or Search Results */}
+      <div className="flex-1 overflow-y-auto px-4 pt-3 pb-36">
         {hasSearch ? (
-          <div id="more-search-results" className="space-y-4">
-            <div className="flex items-center justify-between px-1 text-xs text-stone-500">
-              <span className="font-medium text-stone-700">Results</span>
+          <div id="more-search-results" className="space-y-3">
+            <div className="flex items-center justify-between px-1 text-xs text-neutral-500">
+              <span className="font-medium text-neutral-700">Results</span>
               <span className="tabular-nums">{totalResults}</span>
             </div>
 
             {totalResults === 0 ? (
-              <div className="p-8 rounded-3xl bg-white border border-black/[0.05] text-center space-y-1">
-                <p className="text-sm font-medium text-stone-800">No matches</p>
-                <p className="text-xs text-stone-500">
-                  Try searching by display name, username, or recent message.
+              <div className="p-8 rounded-[20px] ios-tile text-center space-y-1">
+                <p className="text-sm font-medium text-neutral-800">No matches</p>
+                <p className="text-xs text-neutral-500">
+                  Try a name, username, or recent message.
                 </p>
               </div>
             ) : (
@@ -144,9 +197,9 @@ export const MoreView: React.FC<MoreViewProps> = ({
                       key={`conv-${conv.id}`}
                       type="button"
                       onClick={() => onSelectConversation(conv)}
-                      className="w-full p-3 rounded-2xl bg-white hover:bg-stone-50 border border-black/[0.05] flex items-center gap-3 text-left transition-colors cursor-pointer"
+                      className="w-full p-3 rounded-[18px] ios-tile hover:bg-neutral-50 flex items-center gap-3 text-left transition-colors cursor-pointer"
                     >
-                      <div className="w-10 h-10 rounded-xl bg-stone-100 overflow-hidden shrink-0 flex items-center justify-center text-stone-500">
+                      <div className="w-10 h-10 rounded-xl bg-neutral-100 overflow-hidden shrink-0 flex items-center justify-center text-neutral-500">
                         {p?.avatar_url ? (
                           <img
                             src={p.avatar_url}
@@ -159,10 +212,10 @@ export const MoreView: React.FC<MoreViewProps> = ({
                         )}
                       </div>
                       <div className="flex-1 min-w-0">
-                        <p className="text-sm font-medium text-stone-900 truncate">
+                        <p className="text-sm font-medium text-neutral-900 truncate">
                           {name}
                         </p>
-                        <p className="text-xs text-stone-500 truncate">
+                        <p className="text-xs text-neutral-500 truncate">
                           {conv.is_archived ? 'Archived · ' : ''}
                           {conv.last_message_preview || 'Open conversation'}
                         </p>
@@ -180,9 +233,9 @@ export const MoreView: React.FC<MoreViewProps> = ({
                       key={`conn-${conn.id}`}
                       type="button"
                       onClick={() => onOpenConnectionChat(other.id, other)}
-                      className="w-full p-3 rounded-2xl bg-white hover:bg-stone-50 border border-black/[0.05] flex items-center gap-3 text-left transition-colors cursor-pointer"
+                      className="w-full p-3 rounded-[18px] ios-tile hover:bg-neutral-50 flex items-center gap-3 text-left transition-colors cursor-pointer"
                     >
-                      <div className="w-10 h-10 rounded-xl bg-stone-100 overflow-hidden shrink-0 flex items-center justify-center text-stone-500">
+                      <div className="w-10 h-10 rounded-xl bg-neutral-100 overflow-hidden shrink-0 flex items-center justify-center text-neutral-500">
                         {other.avatar_url ? (
                           <img
                             src={other.avatar_url}
@@ -195,11 +248,11 @@ export const MoreView: React.FC<MoreViewProps> = ({
                         )}
                       </div>
                       <div className="flex-1 min-w-0">
-                        <p className="text-sm font-medium text-stone-900 truncate">
+                        <p className="text-sm font-medium text-neutral-900 truncate">
                           {name}
                         </p>
-                        <p className="text-xs text-stone-500 truncate">
-                          Connection · @{other.username}
+                        <p className="text-xs text-neutral-500 truncate">
+                          @{other.username}
                         </p>
                       </div>
                     </button>
@@ -209,62 +262,63 @@ export const MoreView: React.FC<MoreViewProps> = ({
             )}
           </div>
         ) : (
-          <div className="space-y-6">
-            <div className="grid grid-cols-2 gap-3.5">
-              {tiles.map((tile) => {
-                const Icon = tile.icon;
-                return (
-                  <button
-                    key={tile.id}
-                    id={tile.id}
-                    type="button"
-                    onClick={tile.onClick}
-                    className="p-5 rounded-3xl bg-white hover:bg-stone-50 border border-black/[0.04] shadow-[0_2px_10px_rgba(0,0,0,0.025)] flex flex-col items-start justify-between gap-6 min-h-[124px] text-left transition-all cursor-pointer active:scale-[0.98]"
-                  >
-                    <div className="space-y-1">
-                      <span className="block text-[15px] font-semibold tracking-tight text-stone-900">
-                        {tile.title}
-                      </span>
-                      <span className="block text-xs text-stone-500 tabular-nums">
-                        {tile.subtitle}
-                      </span>
-                    </div>
-
-                    <div
-                      className={`w-9 h-9 rounded-xl ${tile.iconBg} ${tile.iconColor} flex items-center justify-center`}
+          <div className="grid grid-cols-2 gap-3">
+            {tiles.map((tile) => (
+              <button
+                key={tile.id}
+                id={tile.id}
+                type="button"
+                onClick={tile.onClick}
+                className="p-4 rounded-[22px] ios-tile hover:bg-[#FAFAFC] flex flex-col items-start justify-between h-[102px] text-left transition-colors cursor-pointer active:scale-[0.98] active:bg-neutral-100"
+              >
+                <div className="w-full flex items-center justify-between gap-2">
+                  <span className="text-[15px] font-semibold tracking-[-0.015em] text-neutral-900 leading-tight truncate">
+                    {tile.title}
+                  </span>
+                  {tile.meta && (
+                    <span
+                      className={`text-xs font-medium tabular-nums shrink-0 ${
+                        tile.alertDot
+                          ? 'text-amber-700'
+                          : 'text-neutral-400'
+                      }`}
                     >
-                      <Icon className="w-[18px] h-[18px]" />
-                    </div>
-                  </button>
-                );
-              })}
-            </div>
+                      {tile.meta}
+                    </span>
+                  )}
+                </div>
+
+                <div className="flex items-center">
+                  {tile.glyph}
+                </div>
+              </button>
+            ))}
           </div>
         )}
       </div>
 
-      {/* Floating Search Pill sitting directly above the bottom navigation bar (mirrors ChatGPT iOS More view) */}
-      <div className="absolute left-0 right-0 bottom-[calc(4.75rem+env(safe-area-inset-bottom,0px))] px-4 z-20 pointer-events-none">
-        <div className="max-w-sm mx-auto pointer-events-auto">
-          <div className="flex items-center gap-2.5 h-12 px-4 rounded-full bg-white/92 backdrop-blur-xl border border-black/[0.06] shadow-[0_6px_24px_rgba(0,0,0,0.07)]">
-            <Search className="w-[18px] h-[18px] text-stone-400 shrink-0" />
+      {/* Liquid Glass Floating Search Pill aligned with grid rhythm */}
+      <div className="absolute left-0 right-0 bottom-[calc(4.6rem+env(safe-area-inset-bottom,0px))] px-4 z-20 pointer-events-none">
+        <div className="pointer-events-auto">
+          <div className="flex items-center gap-2 h-11 px-4 rounded-full ios-glass">
+            <Search className="w-[17px] h-[17px] text-neutral-500 shrink-0 stroke-[2]" />
             <input
               id="more-search-input"
               type="text"
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
-              placeholder="Search chats & people"
+              placeholder="Search"
               aria-label="Search chats and connections"
-              className="flex-1 bg-transparent text-sm text-stone-900 placeholder-stone-400 focus:outline-none min-w-0"
+              className="flex-1 bg-transparent text-[15px] text-neutral-900 placeholder-neutral-500 focus:outline-none min-w-0"
             />
             {searchQuery && (
               <button
                 type="button"
                 onClick={() => setSearchQuery('')}
                 aria-label="Clear search"
-                className="w-7 h-7 rounded-full flex items-center justify-center text-stone-400 hover:text-stone-700 hover:bg-stone-100 cursor-pointer"
+                className="w-6 h-6 rounded-full flex items-center justify-center text-neutral-500 hover:text-neutral-900 hover:bg-black/[0.06] cursor-pointer"
               >
-                <X className="w-4 h-4" />
+                <X className="w-3.5 h-3.5" />
               </button>
             )}
           </div>

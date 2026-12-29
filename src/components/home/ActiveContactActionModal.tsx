@@ -29,7 +29,7 @@ export const ActiveContactActionModal: React.FC<ActiveContactActionModalProps> =
     >
       <div
         id="active-contact-action-sheet"
-        className="w-full max-w-sm bg-[#F6F5F2] border border-black/[0.06] rounded-t-3xl sm:rounded-3xl p-5 space-y-4 shadow-2xl shadow-black/20 animate-slide-up text-stone-900"
+        className="w-full max-w-sm bg-[#F2F2F5] border border-black/[0.06] rounded-t-3xl sm:rounded-3xl p-5 space-y-4 shadow-2xl shadow-black/20 animate-slide-up text-neutral-900"
         onClick={(e) => e.stopPropagation()}
       >
         {/* Handle for mobile pull/touch */}
