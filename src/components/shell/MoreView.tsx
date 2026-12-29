@@ -84,7 +84,7 @@ function FindPeopleTileGlyph() {
 function triggerTapHaptic() {
   try {
     if (typeof navigator !== 'undefined' && typeof navigator.vibrate === 'function') {
-      navigator.vibrate(10);
+      navigator.vibrate(18);
     }
   } catch {
     // Ignore browsers that disallow programmatic vibration

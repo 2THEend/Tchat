@@ -51,23 +51,23 @@ export const FindPeopleModal: React.FC<FindPeopleModalProps> = ({
     <>
       <div
         id="find-people-modal-backdrop"
-        className="fixed inset-0 z-50 bg-black/75 backdrop-blur-xs flex items-center justify-center p-4 animate-fade-in"
+        className="fixed inset-0 z-50 bg-black/30 backdrop-blur-[3px] flex items-center justify-center p-4 animate-fade-in"
         onClick={onClose}
       >
         <div
           id="find-people-modal"
-          className="w-full max-w-md max-h-[85vh] bg-stone-900 border border-stone-800 rounded-2xl flex flex-col overflow-hidden shadow-2xl"
+          className="w-full max-w-md max-h-[85vh] bg-[#F2F2F5] text-neutral-900 rounded-[26px] flex flex-col overflow-hidden shadow-[0_24px_60px_rgba(0,0,0,0.22)] ring-[0.5px] ring-black/10"
           onClick={(e) => e.stopPropagation()}
         >
           {/* Header */}
-          <div className="flex items-center justify-between p-4 border-b border-stone-800/80 shrink-0">
+          <div className="flex items-center justify-between px-4 py-3.5 shrink-0">
             <div className="flex items-center gap-2.5">
-              <div className="w-8 h-8 rounded-lg bg-stone-800 border border-stone-700/60 flex items-center justify-center text-stone-300">
-                <UserPlus className="w-4 h-4" />
+              <div className="w-9 h-9 rounded-full bg-white ring-[0.5px] ring-black/10 flex items-center justify-center text-[#189E68]">
+                <UserPlus className="w-[18px] h-[18px]" />
               </div>
               <div>
-                <h2 className="text-sm font-semibold text-stone-100">Find People</h2>
-                <p className="text-[11px] text-stone-400">Search members and initiate intentional connections</p>
+                <h2 className="text-[16px] font-semibold tracking-[-0.02em] text-neutral-900">Find People</h2>
+                <p className="text-[12px] text-neutral-500">Connect with a short note</p>
               </div>
             </div>
             <button
@@ -75,7 +75,7 @@ export const FindPeopleModal: React.FC<FindPeopleModalProps> = ({
               type="button"
               onClick={onClose}
               aria-label="Close find people modal"
-              className="w-8 h-8 rounded-lg flex items-center justify-center text-stone-400 hover:text-stone-200 hover:bg-stone-800 transition-colors cursor-pointer"
+              className="w-8 h-8 rounded-full bg-black/[0.06] hover:bg-black/[0.1] flex items-center justify-center text-neutral-600 hover:text-neutral-900 transition-colors cursor-pointer"
             >
               <X className="w-4 h-4" />
             </button>
@@ -83,13 +83,13 @@ export const FindPeopleModal: React.FC<FindPeopleModalProps> = ({
 
           {/* Global Error Banner if any */}
           {sendError && (
-            <div className="mx-4 mt-3 p-2.5 rounded-xl bg-rose-950/40 border border-rose-900/60 text-xs text-rose-300 shrink-0">
+            <div className="mx-4 mb-2 px-3.5 py-2.5 rounded-[16px] bg-rose-50 border border-rose-200/80 text-[13px] text-rose-700 shrink-0">
               {sendError}
             </div>
           )}
 
           {/* Content Body */}
-          <div className="flex-1 overflow-y-auto p-4">
+          <div className="flex-1 overflow-y-auto px-4 pb-5 pt-1">
             <FindPeople
               currentUserId={currentUserId}
               onSendRequest={handleSendRequest}

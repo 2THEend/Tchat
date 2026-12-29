@@ -1,5 +1,14 @@
-import { useState } from 'react';
-import { User, UserMinus, ShieldAlert, AlertCircle, Calendar, MessageSquare } from 'lucide-react';
+import { useMemo, useState } from 'react';
+import {
+  User,
+  MoreHorizontal,
+  MessageCircle,
+  Search,
+  X,
+  AlertCircle,
+  UserMinus,
+  ShieldAlert,
+} from 'lucide-react';
 import { TchatConnection } from '../../domains/connections/types';
 
 interface ConnectionsListProps {
@@ -11,6 +20,16 @@ interface ConnectionsListProps {
   onOpenProfile?: (userId: string) => void;
 }
 
+function triggerTapHaptic() {
+  try {
+    if (typeof navigator !== 'undefined' && typeof navigator.vibrate === 'function') {
+      navigator.vibrate(18);
+    }
+  } catch {
+    // Ignore browsers that block vibration
+  }
+}
+
 export function ConnectionsList({
   connections,
   onUnfriend,
@@ -19,17 +38,40 @@ export function ConnectionsList({
   onOpenConversation,
   onOpenProfile,
 }: ConnectionsListProps) {
-  const [confirmUnfriendId, setConfirmUnfriendId] = useState<string | null>(null);
-  const [confirmBlockId, setConfirmBlockId] = useState<string | null>(null);
+  const [searchQuery, setSearchQuery] = useState('');
+  const [activeConnection, setActiveConnection] = useState<TchatConnection | null>(null);
+  const [confirmMode, setConfirmMode] = useState<'none' | 'unfriend' | 'block'>('none');
   const [processingId, setProcessingId] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+
+  const normalizedQuery = searchQuery.trim().toLowerCase();
+
+  const filteredConnections = useMemo(() => {
+    if (!normalizedQuery) return connections;
+    return connections.filter((conn) => {
+      const other = conn.other_user;
+      return (
+        other?.display_name?.toLowerCase().includes(normalizedQuery) ||
+        other?.username?.toLowerCase().includes(normalizedQuery) ||
+        other?.bio?.toLowerCase().includes(normalizedQuery)
+      );
+    });
+  }, [connections, normalizedQuery]);
+
+  const closeSheet = () => {
+    if (processingId) return;
+    setActiveConnection(null);
+    setConfirmMode('none');
+    setError(null);
+  };
 
   const handleUnfriendConfirm = async (userId: string) => {
     setProcessingId(userId);
     setError(null);
     try {
       await onUnfriend(userId);
-      setConfirmUnfriendId(null);
+      setActiveConnection(null);
+      setConfirmMode('none');
     } catch (err: unknown) {
       const msg = err instanceof Error ? err.message : 'Failed to unfriend.';
       setError(msg);
@@ -43,7 +85,8 @@ export function ConnectionsList({
     setError(null);
     try {
       await onBlock(userId);
-      setConfirmBlockId(null);
+      setActiveConnection(null);
+      setConfirmMode('none');
     } catch (err: unknown) {
       const msg = err instanceof Error ? err.message : 'Failed to block user.';
       setError(msg);
@@ -54,181 +97,321 @@ export function ConnectionsList({
 
   if (connections.length === 0 && !isLoading) {
     return (
-      <div id="connections-empty" className="p-8 text-center rounded-2xl bg-stone-900/30 border border-stone-800/40 space-y-1">
-        <p className="text-xs font-medium text-stone-300">No connections yet</p>
-        <p className="text-[11px] text-stone-400 max-w-xs mx-auto">
-          Tchat connections are intentional 1:1 human relationships. Use "Find People" to search and send a connection request with context.
+      <div
+        id="connections-empty"
+        className="px-6 py-12 text-center rounded-[22px] ios-tile space-y-1.5"
+      >
+        <p className="text-[15px] font-semibold text-neutral-900">No connections yet</p>
+        <p className="text-[13px] text-neutral-500 max-w-[260px] mx-auto leading-relaxed">
+          Use Find People to send a connection request with a short note.
         </p>
       </div>
     );
   }
 
+  const sheetOther = activeConnection?.other_user;
+  const sheetOtherId = sheetOther?.id || activeConnection?.user_a_id || '';
+  const sheetBusy = processingId === sheetOtherId;
+  const sheetConnectedDate = activeConnection
+    ? new Date(activeConnection.created_at).toLocaleDateString(undefined, {
+        month: 'short',
+        year: 'numeric',
+      })
+    : '';
+
   return (
-    <div id="connections-list" className="space-y-3">
-      {error && (
-        <div className="flex items-center gap-1.5 p-3 rounded-xl bg-rose-950/40 border border-rose-900/60 text-xs text-rose-300">
+    <div id="connections-list" className="space-y-4">
+      {/* Calm iOS Contacts-style top search bar */}
+      {connections.length > 0 && (
+        <div className="relative flex items-center gap-2 h-11 px-3.5 rounded-full bg-black/[0.055]">
+          <Search className="w-[17px] h-[17px] text-neutral-500 shrink-0 stroke-[2]" />
+          <input
+            id="connections-search-input"
+            type="text"
+            value={searchQuery}
+            onChange={(e) => setSearchQuery(e.target.value)}
+            placeholder="Search connections"
+            aria-label="Search connections"
+            className="flex-1 bg-transparent text-[15px] text-neutral-900 placeholder-neutral-500 focus:outline-none min-w-0"
+          />
+          {searchQuery && (
+            <button
+              type="button"
+              onClick={() => setSearchQuery('')}
+              aria-label="Clear search"
+              className="w-6 h-6 rounded-full flex items-center justify-center text-neutral-500 hover:text-neutral-900 hover:bg-black/[0.06] cursor-pointer"
+            >
+              <X className="w-3.5 h-3.5" />
+            </button>
+          )}
+        </div>
+      )}
+
+      {error && !activeConnection && (
+        <div className="flex items-center gap-2 px-3.5 py-2.5 rounded-[16px] bg-rose-50 border border-rose-200/80 text-[13px] text-rose-700">
           <AlertCircle className="w-4 h-4 shrink-0" />
           <span>{error}</span>
         </div>
       )}
 
-      {connections.map((conn) => {
-        const other = conn.other_user;
-        const otherId = other?.id || (conn.user_a_id);
-        const isBusy = processingId === otherId;
-        const connectedDate = new Date(conn.created_at).toLocaleDateString(undefined, {
-          month: 'short',
-          year: 'numeric',
-        });
+      {/* Subtle count caption */}
+      <div className="px-2 flex items-center justify-between">
+        <span className="text-[13px] font-medium text-neutral-500">
+          {filteredConnections.length} {filteredConnections.length === 1 ? 'connection' : 'connections'}
+        </span>
+      </div>
 
-        return (
-          <div
-            key={conn.id}
-            id={`connection-card-${conn.id}`}
-            className="p-4 rounded-2xl bg-stone-900/70 border border-stone-800/80 space-y-3"
-          >
-            {/* User Profile Header */}
-            <div className="flex items-start justify-between gap-3">
-              <button
-                type="button"
-                onClick={() => other?.id && onOpenProfile?.(other.id)}
-                className="flex items-center gap-3 min-w-0 text-left cursor-pointer hover:opacity-85 transition-opacity"
-                title={`View ${other?.display_name || other?.username}'s profile`}
+      {/* Inset Grouped White Container (iOS Contacts / Settings pattern) */}
+      {filteredConnections.length === 0 ? (
+        <div className="px-6 py-10 text-center rounded-[22px] ios-tile space-y-1">
+          <p className="text-[15px] font-semibold text-neutral-900">No matches</p>
+          <p className="text-[13px] text-neutral-500">
+            Try another name or @username.
+          </p>
+        </div>
+      ) : (
+        <div className="rounded-[22px] ios-tile overflow-hidden divide-y divide-black/[0.06]">
+          {filteredConnections.map((conn) => {
+            const other = conn.other_user;
+            const otherId = other?.id || conn.user_a_id;
+            const name = other?.display_name || other?.username || 'Tchat Member';
+
+            return (
+              <div
+                key={conn.id}
+                id={`connection-card-${conn.id}`}
+                className="flex items-center gap-3 px-4 py-3.5 transition-colors hover:bg-black/[0.015]"
               >
-                <div className="w-11 h-11 rounded-xl bg-stone-800 border border-stone-700/60 flex items-center justify-center text-stone-300 overflow-hidden shrink-0">
-                  {other?.avatar_url ? (
-                    <img 
-                      src={other.avatar_url} 
-                      alt={other.display_name || other.username} 
-                      className="w-full h-full object-cover" 
+                {/* Clickable Identity Area -> opens profile */}
+                <button
+                  type="button"
+                  onClick={() => {
+                    if (other?.id) {
+                      triggerTapHaptic();
+                      onOpenProfile?.(other.id);
+                    }
+                  }}
+                  className="flex items-center gap-3.5 min-w-0 flex-1 text-left cursor-pointer active:opacity-75 transition-opacity"
+                  title={`View ${name}'s profile`}
+                >
+                  <div className="w-[46px] h-[46px] rounded-[13px] bg-neutral-100 ring-[0.5px] ring-black/10 flex items-center justify-center text-neutral-400 overflow-hidden shrink-0">
+                    {other?.avatar_url ? (
+                      <img
+                        src={other.avatar_url}
+                        alt={name}
+                        referrerPolicy="no-referrer"
+                        className="w-full h-full object-cover"
+                      />
+                    ) : (
+                      <User className="w-5 h-5 text-neutral-400" />
+                    )}
+                  </div>
+
+                  <div className="min-w-0 flex-1">
+                    <div className="text-[15.5px] font-semibold tracking-[-0.015em] text-neutral-900 truncate leading-snug">
+                      {name}
+                    </div>
+                    <div className="text-[13px] text-neutral-500 truncate leading-snug">
+                      @{other?.username || 'member'}
+                    </div>
+                    {other?.bio && (
+                      <p className="text-[12.5px] text-neutral-400 truncate mt-0.5 leading-snug">
+                        {other.bio}
+                      </p>
+                    )}
+                  </div>
+                </button>
+
+                {/* Calm Primary Message + Quiet Overflow Menu */}
+                <div className="flex items-center gap-1.5 shrink-0">
+                  {onOpenConversation && (
+                    <button
+                      id={`btn-message-${otherId}`}
+                      type="button"
+                      onClick={() => {
+                        triggerTapHaptic();
+                        onOpenConversation(otherId, other);
+                      }}
+                      aria-label={`Message ${name}`}
+                      title={`Message ${name}`}
+                      className="w-9 h-9 rounded-full bg-[#007AFF]/[0.11] hover:bg-[#007AFF]/[0.17] text-[#007AFF] flex items-center justify-center transition-all duration-[120ms] cursor-pointer active:scale-95"
+                    >
+                      <MessageCircle className="w-[18px] h-[18px] stroke-[2]" />
+                    </button>
+                  )}
+
+                  <button
+                    id={`btn-connection-menu-${otherId}`}
+                    type="button"
+                    onClick={() => {
+                      triggerTapHaptic();
+                      setError(null);
+                      setConfirmMode('none');
+                      setActiveConnection(conn);
+                    }}
+                    aria-label={`More options for ${name}`}
+                    title={`Options for ${name}`}
+                    className="w-9 h-9 rounded-full text-neutral-400 hover:text-neutral-700 hover:bg-black/[0.05] flex items-center justify-center transition-all duration-[120ms] cursor-pointer active:scale-95"
+                  >
+                    <MoreHorizontal className="w-[18px] h-[18px] stroke-[2]" />
+                  </button>
+                </div>
+              </div>
+            );
+          })}
+        </div>
+      )}
+
+      {/* Native iOS Action Sheet (keeps Unfriend & Block calm and out of the main list) */}
+      {activeConnection && (
+        <div
+          id="connection-action-sheet"
+          className="absolute inset-0 z-40 flex flex-col justify-end p-3 bg-black/25 backdrop-blur-[2px]"
+          onClick={closeSheet}
+        >
+          <div
+            className="w-full space-y-2 pb-[env(safe-area-inset-bottom,0px)]"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="rounded-[22px] bg-white/95 backdrop-blur-2xl shadow-[0_14px_40px_rgba(0,0,0,0.16)] overflow-hidden divide-y divide-black/[0.07]">
+              {/* Person Header + Quiet Metadata */}
+              <div className="px-5 py-4 flex items-center gap-3.5">
+                <div className="w-11 h-11 rounded-[12px] bg-neutral-100 ring-[0.5px] ring-black/10 overflow-hidden shrink-0 flex items-center justify-center text-neutral-400">
+                  {sheetOther?.avatar_url ? (
+                    <img
+                      src={sheetOther.avatar_url}
+                      alt={sheetOther.display_name || sheetOther.username}
+                      referrerPolicy="no-referrer"
+                      className="w-full h-full object-cover"
                     />
                   ) : (
-                    <User className="w-5 h-5 text-stone-400" />
+                    <User className="w-5 h-5" />
                   )}
                 </div>
-
-                <div className="min-w-0">
-                  <div className="text-xs font-semibold text-stone-100 truncate">
-                    {other?.display_name || other?.username || 'Tchat Member'}
-                  </div>
-                  <div className="text-[11px] font-mono text-stone-400">
-                    @{other?.username || 'member'}
-                  </div>
+                <div className="min-w-0 flex-1">
+                  <p className="text-[15.5px] font-semibold text-neutral-900 truncate">
+                    {sheetOther?.display_name || sheetOther?.username || 'Tchat Member'}
+                  </p>
+                  <p className="text-[12.5px] text-neutral-500 truncate">
+                    @{sheetOther?.username || 'member'} · Connected {sheetConnectedDate}
+                  </p>
                 </div>
-              </button>
-
-              <div className="flex items-center gap-1 text-[10px] text-stone-400 font-mono shrink-0">
-                <Calendar className="w-3 h-3 text-stone-400" />
-                <span>Connected {connectedDate}</span>
               </div>
+
+              {error && (
+                <div className="px-5 py-2.5 bg-rose-50 text-[12.5px] text-rose-700 flex items-center gap-2">
+                  <AlertCircle className="w-4 h-4 shrink-0" />
+                  <span>{error}</span>
+                </div>
+              )}
+
+              {confirmMode === 'unfriend' ? (
+                <div className="px-5 py-4 space-y-3 text-center">
+                  <p className="text-[15px] font-semibold text-neutral-900">
+                    Remove @{sheetOther?.username}?
+                  </p>
+                  <p className="text-[13px] text-neutral-500 leading-relaxed">
+                    They will not be blocked and you can reconnect later with a new request.
+                  </p>
+                  <button
+                    id={`btn-confirm-unfriend-${sheetOtherId}`}
+                    type="button"
+                    disabled={sheetBusy}
+                    onClick={() => handleUnfriendConfirm(sheetOtherId)}
+                    className="w-full py-3 rounded-[14px] bg-[#FF3B30] hover:bg-[#E0332A] text-white text-[15px] font-semibold transition-colors cursor-pointer disabled:opacity-50"
+                  >
+                    {sheetBusy ? 'Removing...' : 'Confirm Remove'}
+                  </button>
+                </div>
+              ) : confirmMode === 'block' ? (
+                <div className="px-5 py-4 space-y-3 text-center">
+                  <p className="text-[15px] font-semibold text-neutral-900">
+                    Block @{sheetOther?.username}?
+                  </p>
+                  <p className="text-[13px] text-neutral-500 leading-relaxed">
+                    This ends the connection and stops them from finding you, viewing your profile, or sending requests.
+                  </p>
+                  <button
+                    id={`btn-confirm-block-${sheetOtherId}`}
+                    type="button"
+                    disabled={sheetBusy}
+                    onClick={() => handleBlockConfirm(sheetOtherId)}
+                    className="w-full py-3 rounded-[14px] bg-[#FF3B30] hover:bg-[#E0332A] text-white text-[15px] font-semibold transition-colors cursor-pointer disabled:opacity-50"
+                  >
+                    {sheetBusy ? 'Blocking...' : 'Confirm Block'}
+                  </button>
+                </div>
+              ) : (
+                <>
+                  {sheetOther?.id && onOpenProfile && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        triggerTapHaptic();
+                        const targetId = sheetOther.id;
+                        closeSheet();
+                        onOpenProfile(targetId);
+                      }}
+                      className="w-full py-3.5 text-[16px] font-normal text-[#007AFF] hover:bg-black/[0.03] transition-colors cursor-pointer"
+                    >
+                      View Profile
+                    </button>
+                  )}
+
+                  {onOpenConversation && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        triggerTapHaptic();
+                        closeSheet();
+                        onOpenConversation(sheetOtherId, sheetOther);
+                      }}
+                      className="w-full py-3.5 text-[16px] font-normal text-[#007AFF] hover:bg-black/[0.03] transition-colors cursor-pointer"
+                    >
+                      Send Message
+                    </button>
+                  )}
+
+                  <button
+                    id={`btn-unfriend-${sheetOtherId}`}
+                    type="button"
+                    onClick={() => {
+                      triggerTapHaptic();
+                      setConfirmMode('unfriend');
+                    }}
+                    className="w-full py-3.5 px-5 flex items-center justify-center gap-2 text-[16px] font-normal text-neutral-800 hover:bg-black/[0.03] transition-colors cursor-pointer"
+                  >
+                    <UserMinus className="w-[17px] h-[17px] text-neutral-500" />
+                    <span>Unfriend</span>
+                  </button>
+
+                  <button
+                    id={`btn-block-${sheetOtherId}`}
+                    type="button"
+                    onClick={() => {
+                      triggerTapHaptic();
+                      setConfirmMode('block');
+                    }}
+                    className="w-full py-3.5 px-5 flex items-center justify-center gap-2 text-[16px] font-medium text-[#FF3B30] hover:bg-rose-50/70 transition-colors cursor-pointer"
+                  >
+                    <ShieldAlert className="w-[17px] h-[17px]" />
+                    <span>Block</span>
+                  </button>
+                </>
+              )}
             </div>
 
-            {other?.bio && (
-              <p className="text-[11px] text-stone-300 leading-relaxed pt-1 border-t border-stone-800/40">
-                {other.bio}
-              </p>
-            )}
-
-            {/* Unfriend Confirm Dialog */}
-            {confirmUnfriendId === otherId ? (
-              <div className="p-3 rounded-xl bg-stone-950 border border-stone-800 space-y-2">
-                <p className="text-xs text-stone-200">
-                  Remove connection with <span className="font-semibold text-stone-100">@{other?.username}</span>?
-                </p>
-                <p className="text-[10px] text-stone-400">
-                  This terminates the connection. They will not be blocked and can be reconnected with in the future.
-                </p>
-                <div className="flex items-center gap-2 pt-1">
-                  <button
-                    type="button"
-                    disabled={isBusy}
-                    onClick={() => setConfirmUnfriendId(null)}
-                    className="flex-1 py-1.5 rounded-lg bg-stone-800 text-stone-300 text-xs font-medium hover:bg-stone-700 transition-colors"
-                  >
-                    Cancel
-                  </button>
-                  <button
-                    id={`btn-confirm-unfriend-${otherId}`}
-                    type="button"
-                    disabled={isBusy}
-                    onClick={() => handleUnfriendConfirm(otherId)}
-                    className="flex-1 py-1.5 rounded-lg bg-rose-600 hover:bg-rose-500 text-white text-xs font-semibold transition-colors disabled:opacity-50"
-                  >
-                    {isBusy ? 'Removing...' : 'Confirm Remove'}
-                  </button>
-                </div>
-              </div>
-            ) : confirmBlockId === otherId ? (
-              /* Block Confirm Dialog */
-              <div className="p-3 rounded-xl bg-stone-950 border border-rose-900/60 space-y-2">
-                <p className="text-xs text-rose-300 font-medium">
-                  Block <span className="font-semibold text-rose-200">@{other?.username}</span>?
-                </p>
-                <p className="text-[10px] text-stone-400">
-                  This removes the connection immediately and prevents them from finding you, viewing your profile, or sending requests.
-                </p>
-                <div className="flex items-center gap-2 pt-1">
-                  <button
-                    type="button"
-                    disabled={isBusy}
-                    onClick={() => setConfirmBlockId(null)}
-                    className="flex-1 py-1.5 rounded-lg bg-stone-800 text-stone-300 text-xs font-medium hover:bg-stone-700 transition-colors"
-                  >
-                    Cancel
-                  </button>
-                  <button
-                    id={`btn-confirm-block-${otherId}`}
-                    type="button"
-                    disabled={isBusy}
-                    onClick={() => handleBlockConfirm(otherId)}
-                    className="flex-1 py-1.5 rounded-lg bg-rose-700 hover:bg-rose-600 text-white text-xs font-semibold transition-colors disabled:opacity-50"
-                  >
-                    {isBusy ? 'Blocking...' : 'Confirm Block'}
-                  </button>
-                </div>
-              </div>
-            ) : (
-              /* Standard Actions: Message, Unfriend & Block */
-              <div className="flex items-center justify-end gap-2 pt-1">
-                {onOpenConversation && (
-                  <button
-                    id={`btn-message-${otherId}`}
-                    type="button"
-                    disabled={isBusy}
-                    onClick={() => onOpenConversation(otherId, other)}
-                    className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-stone-100 hover:bg-white text-stone-950 text-xs font-semibold transition-colors cursor-pointer shadow-xs mr-auto"
-                  >
-                    <MessageSquare className="w-3.5 h-3.5" />
-                    <span>Message</span>
-                  </button>
-                )}
-
-                <button
-                  id={`btn-unfriend-${otherId}`}
-                  type="button"
-                  disabled={isBusy}
-                  onClick={() => setConfirmUnfriendId(otherId)}
-                  className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-stone-900 border border-stone-800 hover:border-stone-700 text-stone-400 hover:text-stone-300 text-xs font-medium transition-colors cursor-pointer"
-                >
-                  <UserMinus className="w-3.5 h-3.5" />
-                  <span>Unfriend</span>
-                </button>
-
-                <button
-                  id={`btn-block-${otherId}`}
-                  type="button"
-                  disabled={isBusy}
-                  onClick={() => setConfirmBlockId(otherId)}
-                  className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-stone-900 border border-stone-800 hover:border-rose-900/60 hover:text-rose-400 hover:bg-rose-950/20 text-stone-400 text-xs font-medium transition-colors cursor-pointer"
-                >
-                  <ShieldAlert className="w-3.5 h-3.5" />
-                  <span>Block</span>
-                </button>
-              </div>
-            )}
+            <button
+              type="button"
+              disabled={sheetBusy}
+              onClick={closeSheet}
+              className="w-full py-3.5 rounded-[18px] bg-white hover:bg-neutral-50 text-[16px] font-semibold text-[#007AFF] shadow-[0_6px_20px_rgba(0,0,0,0.08)] transition-colors cursor-pointer disabled:opacity-50"
+            >
+              Cancel
+            </button>
           </div>
-        );
-      })}
+        </div>
+      )}
     </div>
   );
 }

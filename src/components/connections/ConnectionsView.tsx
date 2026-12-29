@@ -1,23 +1,21 @@
 import { useState, useEffect, useCallback } from 'react';
 import {
-  Inbox,
-  Send,
-  ArrowLeft,
+  ChevronLeft,
   RotateCw,
   Database,
   CheckCircle2,
-  AlertCircle
+  AlertCircle,
 } from 'lucide-react';
-import { 
-  TchatConnection, 
-  TchatConnectionRequest, 
-  TchatBlock, 
-  ConnectionsActiveTab 
+import {
+  TchatConnection,
+  TchatConnectionRequest,
+  TchatBlock,
+  ConnectionsActiveTab,
 } from '../../domains/connections/types';
-import { 
-  getConnections, 
-  getIncomingRequests, 
-  getSentRequests, 
+import {
+  getConnections,
+  getIncomingRequests,
+  getSentRequests,
   getBlockedUsers,
   sendConnectionRequest,
   acceptConnectionRequest,
@@ -26,7 +24,7 @@ import {
   cancelConnectionRequest,
   unfriendUser,
   blockUser,
-  unblockUser
+  unblockUser,
 } from '../../domains/connections/connectionsService';
 import { ConnectionsList } from './ConnectionsList';
 import { IncomingRequestsList } from './IncomingRequestsList';
@@ -53,6 +51,7 @@ export function ConnectionsView({
   useEffect(() => {
     setActiveTab(initialTab);
   }, [initialTab]);
+
   const [connections, setConnections] = useState<TchatConnection[]>([]);
   const [incoming, setIncoming] = useState<TchatConnectionRequest[]>([]);
   const [sent, setSent] = useState<TchatConnectionRequest[]>([]);
@@ -212,104 +211,92 @@ export function ConnectionsView({
     ? 'Find People'
     : 'Connections';
 
-  const headerSubtitle = isRequestsMode
-    ? 'Incoming and sent connection requests'
-    : isBlockedMode
-    ? 'People you have blocked'
-    : isFindMode
-    ? 'Connect with context'
-    : 'Your confirmed 1:1 connections';
-
   return (
-    <div id="connections-view" className="flex-1 flex flex-col min-h-0 overflow-hidden bg-stone-950">
-      {/* View Header */}
-      <div className="px-5 pt-4 pb-3 flex items-center justify-between border-b border-stone-800/60 shrink-0">
-        <div className="flex items-center gap-2.5">
-          <button
-            id="btn-connections-back"
-            type="button"
-            onClick={onBackToHome}
-            title="Go back"
-            className="p-1.5 -ml-1.5 rounded-xl text-stone-400 hover:text-stone-200 hover:bg-stone-900 transition-colors cursor-pointer"
-          >
-            <ArrowLeft className="w-4 h-4" />
-          </button>
-          <div>
-            <h1 className="text-base font-semibold text-stone-100 tracking-tight">
-              {headerTitle}
-            </h1>
-            <p className="text-[11px] text-stone-400">
-              {headerSubtitle}
-            </p>
-          </div>
-        </div>
+    <div
+      id="connections-view"
+      className="flex-1 flex flex-col min-h-0 overflow-hidden bg-[#F2F2F5] text-neutral-900 relative"
+    >
+      {/* Clean iOS Floating Header */}
+      <header className="px-4 pt-3 pb-2.5 flex items-center justify-between shrink-0">
+        <button
+          id="btn-connections-back"
+          type="button"
+          onClick={onBackToHome}
+          aria-label="Go back"
+          className="w-10 h-10 rounded-full ios-glass flex items-center justify-center text-neutral-900 transition-transform duration-[120ms] cursor-pointer active:scale-95"
+        >
+          <ChevronLeft className="w-5 h-5 stroke-[2] -ml-0.5" />
+        </button>
+
+        <h1 className="text-[17px] font-semibold tracking-[-0.02em] text-neutral-900">
+          {headerTitle}
+        </h1>
 
         <button
           id="btn-refresh-connections"
           type="button"
           onClick={handleRefresh}
           disabled={isLoading || isRefreshing}
-          title={`Refresh ${headerTitle.toLowerCase()}`}
-          className="p-2 rounded-xl bg-stone-900 border border-stone-800 text-stone-400 hover:text-stone-200 hover:bg-stone-800 transition-colors cursor-pointer disabled:opacity-50"
+          aria-label={`Refresh ${headerTitle.toLowerCase()}`}
+          className="w-10 h-10 rounded-full ios-glass flex items-center justify-center text-neutral-700 transition-transform duration-[120ms] cursor-pointer active:scale-95 disabled:opacity-50"
         >
-          <RotateCw className={`w-3.5 h-3.5 ${isRefreshing ? 'animate-spin text-stone-200' : ''}`} />
+          <RotateCw className={`w-[17px] h-[17px] stroke-[2] ${isRefreshing ? 'animate-spin text-neutral-900' : ''}`} />
         </button>
-      </div>
+      </header>
 
       {/* Database Schema Notification if tables need remote execution */}
       {isSchemaPending && (
-        <div className="m-4 p-3.5 rounded-2xl bg-amber-950/40 border border-amber-800/60 text-xs text-stone-300 space-y-1.5 shrink-0">
-          <div className="flex items-center gap-2 font-medium text-amber-300">
+        <div className="mx-4 mt-2 p-3.5 rounded-[18px] bg-amber-50 border border-amber-200/80 text-xs text-amber-950 space-y-1.5 shrink-0">
+          <div className="flex items-center gap-2 font-medium text-amber-800">
             <Database className="w-4 h-4 shrink-0" />
             <span>Remote Database Migration Ready</span>
           </div>
-          <p className="text-[11px] text-stone-400 leading-relaxed">
+          <p className="text-[11px] text-amber-900/80 leading-relaxed">
             The SQL migration for Connections, Requests, and Blocks is generated at:
           </p>
-          <code className="block p-1.5 rounded-lg bg-stone-950 font-mono text-[10px] text-amber-200/90 break-all border border-stone-800">
+          <code className="block p-1.5 rounded-lg bg-white/80 font-mono text-[10px] text-amber-900 break-all border border-amber-200">
             supabase/migrations/20260913010000_create_tchat_connections_and_blocks.sql
           </code>
         </div>
       )}
 
-      {/* Global Status Message */}
+      {/* Quiet Status Toast */}
       {statusMessage && (
-        <div className={`mx-4 mt-3 p-2.5 rounded-xl flex items-center gap-2 text-xs shrink-0 ${
-          statusMessage.type === 'success' 
-            ? 'bg-emerald-950/40 border border-emerald-900/60 text-emerald-300'
-            : 'bg-rose-950/40 border border-rose-900/60 text-rose-300'
-        }`}>
+        <div
+          className={`mx-4 mt-2 px-3.5 py-2.5 rounded-[16px] flex items-center gap-2 text-[13px] font-medium shrink-0 ${
+            statusMessage.type === 'success'
+              ? 'bg-emerald-50 border border-emerald-200/80 text-emerald-800'
+              : 'bg-rose-50 border border-rose-200/80 text-rose-700'
+          }`}
+        >
           {statusMessage.type === 'success' ? (
-            <CheckCircle2 className="w-4 h-4 shrink-0" />
+            <CheckCircle2 className="w-4 h-4 shrink-0 text-emerald-600" />
           ) : (
-            <AlertCircle className="w-4 h-4 shrink-0" />
+            <AlertCircle className="w-4 h-4 shrink-0 text-rose-600" />
           )}
           <span>{statusMessage.text}</span>
         </div>
       )}
 
-      {/* Focused Sub-Tabs only when viewing Requests (Incoming | Sent) */}
+      {/* Native iOS Segmented Control when viewing Requests (Incoming | Sent) */}
       {isRequestsMode && (
-        <div className="px-4 pt-3 pb-2 shrink-0">
-          <div className="grid grid-cols-2 gap-1 p-1 rounded-2xl bg-stone-900/90 border border-stone-800/80">
+        <div className="px-4 pt-2 pb-1 shrink-0">
+          <div className="grid grid-cols-2 p-[3px] rounded-full bg-black/[0.06]">
             <button
               id="tab-incoming"
               type="button"
               onClick={() => setActiveTab('incoming')}
-              className={`flex items-center justify-center gap-1.5 px-3 py-2 rounded-xl text-xs font-medium transition-colors cursor-pointer ${
+              className={`flex items-center justify-center gap-1.5 h-[34px] rounded-full text-[13px] font-semibold transition-all duration-150 cursor-pointer ${
                 activeTab === 'incoming'
-                  ? 'bg-stone-800 text-stone-100 shadow-sm'
-                  : 'text-stone-400 hover:text-stone-200'
+                  ? 'bg-white text-neutral-900 shadow-[0_1px_3px_rgba(0,0,0,0.08)]'
+                  : 'text-neutral-600 hover:text-neutral-900'
               }`}
             >
-              <Inbox className="w-3.5 h-3.5" />
               <span>Incoming</span>
-              {incomingCount > 0 ? (
-                <span className="px-1.5 py-0.2 rounded-full bg-amber-500 text-stone-950 font-bold text-[10px] tabular-nums">
+              {incomingCount > 0 && (
+                <span className="min-w-[18px] h-[18px] px-1 rounded-full bg-[#FF3B30] text-white font-semibold text-[11px] flex items-center justify-center tabular-nums">
                   {incomingCount}
                 </span>
-              ) : (
-                <span className="text-[10px] tabular-nums opacity-70">0</span>
               )}
             </button>
 
@@ -317,22 +304,25 @@ export function ConnectionsView({
               id="tab-sent"
               type="button"
               onClick={() => setActiveTab('sent')}
-              className={`flex items-center justify-center gap-1.5 px-3 py-2 rounded-xl text-xs font-medium transition-colors cursor-pointer ${
+              className={`flex items-center justify-center gap-1.5 h-[34px] rounded-full text-[13px] font-semibold transition-all duration-150 cursor-pointer ${
                 activeTab === 'sent'
-                  ? 'bg-stone-800 text-stone-100 shadow-sm'
-                  : 'text-stone-400 hover:text-stone-200'
+                  ? 'bg-white text-neutral-900 shadow-[0_1px_3px_rgba(0,0,0,0.08)]'
+                  : 'text-neutral-600 hover:text-neutral-900'
               }`}
             >
-              <Send className="w-3.5 h-3.5" />
               <span>Sent</span>
-              <span className="text-[10px] tabular-nums opacity-70">{sentCount}</span>
+              {sentCount > 0 && (
+                <span className="text-[12px] font-medium text-neutral-400 tabular-nums">
+                  {sentCount}
+                </span>
+              )}
             </button>
           </div>
         </div>
       )}
 
-      {/* Main Tab Panel */}
-      <div className="flex-1 overflow-y-auto px-5 py-4">
+      {/* Main Content Area */}
+      <div className="flex-1 overflow-y-auto px-4 pt-3 pb-[max(2rem,env(safe-area-inset-bottom,0px))]">
         {activeTab === 'connections' && (
           <ConnectionsList
             connections={connections}

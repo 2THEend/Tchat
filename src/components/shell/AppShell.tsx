@@ -631,8 +631,7 @@ export function AppShell() {
     !isCreatingGroup &&
     !viewingGroup &&
     !selectedGroupId &&
-    !activeGroupSpace &&
-    !isViewingConnections;
+    !activeGroupSpace;
 
   useEffect(() => {
     const color = isLightChromeActive ? '#F2F2F5' : '#0c0a09';
