@@ -1,9 +1,7 @@
 import React, { useState, useEffect, useMemo, useCallback } from 'react';
-import { 
-  Inbox, 
-  ArrowRight, 
-  Sparkles,
-  Phone
+import {
+  Inbox,
+  ArrowRight,
 } from 'lucide-react';
 import { User } from '@supabase/supabase-js';
 import { TchatProfile, TchatAccount } from '../../domains/identity/types';
@@ -11,7 +9,6 @@ import { TchatConversation } from '../../domains/conversations/types';
 import { UserActiveGroupItem } from '../../domains/groups/types';
 import { ConnectionsActiveTab } from '../../domains/connections/types';
 import { TodayConversationsList } from '../conversations/TodayConversationsList';
-import { HomeActionBar } from './HomeActionBar';
 import { ActivePresenceStrip } from './ActivePresenceStrip';
 import { ActiveContactActionModal } from './ActiveContactActionModal';
 import { CallRequestModal } from '../conversations/calls/CallRequestModal';
@@ -43,23 +40,18 @@ export interface HomeViewProps {
   isLoadingActiveGroups?: boolean;
   onSelectGroup?: (groupId: string) => void;
   onFindGroups?: () => void;
+  onOpenHistoryDrawer?: (tab: 'chats' | 'archive') => void;
 }
 
 export function HomeView({
   user,
   profile,
   onOpenConnections,
-  onFindPeople,
   incomingRequestsCount = 0,
-  connectionsCount = 0,
   conversations = [],
   isLoadingConversations = false,
   onSelectConversation,
-  onCreateGroup,
-  activeGroups = [],
-  isLoadingActiveGroups = false,
-  onSelectGroup,
-  onFindGroups,
+  onOpenHistoryDrawer,
 }: HomeViewProps) {
   // Format today's human-friendly date
   const todayFormatted = new Date().toLocaleDateString(undefined, {
@@ -68,9 +60,7 @@ export function HomeView({
     day: 'numeric',
   });
 
-  // Action Bar & Search State
-  const [isSearching, setIsSearching] = useState(false);
-  const [searchQuery, setSearchQuery] = useState('');
+  // Fallback modal state when drawer callback isn't supplied
   const [modalMode, setModalMode] = useState<'history' | 'archive' | null>(null);
 
   // Presence State (Genuine Realtime Presence)
@@ -82,16 +72,6 @@ export function HomeView({
   const [callingConversationId, setCallingConversationId] = useState<string | null>(null);
   const [callingPartnerName, setCallingPartnerName] = useState<string>('');
   const [viewingProfileUserId, setViewingProfileUserId] = useState<string | null>(null);
-
-  // Counts for Action Bar
-  const historyCount = useMemo(
-    () => conversations.filter((c) => !c.is_archived).length,
-    [conversations]
-  );
-  const archiveCount = useMemo(
-    () => conversations.filter((c) => Boolean(c.is_archived)).length,
-    [conversations]
-  );
 
   // Track user presence and subscribe to active presence
   useEffect(() => {
@@ -188,28 +168,27 @@ export function HomeView({
   };
 
   return (
-    <div 
-      id="home-authenticated-view" 
-      className="flex-1 overflow-y-auto px-5 py-6 space-y-6 pb-28"
+    <div
+      id="home-authenticated-view"
+      className="flex-1 overflow-y-auto bg-[#F6F5F2] text-stone-900 px-5 pt-4 pb-28 space-y-6"
     >
       {/* 1. Today Day Header */}
       <header className="space-y-1">
-        <div className="flex items-center justify-between">
-          <span className="text-[11px] font-semibold tracking-wider uppercase text-stone-400 font-mono">
+        <div className="flex items-center justify-between text-xs">
+          <span className="font-medium text-stone-500">
             {todayFormatted}
           </span>
           {activeMutualConnections.length > 0 && (
-            <span className="flex items-center gap-1.5 text-[11px] font-mono text-emerald-400">
-              <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse" />
-              <span>{activeMutualConnections.length} online</span>
+            <span className="text-[11px] text-emerald-700 font-medium tabular-nums">
+              {activeMutualConnections.length} active
             </span>
           )}
         </div>
-        <h1 className="text-2xl sm:text-3xl font-semibold tracking-tight text-stone-100">
+        <h1 className="text-[28px] font-semibold tracking-tight text-stone-900 leading-tight">
           Today
         </h1>
-        <p className="text-xs text-stone-400">
-          Social activity and active conversations for your day.
+        <p className="text-sm text-stone-500">
+          Social activity and conversations for your day.
         </p>
       </header>
 
@@ -221,62 +200,56 @@ export function HomeView({
 
       {/* 3. Contextual Notification: Incoming Connection Requests */}
       {incomingRequestsCount > 0 && onOpenConnections && (
-        <div 
+        <div
           id="home-incoming-requests-alert"
           role="alert"
           onClick={() => onOpenConnections('incoming')}
-          className="p-3.5 rounded-2xl bg-amber-950/30 border border-amber-800/50 flex items-center justify-between gap-3 cursor-pointer hover:bg-amber-950/40 transition-colors"
+          className="p-3.5 rounded-2xl bg-amber-50 border border-amber-200/80 flex items-center justify-between gap-3 cursor-pointer hover:bg-amber-100/70 transition-colors"
         >
           <div className="flex items-center gap-2.5 min-w-0">
-            <div className="w-8 h-8 rounded-xl bg-amber-900/60 border border-amber-700/60 flex items-center justify-center text-amber-300 shrink-0">
+            <div className="w-9 h-9 rounded-xl bg-amber-100 border border-amber-200 flex items-center justify-center text-amber-700 shrink-0">
               <Inbox className="w-4 h-4" />
             </div>
             <div className="min-w-0">
-              <p className="text-xs font-semibold text-amber-200">
+              <p className="text-xs font-semibold text-amber-950">
                 {incomingRequestsCount} new connection {incomingRequestsCount === 1 ? 'request' : 'requests'}
               </p>
-              <p className="text-[11px] text-amber-300/70 truncate">
+              <p className="text-[11px] text-amber-800/80 truncate">
                 Someone shared context to connect with you
               </p>
             </div>
           </div>
 
-          <div className="flex items-center gap-1 text-xs font-medium text-amber-200 shrink-0">
+          <div className="flex items-center gap-1 text-xs font-medium text-amber-900 shrink-0">
             <span>Review</span>
             <ArrowRight className="w-3.5 h-3.5" />
           </div>
         </div>
       )}
 
-      {/* 4. Compact Home Action Bar (History, Search / +, Archive) */}
-      <HomeActionBar
-        historyCount={historyCount}
-        archiveCount={archiveCount}
-        onOpenHistory={() => setModalMode('history')}
-        onOpenArchive={() => setModalMode('archive')}
-        onOpenFindPeople={() => onFindPeople?.()}
-        onOpenConnections={() => onOpenConnections?.('connections')}
-        isSearching={isSearching}
-        onToggleSearch={() => {
-          setIsSearching((prev) => !prev);
-          if (isSearching) setSearchQuery('');
-        }}
-        searchQuery={searchQuery}
-        onSearchQueryChange={(q) => setSearchQuery(q)}
-      />
-
-      {/* 5. Today's Conversations (Primary Living Social Activity) */}
+      {/* 4. Today's Conversations (Primary Living Social Activity) */}
       <TodayConversationsList
         conversations={conversations}
         isLoading={isLoadingConversations}
         onSelectConversation={(conv) => onSelectConversation?.(conv)}
         onOpenConnections={() => onOpenConnections?.('connections')}
         currentUserId={user.id}
-        searchQuery={searchQuery}
         modalMode={modalMode}
         onCloseModal={() => setModalMode(null)}
-        onOpenHistoryModal={() => setModalMode('history')}
-        onOpenArchiveModal={() => setModalMode('archive')}
+        onOpenHistoryModal={() => {
+          if (onOpenHistoryDrawer) {
+            onOpenHistoryDrawer('chats');
+          } else {
+            setModalMode('history');
+          }
+        }}
+        onOpenArchiveModal={() => {
+          if (onOpenHistoryDrawer) {
+            onOpenHistoryDrawer('archive');
+          } else {
+            setModalMode('archive');
+          }
+        }}
       />
 
       {/* 6. Active Contact Contextual Action Modal */}

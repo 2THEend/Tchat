@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import { MessageSquare, User, Clock, History, Archive, Sparkles } from 'lucide-react';
+import { MessageSquare, User, Clock, Archive, Sparkles } from 'lucide-react';
 import { TchatConversation } from '../../domains/conversations/types';
 import { shouldConversationAppearOnHome } from '../../domains/conversations/validation';
 import { archiveConversation } from '../../domains/conversations/conversationsService';
@@ -130,21 +130,23 @@ export const TodayConversationsList: React.FC<TodayConversationsListProps> = ({
   return (
     <div id="today-conversations-section" className="space-y-2.5">
       {/* Section Header */}
-      <div className="flex items-center justify-between px-0.5">
-        <div className="flex items-center gap-2">
-          <MessageSquare className="w-3.5 h-3.5 text-stone-400" />
-          <h2 className="text-[11px] font-semibold uppercase tracking-wider text-stone-400">
-            Today's Activity
+      <div className="flex items-center justify-between px-0.5 text-xs">
+        <div className="flex items-center gap-1.5">
+          <h2 className="font-medium text-stone-700">
+            Today's activity
           </h2>
           {rawTodayConversations.length > 0 && (
-            <span className="px-1.5 py-0.2 rounded-full bg-stone-850 text-stone-300 text-[10px] font-mono">
-              {rawTodayConversations.length}
-            </span>
+            <>
+              <span className="text-stone-400" aria-hidden="true">·</span>
+              <span className="text-stone-500 tabular-nums">
+                {rawTodayConversations.length}
+              </span>
+            </>
           )}
         </div>
 
         {searchQuery.trim() && (
-          <span className="text-[10px] text-stone-400 font-mono">
+          <span className="text-[11px] text-stone-500 tabular-nums">
             {todayConversations.length} matching
           </span>
         )}
@@ -152,55 +154,54 @@ export const TodayConversationsList: React.FC<TodayConversationsListProps> = ({
 
       {/* Content */}
       {isLoading ? (
-        <div className="p-8 rounded-2xl bg-stone-900/40 border border-stone-800/60 flex items-center justify-center">
-          <div className="w-4 h-4 border-2 border-stone-600 border-t-stone-200 rounded-full animate-spin" />
+        <div className="p-8 rounded-3xl bg-white border border-black/[0.05] shadow-[0_2px_10px_rgba(0,0,0,0.03)] flex items-center justify-center">
+          <div className="w-4 h-4 border-2 border-stone-200 border-t-stone-700 rounded-full animate-spin" />
         </div>
       ) : todayConversations.length === 0 ? (
         <div
           id="today-conversations-empty"
-          className="p-5 rounded-2xl bg-stone-900/40 border border-stone-800/60 space-y-2 text-center"
+          className="p-6 rounded-3xl bg-white border border-black/[0.05] shadow-[0_2px_10px_rgba(0,0,0,0.03)] space-y-3 text-center"
         >
-          <p className="text-xs text-stone-300 font-medium">
-            {searchQuery.trim() ? 'No matching conversations today' : 'No conversations today yet'}
-          </p>
-          <p className="text-[11px] text-stone-400 max-w-xs mx-auto leading-relaxed">
-            {searchQuery.trim()
-              ? 'Try adjusting your search terms or browse History.'
-              : 'Conversations appear here when meaningful communication happens during your day.'}
-          </p>
-          <div className="flex items-center justify-center gap-3 pt-1">
+          <div className="w-11 h-11 rounded-2xl bg-stone-100 border border-stone-200/70 flex items-center justify-center mx-auto text-stone-500">
+            <MessageSquare className="w-5 h-5" />
+          </div>
+          <div className="space-y-1">
+            <p className="text-sm text-stone-900 font-semibold">
+              {searchQuery.trim() ? 'No matching conversations today' : 'No conversations today yet'}
+            </p>
+            <p className="text-xs text-stone-500 max-w-xs mx-auto leading-relaxed">
+              {searchQuery.trim()
+                ? 'Try adjusting your search terms or browse History.'
+                : 'Conversations appear here when meaningful communication happens during your day.'}
+            </p>
+          </div>
+          <div className="flex flex-wrap items-center justify-center gap-x-3 gap-y-2 pt-1">
             <button
               type="button"
               onClick={onOpenConnections}
-              className="text-xs text-stone-200 hover:text-white underline underline-offset-2 font-medium cursor-pointer"
+              className="px-4 py-2 rounded-full bg-stone-900 hover:bg-stone-800 text-white text-xs font-medium transition-colors cursor-pointer"
             >
               Message a connection
             </button>
             {historyConversations.length > 0 && (
-              <>
-                <span className="text-stone-600">•</span>
-                <button
-                  id="btn-empty-state-view-history"
-                  type="button"
-                  onClick={() => setModalMode('history')}
-                  className="text-xs text-stone-400 hover:text-stone-200 underline underline-offset-2 cursor-pointer"
-                >
-                  Browse history ({historyConversations.length})
-                </button>
-              </>
+              <button
+                id="btn-empty-state-view-history"
+                type="button"
+                onClick={() => setModalMode('history')}
+                className="px-3.5 py-2 rounded-full bg-stone-100 hover:bg-stone-200 text-stone-700 text-xs font-medium transition-colors cursor-pointer tabular-nums"
+              >
+                History · {historyConversations.length}
+              </button>
             )}
             {archivedConversations.length > 0 && (
-              <>
-                <span className="text-stone-600">•</span>
-                <button
-                  id="btn-empty-state-view-archive"
-                  type="button"
-                  onClick={() => setModalMode('archive')}
-                  className="text-xs text-stone-400 hover:text-amber-300 underline underline-offset-2 cursor-pointer"
-                >
-                  View archive ({archivedConversations.length})
-                </button>
-              </>
+              <button
+                id="btn-empty-state-view-archive"
+                type="button"
+                onClick={() => setModalMode('archive')}
+                className="px-3.5 py-2 rounded-full bg-stone-100 hover:bg-stone-200 text-stone-700 text-xs font-medium transition-colors cursor-pointer tabular-nums"
+              >
+                Archive · {archivedConversations.length}
+              </button>
             )}
           </div>
         </div>
@@ -217,15 +218,15 @@ export const TodayConversationsList: React.FC<TodayConversationsListProps> = ({
               <div
                 key={conv.id}
                 id={`today-conv-card-${conv.id}`}
-                className="w-full p-3 rounded-2xl bg-stone-900/70 hover:bg-stone-900 border border-stone-800/80 hover:border-stone-700/80 flex items-center gap-3.5 transition-all text-left group shadow-xs"
+                className="w-full p-3.5 rounded-2xl bg-white hover:bg-stone-50 border border-black/[0.05] shadow-[0_2px_10px_rgba(0,0,0,0.03)] flex items-center gap-3 transition-colors text-left group"
               >
                 <button
                   type="button"
                   onClick={() => onSelectConversation(conv)}
-                  className="flex-1 min-w-0 flex items-center gap-3.5 text-left cursor-pointer"
+                  className="flex-1 min-w-0 flex items-center gap-3 text-left cursor-pointer"
                 >
                   {/* Partner Avatar: Square-oriented with soft corners */}
-                  <div className="w-12 h-12 rounded-2xl bg-stone-850 border border-stone-800/90 flex items-center justify-center text-stone-300 overflow-hidden shrink-0 shadow-sm">
+                  <div className="w-12 h-12 rounded-xl bg-stone-100 border border-stone-200/70 flex items-center justify-center text-stone-500 overflow-hidden shrink-0">
                     {partner?.avatar_url ? (
                       <img
                         src={partner.avatar_url}
@@ -239,45 +240,44 @@ export const TodayConversationsList: React.FC<TodayConversationsListProps> = ({
 
                   {/* Conversation Details */}
                   <div className="flex-1 min-w-0">
-                    <div className="flex items-center justify-between gap-1 mb-0.5">
+                    <div className="flex items-center justify-between gap-2 mb-0.5">
                       <div className="flex items-center gap-1.5 min-w-0">
-                        <span className="text-xs font-semibold text-stone-100 truncate group-hover:text-white">
+                        <span className="text-sm font-semibold text-stone-900 truncate">
                           {partner?.display_name || partner?.username || 'Tchat Member'}
                         </span>
-                        {/* Streak Badge */}
+                        {/* Unboxed Streak Indicator */}
                         {streak && streak.progress_count > 0 && (
                           streak.state === 'active' ? (
-                            <span 
-                              className="inline-flex items-center gap-0.5 text-[10px] font-mono font-medium text-amber-300 bg-amber-950/40 border border-amber-800/40 px-1.5 py-0.2 rounded-lg shrink-0" 
+                            <span
+                              className="inline-flex items-center gap-0.5 text-[11px] font-medium text-amber-700 shrink-0 tabular-nums"
                               title={`Continuity streak: ${streak.progress_count} days`}
                             >
-                              <Sparkles className="w-2.5 h-2.5" />
+                              <Sparkles className="w-3 h-3 text-amber-600" />
                               <span>{streak.progress_count}</span>
                             </span>
                           ) : streak.state === 'dormant' ? (
-                            <span 
-                              className="inline-flex items-center gap-0.5 text-[10px] font-mono text-stone-400 bg-stone-900 border border-stone-800 px-1.5 py-0.2 rounded-lg shrink-0" 
+                            <span
+                              className="inline-flex items-center gap-0.5 text-[11px] text-stone-400 shrink-0 tabular-nums"
                               title={`Dormant streak: ${streak.progress_count} days preserved`}
                             >
-                              <Clock className="w-2.5 h-2.5 text-stone-500" />
+                              <Clock className="w-3 h-3 text-stone-400" />
                               <span>{streak.progress_count}</span>
                             </span>
                           ) : null
                         )}
                       </div>
 
-                      <span className="text-[10px] text-stone-400 font-mono shrink-0 flex items-center gap-1">
-                        <Clock className="w-2.5 h-2.5" />
+                      <span className="text-[11px] text-stone-400 tabular-nums shrink-0">
                         {timeDisplay}
                       </span>
                     </div>
 
                     <div className="flex items-center justify-between gap-2">
-                      <p className="text-[11px] text-stone-400 truncate">
+                      <p className={`text-xs truncate ${unread > 0 ? 'text-stone-800 font-medium' : 'text-stone-500'}`}>
                         {conv.last_message_preview || 'No messages yet'}
                       </p>
                       {unread > 0 && (
-                        <span className="px-1.5 py-0.2 rounded-full bg-emerald-500 text-stone-950 text-[10px] font-bold shrink-0">
+                        <span className="min-w-[18px] h-[18px] px-1 rounded-full bg-stone-900 text-white text-[10px] font-semibold flex items-center justify-center shrink-0 tabular-nums">
                           {unread}
                         </span>
                       )}
@@ -293,9 +293,9 @@ export const TodayConversationsList: React.FC<TodayConversationsListProps> = ({
                   onClick={(e) => handleQuickArchive(e, conv.id)}
                   title="Archive conversation"
                   aria-label={`Archive conversation with ${partner?.display_name || partner?.username || 'member'}`}
-                  className="w-8 h-8 rounded-xl flex items-center justify-center text-stone-500 hover:text-amber-400 hover:bg-stone-800 transition-colors shrink-0 opacity-0 group-hover:opacity-100 focus:opacity-100 disabled:opacity-40 cursor-pointer"
+                  className="w-9 h-9 rounded-xl flex items-center justify-center text-stone-400 hover:text-amber-700 hover:bg-amber-50 transition-colors shrink-0 disabled:opacity-40 cursor-pointer"
                 >
-                  <Archive className="w-3.5 h-3.5" />
+                  <Archive className="w-4 h-4" />
                 </button>
               </div>
             );

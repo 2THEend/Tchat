@@ -17,18 +17,18 @@ export const ActivePresenceStrip: React.FC<ActivePresenceStripProps> = ({
   }
 
   return (
-    <div id="home-active-presence-strip" className="space-y-2">
-      <div className="flex items-center justify-between px-0.5">
+    <div id="home-active-presence-strip" className="space-y-2.5">
+      <div className="flex items-center justify-between px-0.5 text-xs">
         <div className="flex items-center gap-1.5">
-          <span className="w-1.5 h-1.5 rounded-full bg-emerald-400" />
-          <h2 className="text-[11px] font-semibold uppercase tracking-wider text-stone-400">
-            Active Now
+          <h2 className="font-medium text-stone-700">
+            Active now
           </h2>
-          <span className="px-1.5 py-0.2 rounded-full bg-stone-850 text-stone-400 text-[10px] font-mono">
+          <span className="text-stone-400" aria-hidden="true">·</span>
+          <span className="text-stone-500 tabular-nums">
             {activeUsers.length}
           </span>
         </div>
-        <span className="text-[10px] text-stone-500 font-mono">
+        <span className="text-[11px] text-stone-400">
           Mutual connections
         </span>
       </div>
@@ -42,29 +42,29 @@ export const ActivePresenceStrip: React.FC<ActivePresenceStripProps> = ({
               id={`presence-card-${u.userId}`}
               type="button"
               onClick={() => onSelectUser(u)}
-              className="flex flex-col items-center gap-1.5 shrink-0 group cursor-pointer focus:outline-none"
+              className="flex flex-col items-center gap-1.5 shrink-0 group cursor-pointer focus:outline-none active:scale-95 transition-transform"
               title={`${displayName} is currently active on Tchat`}
             >
-              <div className="relative w-14 h-14 rounded-2xl bg-stone-850 border border-stone-800/90 group-hover:border-stone-600 transition-all p-0.5 shadow-sm overflow-hidden flex items-center justify-center">
+              <div className="relative w-14 h-14 rounded-2xl bg-white border border-black/[0.06] group-hover:border-black/[0.15] transition-all p-0.5 shadow-[0_2px_8px_rgba(0,0,0,0.04)] overflow-hidden flex items-center justify-center">
                 {u.avatarUrl ? (
                   <img
                     src={u.avatarUrl}
                     alt={displayName}
-                    className="w-full h-full object-cover rounded-[14px]"
+                    className="w-full h-full object-cover rounded-[13px]"
                   />
                 ) : (
-                  <div className="w-full h-full rounded-[14px] bg-stone-800 flex items-center justify-center text-stone-400">
+                  <div className="w-full h-full rounded-[13px] bg-stone-100 flex items-center justify-center text-stone-500">
                     <User className="w-6 h-6" />
                   </div>
                 )}
-                {/* Subtle live indicator badge */}
-                <span 
-                  className="absolute bottom-1 right-1 w-2.5 h-2.5 rounded-full bg-emerald-400 border-2 border-stone-900 shadow-xs" 
+                {/* Real Realtime Presence indicator */}
+                <span
+                  className="absolute bottom-1 right-1 w-2.5 h-2.5 rounded-full bg-emerald-500 border-2 border-white shadow-xs"
                   aria-hidden="true"
                 />
               </div>
 
-              <span className="text-[11px] font-medium text-stone-300 group-hover:text-stone-100 truncate max-w-[64px] text-center">
+              <span className="text-[11px] font-medium text-stone-700 group-hover:text-stone-900 truncate max-w-[64px] text-center">
                 {displayName}
               </span>
             </button>

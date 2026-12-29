@@ -844,15 +844,6 @@ export function AppShell() {
   }
 
   // 8. Authenticated and Profile Completed -> Home / Feed / Groups / More / Profile
-  const isLightShellPlace =
-    !activeConversation &&
-    !isCreatingGroup &&
-    !viewingGroup &&
-    !selectedGroupId &&
-    !activeGroupSpace &&
-    !isViewingConnections &&
-    (currentPlace === 'groups' || currentPlace === 'more');
-
   const isInTopLevelPlace =
     !activeConversation &&
     !isCreatingGroup &&
@@ -860,6 +851,8 @@ export function AppShell() {
     !selectedGroupId &&
     !activeGroupSpace &&
     !isViewingConnections;
+
+  const isLightShellPlace = isInTopLevelPlace;
 
   const archivedCount = conversations.filter((c) => Boolean(c.is_archived)).length;
 
@@ -904,7 +897,7 @@ export function AppShell() {
                 type="button"
                 onClick={() => setCurrentPlace('more')}
                 aria-label="Back to More"
-                className="w-10 h-10 rounded-full bg-white/10 hover:bg-white/15 border border-white/10 flex items-center justify-center text-stone-200 transition-colors cursor-pointer"
+                className="w-10 h-10 rounded-full bg-white/90 hover:bg-white border border-black/[0.06] text-stone-800 shadow-[0_2px_10px_rgba(0,0,0,0.05)] flex items-center justify-center transition-colors cursor-pointer active:scale-95"
               >
                 <ArrowLeft className="w-[18px] h-[18px]" />
               </button>
@@ -941,12 +934,12 @@ export function AppShell() {
             {/* Center: Quiet label on Home / Profile only */}
             <div className="flex items-center justify-center min-w-0">
               {currentPlace === 'home' && (
-                <span className="text-sm font-semibold tracking-tight text-stone-200 whitespace-nowrap">
+                <span className="text-sm font-semibold tracking-tight text-stone-900 whitespace-nowrap">
                   Tchat
                 </span>
               )}
               {currentPlace === 'profile' && (
-                <span className="text-sm font-semibold tracking-tight text-stone-200 whitespace-nowrap">
+                <span className="text-sm font-semibold tracking-tight text-stone-900 whitespace-nowrap">
                   Profile
                 </span>
               )}
@@ -956,14 +949,14 @@ export function AppShell() {
             <div className="flex items-center gap-2">
               {currentPlace === 'home' && (
                 <>
-                  <PWAInstallButton variant="compact" />
+                  <PWAInstallButton variant="compact" tone="light" />
                   <button
                     id="btn-header-search"
                     type="button"
                     onClick={() => openHistoryDrawer('chats', true)}
                     aria-label="Search chats"
                     title="Search chats"
-                    className="w-10 h-10 rounded-full bg-stone-900/90 hover:bg-stone-800 border border-stone-800 flex items-center justify-center text-stone-200 transition-colors cursor-pointer active:scale-95"
+                    className="w-10 h-10 rounded-full bg-white/90 hover:bg-white border border-black/[0.06] text-stone-800 shadow-[0_2px_10px_rgba(0,0,0,0.05)] flex items-center justify-center transition-colors cursor-pointer active:scale-95"
                   >
                     <Search className="w-[17px] h-[17px]" />
                   </button>
@@ -1125,6 +1118,7 @@ export function AppShell() {
               conversations={conversations}
               isLoadingConversations={isLoadingConversations}
               onSelectConversation={handleOpenConversation}
+              onOpenHistoryDrawer={(tab) => openHistoryDrawer(tab, false)}
             />
           ) : null}
 

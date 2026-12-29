@@ -4,10 +4,11 @@ import { usePWAInstall } from './usePWAInstall';
 
 interface PWAInstallButtonProps {
   variant?: 'compact' | 'badge' | 'full';
+  tone?: 'dark' | 'light';
   className?: string;
 }
 
-export function PWAInstallButton({ variant = 'compact', className = '' }: PWAInstallButtonProps) {
+export function PWAInstallButton({ variant = 'compact', tone = 'dark', className = '' }: PWAInstallButtonProps) {
   const { isInstallable, isInstalled, isIOS, install } = usePWAInstall();
   const [showIOSModal, setShowIOSModal] = useState<boolean>(false);
 
@@ -37,9 +38,17 @@ export function PWAInstallButton({ variant = 'compact', className = '' }: PWAIns
           type="button"
           onClick={handleAction}
           title="Install Tchat"
-          className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-stone-900/90 hover:bg-stone-800 text-stone-300 hover:text-stone-100 border border-stone-800 text-[11px] font-medium transition-colors cursor-pointer ${className}`}
+          className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-[11px] font-medium transition-colors cursor-pointer ${
+            tone === 'light'
+              ? 'bg-white/90 hover:bg-white text-stone-800 border border-black/[0.06] shadow-[0_2px_10px_rgba(0,0,0,0.05)]'
+              : 'bg-stone-900/90 hover:bg-stone-800 text-stone-300 hover:text-stone-100 border border-stone-800'
+          } ${className}`}
         >
-          {isIOS ? <Share2 className="w-3 h-3 text-stone-400" /> : <Download className="w-3 h-3 text-stone-400" />}
+          {isIOS ? (
+            <Share2 className={`w-3 h-3 ${tone === 'light' ? 'text-stone-500' : 'text-stone-400'}`} />
+          ) : (
+            <Download className={`w-3 h-3 ${tone === 'light' ? 'text-stone-500' : 'text-stone-400'}`} />
+          )}
           <span>Install</span>
         </button>
       ) : variant === 'badge' ? (
@@ -47,18 +56,28 @@ export function PWAInstallButton({ variant = 'compact', className = '' }: PWAIns
           id="btn-pwa-install-badge"
           type="button"
           onClick={handleAction}
-          className={`w-full flex items-center justify-between p-3 rounded-xl bg-stone-900/60 border border-stone-800/80 hover:border-stone-700 text-left transition-colors cursor-pointer ${className}`}
+          className={`w-full flex items-center justify-between p-3 rounded-2xl text-left transition-colors cursor-pointer ${
+            tone === 'light'
+              ? 'bg-stone-50 hover:bg-stone-100 border border-black/[0.06]'
+              : 'bg-stone-900/60 border border-stone-800/80 hover:border-stone-700'
+          } ${className}`}
         >
           <div className="flex items-center gap-3">
-            <div className="w-8 h-8 rounded-lg bg-stone-800/80 flex items-center justify-center text-stone-300">
+            <div className={`w-8 h-8 rounded-xl flex items-center justify-center ${
+              tone === 'light' ? 'bg-white border border-black/[0.05] text-stone-700' : 'bg-stone-800/80 text-stone-300'
+            }`}>
               <Smartphone className="w-4 h-4" />
             </div>
             <div>
-              <p className="text-xs font-medium text-stone-200">Install Tchat App</p>
+              <p className={`text-xs font-medium ${tone === 'light' ? 'text-stone-900' : 'text-stone-200'}`}>
+                Install Tchat App
+              </p>
               <p className="text-[11px] text-stone-500">Add to home screen for full standalone experience</p>
             </div>
           </div>
-          <div className="px-2.5 py-1 rounded-lg bg-stone-800 text-stone-300 text-[11px] font-medium">
+          <div className={`px-3 py-1 rounded-full text-[11px] font-medium ${
+            tone === 'light' ? 'bg-stone-900 text-white' : 'bg-stone-800 text-stone-300'
+          }`}>
             Install
           </div>
         </button>
