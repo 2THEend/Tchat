@@ -1,40 +1,28 @@
 import React, { useState, useEffect, useRef } from 'react';
-import { 
-  User as UserIcon, 
-  LogOut, 
-  Calendar, 
-  Shield, 
-  Users, 
-  ArrowRight, 
-  CheckCircle2, 
-  Smartphone,
-  Pencil,
-  Camera,
-  Trash2,
+import {
+  Users,
+  ChevronRight,
+  CheckCircle2,
   Loader2,
   AlertCircle,
-  X,
   Check,
-  Ban,
-  ChevronRight
+  X,
 } from 'lucide-react';
 import { User } from '@supabase/supabase-js';
 import { TchatProfile, TchatAccount } from '../../domains/identity/types';
-import { 
-  validateUsername, 
-  validateDisplayName, 
-  validateBio, 
+import {
+  validateUsername,
+  validateDisplayName,
+  validateBio,
   normalizeUsername,
-  validateAvatarFile 
+  validateAvatarFile,
 } from '../../domains/identity/validation';
-import { 
-  isUsernameAvailable, 
-  updateOwnProfile, 
-  uploadAvatar, 
-  deleteAvatar 
+import {
+  isUsernameAvailable,
+  updateOwnProfile,
+  uploadAvatar,
+  deleteAvatar,
 } from '../../domains/identity/identityService';
-import { PWAInstallButton } from '../pwa/PWAInstallButton';
-import { usePWAInstall } from '../pwa/usePWAInstall';
 
 interface ProfileViewProps {
   user: User;
@@ -52,24 +40,16 @@ interface ProfileViewProps {
 export const ProfileView: React.FC<ProfileViewProps> = ({
   user,
   profile,
-  account,
   connectionsCount,
-  blockedCount = 0,
   onOpenConnections,
-  onOpenBlocked,
-  onSignOut,
-  isSigningOut,
   onProfileUpdated,
 }) => {
-  const [showConfirmSignOut, setShowConfirmSignOut] = useState(false);
-  const { isInstalled } = usePWAInstall();
-
   // Edit Mode State
   const [isEditing, setIsEditing] = useState(false);
   const [editDisplayName, setEditDisplayName] = useState(profile.display_name || '');
   const [editUsername, setEditUsername] = useState(profile.username);
   const [editBio, setEditBio] = useState(profile.bio || '');
-  
+
   // Avatar handling
   const [avatarPreviewUrl, setAvatarPreviewUrl] = useState<string | null>(profile.avatar_url);
   const [selectedAvatarFile, setSelectedAvatarFile] = useState<File | null>(null);
@@ -89,7 +69,6 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [successMessage, setSuccessMessage] = useState<string | null>(null);
 
-  // Reset form when profile prop changes or when opening edit mode
   const handleStartEditing = () => {
     setEditDisplayName(profile.display_name || '');
     setEditUsername(profile.username);
@@ -130,7 +109,6 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
       return;
     }
 
-    // If unchanged from user's current username, mark valid immediately
     if (normalizeUsername(raw) === profile.normalized_username) {
       setUsernameStatus({ valid: true, available: true });
       return;
@@ -182,8 +160,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
 
     setSelectedAvatarFile(file);
     setHasRemovedAvatar(false);
-    const objectUrl = URL.createObjectURL(file);
-    setAvatarPreviewUrl(objectUrl);
+    setAvatarPreviewUrl(URL.createObjectURL(file));
   };
 
   const handleRemoveAvatar = () => {
@@ -198,11 +175,10 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
     }
   };
 
-  const handleSaveProfile = async (e: React.FormEvent) => {
-    e.preventDefault();
+  const handleSaveProfile = async (e?: React.FormEvent) => {
+    e?.preventDefault();
     setErrorMessage(null);
 
-    // Validation checks
     const userVal = validateUsername(editUsername);
     if (!userVal.isValid) {
       setErrorMessage(userVal.error || 'Invalid username.');
@@ -231,17 +207,15 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
     try {
       let finalAvatarUrl: string | null = profile.avatar_url;
 
-      // 1. Upload new avatar if selected
       if (selectedAvatarFile) {
         const uploadRes = await uploadAvatar(selectedAvatarFile, user.id);
         if (!uploadRes.success || !uploadRes.publicUrl) {
           setIsSaving(false);
-          setErrorMessage(uploadRes.error || 'Failed to upload avatar image.');
+          setErrorMessage(uploadRes.error || 'Failed to upload photo.');
           return;
         }
         finalAvatarUrl = uploadRes.publicUrl;
 
-        // Clean up previous storage asset if it was hosted in avatars bucket
         if (profile.avatar_url && profile.avatar_url !== finalAvatarUrl) {
           deleteAvatar(profile.avatar_url, user.id).catch(() => {});
         }
@@ -252,7 +226,6 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
         }
       }
 
-      // 2. Perform atomic profile update
       const updateRes = await updateOwnProfile({
         username: editUsername.trim(),
         display_name: editDisplayName.trim() || null,
@@ -266,15 +239,12 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
         return;
       }
 
-      // 3. Success handling
       setIsSaving(false);
       setIsEditing(false);
-      setSuccessMessage('Profile updated successfully.');
-      setTimeout(() => setSuccessMessage(null), 4000);
+      setSuccessMessage('Profile updated.');
+      setTimeout(() => setSuccessMessage(null), 3500);
 
-      if (onProfileUpdated) {
-        onProfileUpdated(updateRes.profile);
-      }
+      onProfileUpdated?.(updateRes.profile);
     } catch (err: unknown) {
       setIsSaving(false);
       const msg = err instanceof Error ? err.message : 'An error occurred while saving.';
@@ -282,6 +252,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
     }
   };
 
+  const displayName = profile.display_name || profile.username;
   const memberDate = profile.created_at
     ? new Date(profile.created_at).toLocaleDateString(undefined, {
         month: 'long',
@@ -289,90 +260,167 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
       })
     : 'Recently';
 
-  return (
-    <div
-      id="profile-view-container"
-      className="flex-1 overflow-y-auto bg-[#F2F2F5] text-neutral-900 px-5 pt-4 pb-28 space-y-5"
-    >
-      {/* View Title & Action */}
-      <div className="flex items-start justify-between gap-3">
-        <div className="space-y-1">
-          <h1 className="text-[28px] font-semibold tracking-tight text-stone-900 leading-tight">
-            Profile
-          </h1>
-          <p className="text-sm text-stone-500">
-            Your identity, account, and session.
-          </p>
-        </div>
+  const hasChanges =
+    editDisplayName.trim() !== (profile.display_name || '') ||
+    normalizeUsername(editUsername.trim()) !== profile.normalized_username ||
+    editBio.trim() !== (profile.bio || '') ||
+    Boolean(selectedAvatarFile) ||
+    hasRemovedAvatar;
 
-        {!isEditing && (
+  const canSave =
+    hasChanges &&
+    !isSaving &&
+    !checkingUsername &&
+    usernameStatus.valid &&
+    usernameStatus.available !== false;
+
+  return (
+    <>
+      <div
+        id="profile-view-container"
+        className="flex-1 overflow-y-auto bg-[#F2F2F5] text-neutral-900 px-4 pt-3 pb-32 space-y-4"
+      >
+        {/* Quiet Saved Toast */}
+        {successMessage && (
+          <div className="px-3.5 py-2.5 rounded-[16px] bg-emerald-50 border border-emerald-200/80 text-emerald-800 text-[13px] font-medium flex items-center gap-2">
+            <CheckCircle2 className="w-4 h-4 shrink-0 text-emerald-600" />
+            <span>{successMessage}</span>
+          </div>
+        )}
+
+        {/* Clean Identity Card (no double title, no fake verified badge, no Active Status) */}
+        <div
+          id="profile-primary-card"
+          className="px-5 pt-7 pb-6 rounded-[26px] ios-tile flex flex-col items-center text-center space-y-3"
+        >
+          <div className="w-[88px] h-[88px] rounded-[24px] bg-neutral-100 ring-[0.5px] ring-black/10 flex items-center justify-center text-neutral-600 overflow-hidden shrink-0">
+            {profile.avatar_url ? (
+              <img
+                src={profile.avatar_url}
+                alt={displayName}
+                referrerPolicy="no-referrer"
+                className="w-full h-full object-cover"
+              />
+            ) : (
+              <span className="text-[24px] font-semibold uppercase">
+                {profile.username.slice(0, 2)}
+              </span>
+            )}
+          </div>
+
+          <div className="space-y-0.5 max-w-full">
+            <h2 className="text-[22px] font-semibold tracking-[-0.025em] text-neutral-900 truncate px-2">
+              {displayName}
+            </h2>
+            <p className="text-[14px] text-neutral-500">
+              @{profile.username}
+            </p>
+          </div>
+
+          {profile.bio ? (
+            <p className="text-[14.5px] text-neutral-700 leading-relaxed max-w-[290px] pt-0.5">
+              {profile.bio}
+            </p>
+          ) : (
+            <button
+              type="button"
+              onClick={handleStartEditing}
+              className="text-[13.5px] text-[#007AFF] font-medium hover:opacity-80 cursor-pointer"
+            >
+              Add a bio
+            </button>
+          )}
+
+          <p className="text-[12.5px] text-neutral-400">
+            Joined {memberDate}
+          </p>
+
           <button
             id="btn-edit-profile-trigger"
             type="button"
             onClick={handleStartEditing}
-            className="flex items-center gap-1.5 px-3.5 py-2 rounded-full bg-white hover:bg-stone-50 border border-black/[0.06] shadow-[0_2px_10px_rgba(0,0,0,0.04)] text-stone-800 text-xs font-medium transition-colors cursor-pointer shrink-0"
+            className="mt-1 h-10 px-6 rounded-full bg-black/[0.06] hover:bg-black/[0.1] text-neutral-900 text-[14px] font-semibold transition-colors cursor-pointer active:scale-[0.98]"
           >
-            <Pencil className="w-3.5 h-3.5" />
-            <span>Edit</span>
+            Edit Profile
           </button>
-        )}
+        </div>
+
+        {/* Clean Connections Shortcut */}
+        <button
+          id="btn-profile-manage-connections"
+          type="button"
+          onClick={onOpenConnections}
+          className="w-full p-4 rounded-[22px] ios-tile hover:bg-[#FAFAFC] flex items-center justify-between gap-3 text-left transition-colors cursor-pointer active:scale-[0.99]"
+        >
+          <div className="flex items-center gap-3 min-w-0">
+            <div className="w-9 h-9 rounded-[10px] bg-[#007AFF]/[0.1] flex items-center justify-center text-[#007AFF] shrink-0">
+              <Users className="w-[18px] h-[18px] stroke-[2]" />
+            </div>
+            <div className="min-w-0">
+              <h3 className="text-[15.5px] font-semibold text-neutral-900">
+                Connections
+              </h3>
+              <p className="text-[13px] text-neutral-500 tabular-nums">
+                {connectionsCount} {connectionsCount === 1 ? 'connection' : 'connections'}
+              </p>
+            </div>
+          </div>
+          <ChevronRight className="w-4 h-4 text-neutral-400 shrink-0" />
+        </button>
       </div>
 
-      {/* Success Notification Banner */}
-      {successMessage && (
-        <div className="p-3.5 rounded-2xl bg-emerald-50 border border-emerald-200/80 text-emerald-900 text-xs flex items-center gap-2.5">
-          <CheckCircle2 className="w-4 h-4 shrink-0 text-emerald-600" />
-          <span>{successMessage}</span>
-        </div>
-      )}
-
-      {/* Main Identity Card (View Mode vs. Edit Mode) */}
-      {isEditing ? (
-        <form
-          id="profile-edit-form"
-          onSubmit={handleSaveProfile}
-          className="p-5 rounded-3xl bg-white border border-black/[0.05] shadow-[0_2px_10px_rgba(0,0,0,0.03)] space-y-5"
+      {/* Full-Height Light iOS Edit Profile Sheet (sits cleanly above bottom tab bar) */}
+      {isEditing && (
+        <div
+          id="profile-edit-overlay"
+          className="absolute inset-0 z-40 bg-[#F2F2F5] text-neutral-900 flex flex-col overflow-hidden"
         >
-          <div className="flex items-center justify-between pb-3 border-b border-black/[0.06]">
-            <h2 className="text-sm font-semibold text-stone-900">
-              Edit Your Profile
-            </h2>
+          <header className="px-4 pt-[max(0.75rem,env(safe-area-inset-top,0px))] pb-3 flex items-center justify-between shrink-0">
             <button
               type="button"
               onClick={handleCancelEditing}
               disabled={isSaving}
-              className="w-8 h-8 rounded-full flex items-center justify-center text-stone-500 hover:text-stone-900 hover:bg-stone-100 transition-colors cursor-pointer"
-              title="Cancel"
+              className="h-9 px-2 text-[15.5px] font-medium text-neutral-600 hover:text-neutral-900 transition-colors cursor-pointer disabled:opacity-50"
             >
-              <X className="w-4 h-4" />
+              Cancel
             </button>
-          </div>
 
-          {/* Avatar Upload / Preview */}
-          <div className="flex items-center gap-4">
-            <div className="relative group shrink-0">
-              <div className="w-20 h-20 rounded-2xl bg-stone-100 border border-stone-200/80 flex items-center justify-center text-stone-400 overflow-hidden">
+            <h2 className="text-[17px] font-semibold tracking-[-0.02em] text-neutral-900">
+              Edit Profile
+            </h2>
+
+            <button
+              id="btn-save-profile"
+              type="button"
+              onClick={() => handleSaveProfile()}
+              disabled={!canSave}
+              className="h-9 px-4 rounded-full bg-[#007AFF] hover:bg-[#006DE6] text-white text-[14px] font-semibold transition-colors disabled:bg-black/[0.07] disabled:text-neutral-400 disabled:hover:bg-black/[0.07] disabled:cursor-not-allowed cursor-pointer active:scale-95"
+            >
+              {isSaving ? 'Saving...' : 'Save'}
+            </button>
+          </header>
+
+          <form
+            id="profile-edit-form"
+            onSubmit={handleSaveProfile}
+            className="flex-1 overflow-y-auto px-4 pt-3 pb-[max(2rem,env(safe-area-inset-bottom,0px))] space-y-5"
+          >
+            {/* Avatar Editor */}
+            <div className="flex flex-col items-center gap-3 py-2">
+              <div className="w-[92px] h-[92px] rounded-[24px] bg-neutral-200/70 ring-[0.5px] ring-black/10 flex items-center justify-center text-neutral-600 overflow-hidden shrink-0">
                 {avatarPreviewUrl ? (
                   <img
                     src={avatarPreviewUrl}
-                    alt="Avatar preview"
+                    alt="Preview"
+                    referrerPolicy="no-referrer"
                     className="w-full h-full object-cover"
                   />
                 ) : (
-                  <UserIcon className="w-10 h-10 stroke-[1.5]" />
+                  <span className="text-[24px] font-semibold uppercase">
+                    {(editUsername || profile.username).slice(0, 2)}
+                  </span>
                 )}
               </div>
-
-              {/* Camera Upload Trigger */}
-              <button
-                type="button"
-                onClick={() => fileInputRef.current?.click()}
-                disabled={isSaving}
-                className="absolute inset-0 bg-black/30 hover:bg-black/45 rounded-2xl flex items-center justify-center text-white transition-colors cursor-pointer"
-                title="Change photo"
-              >
-                <Camera className="w-6 h-6 stroke-[1.8]" />
-              </button>
 
               <input
                 ref={fileInputRef}
@@ -380,376 +428,131 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
                 accept="image/jpeg,image/png,image/webp,image/gif"
                 onChange={handleAvatarFileChange}
                 className="hidden"
-                id="profile-avatar-file-input"
               />
-            </div>
 
-            <div className="space-y-1.5 min-w-0">
-              <div className="text-xs font-semibold text-stone-900">
-                Profile Photo
-              </div>
-              <p className="text-[11px] text-stone-500 leading-relaxed">
-                JPG, PNG, WebP or GIF up to 5MB.
-              </p>
-              <div className="flex items-center gap-2 pt-0.5">
+              <div className="flex items-center gap-2.5">
                 <button
                   type="button"
                   onClick={() => fileInputRef.current?.click()}
-                  disabled={isSaving}
-                  className="text-xs font-medium text-stone-800 hover:text-stone-950 underline underline-offset-2 transition-colors cursor-pointer"
+                  className="h-9 px-4 rounded-full bg-white ring-[0.5px] ring-black/[0.08] shadow-[0_1px_2px_rgba(0,0,0,0.03)] hover:bg-neutral-50 text-[13.5px] font-semibold text-[#007AFF] transition-colors cursor-pointer"
                 >
-                  Upload new
+                  Change Photo
                 </button>
                 {avatarPreviewUrl && (
-                  <>
-                    <span className="text-stone-300">·</span>
-                    <button
-                      type="button"
-                      onClick={handleRemoveAvatar}
-                      disabled={isSaving}
-                      className="text-xs text-rose-600 hover:text-rose-700 flex items-center gap-1 transition-colors cursor-pointer"
-                    >
-                      <Trash2 className="w-3 h-3" />
-                      <span>Remove</span>
-                    </button>
-                  </>
+                  <button
+                    type="button"
+                    onClick={handleRemoveAvatar}
+                    className="h-9 px-3 rounded-full text-[13.5px] font-medium text-[#FF3B30] hover:bg-rose-50 transition-colors cursor-pointer"
+                  >
+                    Remove
+                  </button>
                 )}
               </div>
-            </div>
-          </div>
-
-          {/* Display Name Input */}
-          <div className="space-y-1.5">
-            <div className="flex items-center justify-between text-xs">
-              <label htmlFor="edit-display-name" className="font-medium text-stone-700">
-                Display Name
-              </label>
-              <span className="text-[11px] text-stone-400 tabular-nums">
-                {editDisplayName.trim().length} / 50
-              </span>
-            </div>
-            <input
-              id="edit-display-name"
-              type="text"
-              value={editDisplayName}
-              onChange={(e) => setEditDisplayName(e.target.value)}
-              maxLength={50}
-              placeholder="What people call you"
-              disabled={isSaving}
-              className="w-full px-3.5 py-2.5 rounded-xl bg-stone-50 border border-black/[0.08] text-stone-900 placeholder-stone-400 text-xs focus:outline-none focus:border-stone-400 transition-colors"
-            />
-          </div>
-
-          {/* Username Input */}
-          <div className="space-y-1.5">
-            <div className="flex items-center justify-between text-xs">
-              <label htmlFor="edit-username" className="font-medium text-stone-700">
-                Username handle
-              </label>
-              <span className="text-[11px] text-stone-400 tabular-nums">
-                {normalizeUsername(editUsername).length} / 24
-              </span>
-            </div>
-            <div className="relative">
-              <span className="absolute left-3.5 top-1/2 -translate-y-1/2 text-stone-400 text-xs font-mono">
-                @
-              </span>
-              <input
-                id="edit-username"
-                type="text"
-                value={editUsername}
-                onChange={(e) => setEditUsername(e.target.value)}
-                maxLength={25}
-                placeholder="username"
-                disabled={isSaving}
-                className="w-full pl-8 pr-10 py-2.5 rounded-xl bg-stone-50 border border-black/[0.08] text-stone-900 placeholder-stone-400 text-xs font-mono focus:outline-none focus:border-stone-400 transition-colors"
-              />
-              <div className="absolute right-3 top-1/2 -translate-y-1/2">
-                {checkingUsername ? (
-                  <Loader2 className="w-3.5 h-3.5 animate-spin text-stone-400" />
-                ) : usernameStatus.valid && usernameStatus.available ? (
-                  <Check className="w-3.5 h-3.5 text-emerald-600" />
-                ) : editUsername.trim() ? (
-                  <AlertCircle className="w-3.5 h-3.5 text-rose-600" />
-                ) : null}
-              </div>
-            </div>
-
-            {/* Username Status / Helper */}
-            {usernameStatus.message && (
-              <p className={`text-[11px] ${usernameStatus.available === false || !usernameStatus.valid ? 'text-rose-600' : 'text-stone-500'}`}>
-                {usernameStatus.message}
+              <p className="text-[12px] text-neutral-400">
+                JPG, PNG, WebP or GIF up to 5MB
               </p>
+            </div>
+
+            {errorMessage && (
+              <div className="px-3.5 py-2.5 rounded-[16px] bg-rose-50 border border-rose-200/80 text-[13px] text-rose-700 flex items-center gap-2">
+                <AlertCircle className="w-4 h-4 shrink-0" />
+                <span>{errorMessage}</span>
+              </div>
             )}
-            <p className="text-[11px] text-stone-400">
-              3-24 characters containing letters, numbers, or underscores.
-            </p>
-          </div>
 
-          {/* Bio Input */}
-          <div className="space-y-1.5">
-            <div className="flex items-center justify-between text-xs">
-              <label htmlFor="edit-bio" className="font-medium text-stone-700">
-                Bio
-              </label>
-              <span className="text-[11px] text-stone-400 tabular-nums">
-                {editBio.trim().length} / 200
-              </span>
-            </div>
-            <textarea
-              id="edit-bio"
-              value={editBio}
-              onChange={(e) => setEditBio(e.target.value)}
-              maxLength={200}
-              rows={3}
-              placeholder="A few words about yourself..."
-              disabled={isSaving}
-              className="w-full px-3.5 py-2.5 rounded-xl bg-stone-50 border border-black/[0.08] text-stone-900 placeholder-stone-400 text-xs focus:outline-none focus:border-stone-400 transition-colors resize-none leading-relaxed"
-            />
-          </div>
-
-          {/* Form Error Banner */}
-          {errorMessage && (
-            <div className="p-3 rounded-xl bg-rose-50 border border-rose-200/80 text-rose-800 text-xs flex items-center gap-2">
-              <AlertCircle className="w-4 h-4 shrink-0 text-rose-600" />
-              <span>{errorMessage}</span>
-            </div>
-          )}
-
-          {/* Action Buttons */}
-          <div className="flex items-center gap-2 pt-3 border-t border-black/[0.06]">
-            <button
-              type="button"
-              onClick={handleCancelEditing}
-              disabled={isSaving}
-              className="flex-1 py-2.5 px-4 rounded-full bg-stone-100 hover:bg-stone-200 text-stone-700 text-xs font-medium transition-colors cursor-pointer"
-            >
-              Cancel
-            </button>
-            <button
-              id="btn-save-profile"
-              type="submit"
-              disabled={isSaving || checkingUsername || (usernameStatus.available === false)}
-              className="flex-1 flex items-center justify-center gap-2 py-2.5 px-4 rounded-full bg-stone-900 hover:bg-stone-800 text-white text-xs font-semibold transition-colors disabled:opacity-50 cursor-pointer"
-            >
-              {isSaving ? (
-                <>
-                  <Loader2 className="w-3.5 h-3.5 animate-spin" />
-                  <span>Saving...</span>
-                </>
-              ) : (
-                <span>Save Changes</span>
-              )}
-            </button>
-          </div>
-        </form>
-      ) : (
-        <div
-          id="profile-primary-card"
-          className="p-5 rounded-3xl bg-white border border-black/[0.05] shadow-[0_2px_10px_rgba(0,0,0,0.03)] space-y-4"
-        >
-          <div className="flex items-center gap-4">
-            <div className="w-16 h-16 rounded-2xl bg-stone-100 border border-stone-200/70 flex items-center justify-center text-stone-400 overflow-hidden shrink-0">
-              {profile.avatar_url ? (
-                <img
-                  src={profile.avatar_url}
-                  alt={profile.display_name || profile.username}
-                  className="w-full h-full object-cover"
+            {/* Clean Grouped Form Fields */}
+            <div className="space-y-4">
+              <div className="space-y-1.5">
+                <div className="flex items-center justify-between px-2">
+                  <label htmlFor="edit-display-name" className="text-[13px] font-medium text-neutral-500">
+                    Display Name
+                  </label>
+                  <span className="text-[12px] text-neutral-400 tabular-nums">
+                    {editDisplayName.length}/50
+                  </span>
+                </div>
+                <input
+                  id="edit-display-name"
+                  type="text"
+                  value={editDisplayName}
+                  onChange={(e) => setEditDisplayName(e.target.value)}
+                  maxLength={50}
+                  placeholder="Your name"
+                  className="w-full h-12 px-4 rounded-[16px] bg-white text-[15.5px] text-neutral-900 placeholder:text-neutral-400 ring-[0.5px] ring-black/[0.08] focus:outline-none focus:ring-2 focus:ring-black/[0.14] transition-shadow"
                 />
-              ) : (
-                <UserIcon className="w-8 h-8 stroke-[1.6]" />
-              )}
-            </div>
-
-            <div className="min-w-0 flex-1">
-              <div className="flex items-center gap-1.5">
-                <h2 className="text-lg font-semibold text-stone-900 truncate">
-                  {profile.display_name || profile.username}
-                </h2>
-                <span className="inline-flex items-center text-emerald-600" title="Verified Identity">
-                  <CheckCircle2 className="w-4 h-4" />
-                </span>
               </div>
-              <div className="text-xs text-stone-500 mt-0.5">
-                @{profile.username}
+
+              <div className="space-y-1.5">
+                <div className="flex items-center justify-between px-2">
+                  <label htmlFor="edit-username" className="text-[13px] font-medium text-neutral-500">
+                    Username
+                  </label>
+                  <span className="text-[12px] text-neutral-400 tabular-nums">
+                    {editUsername.length}/24
+                  </span>
+                </div>
+                <div className="relative flex items-center">
+                  <span className="absolute left-4 text-[15.5px] text-neutral-400 select-none">
+                    @
+                  </span>
+                  <input
+                    id="edit-username"
+                    type="text"
+                    value={editUsername}
+                    onChange={(e) => setEditUsername(e.target.value)}
+                    maxLength={24}
+                    autoComplete="off"
+                    autoCorrect="off"
+                    autoCapitalize="none"
+                    spellCheck={false}
+                    className="w-full h-12 pl-8 pr-10 rounded-[16px] bg-white text-[15.5px] text-neutral-900 ring-[0.5px] ring-black/[0.08] focus:outline-none focus:ring-2 focus:ring-black/[0.14] transition-shadow"
+                  />
+                  <div className="absolute right-3.5">
+                    {checkingUsername ? (
+                      <Loader2 className="w-4 h-4 text-neutral-400 animate-spin" />
+                    ) : usernameStatus.valid && usernameStatus.available !== false ? (
+                      <Check className="w-4 h-4 text-emerald-600" />
+                    ) : (
+                      <X className="w-4 h-4 text-[#FF3B30]" />
+                    )}
+                  </div>
+                </div>
+                <p
+                  className={`px-2 text-[12px] ${
+                    !usernameStatus.valid || usernameStatus.available === false
+                      ? 'text-[#FF3B30]'
+                      : usernameStatus.message
+                      ? 'text-emerald-700'
+                      : 'text-neutral-400'
+                  }`}
+                >
+                  {usernameStatus.message || '3–24 letters, numbers, or underscores.'}
+                </p>
+              </div>
+
+              <div className="space-y-1.5">
+                <div className="flex items-center justify-between px-2">
+                  <label htmlFor="edit-bio" className="text-[13px] font-medium text-neutral-500">
+                    Bio
+                  </label>
+                  <span className="text-[12px] text-neutral-400 tabular-nums">
+                    {editBio.length}/200
+                  </span>
+                </div>
+                <textarea
+                  id="edit-bio"
+                  value={editBio}
+                  onChange={(e) => setEditBio(e.target.value)}
+                  maxLength={200}
+                  rows={3}
+                  placeholder="Write a short bio"
+                  className="w-full px-4 py-3 rounded-[16px] bg-white text-[15px] text-neutral-900 placeholder:text-neutral-400 ring-[0.5px] ring-black/[0.08] focus:outline-none focus:ring-2 focus:ring-black/[0.14] resize-none transition-shadow leading-relaxed"
+                />
               </div>
             </div>
-          </div>
-
-          {profile.bio ? (
-            <p className="text-sm text-stone-700 leading-relaxed pt-3 border-t border-black/[0.05]">
-              {profile.bio}
-            </p>
-          ) : (
-            <p className="text-xs text-stone-400 pt-3 border-t border-black/[0.05]">
-              No bio provided yet.
-            </p>
-          )}
-
-          {/* Member Details */}
-          <div className="pt-3 border-t border-black/[0.05] grid grid-cols-2 gap-2 text-xs text-stone-500">
-            <div className="flex items-center gap-1.5">
-              <Calendar className="w-3.5 h-3.5 text-stone-400" />
-              <span>Joined {memberDate}</span>
-            </div>
-            <div className="flex items-center gap-1.5">
-              <Shield className="w-3.5 h-3.5 text-stone-400" />
-              <span className="capitalize">{account?.status || 'Active'} status</span>
-            </div>
-          </div>
+          </form>
         </div>
       )}
-
-      {/* Connections Affordance */}
-      <div
-        id="profile-connections-section"
-        className="p-4 rounded-2xl bg-white border border-black/[0.05] shadow-[0_2px_10px_rgba(0,0,0,0.03)] flex items-center justify-between gap-3"
-      >
-        <div className="flex items-center gap-3 min-w-0">
-          <div className="w-10 h-10 rounded-xl bg-stone-100 border border-stone-200/70 flex items-center justify-center text-stone-600 shrink-0">
-            <Users className="w-4 h-4" />
-          </div>
-          <div className="min-w-0">
-            <h3 className="text-sm font-semibold text-stone-900">
-              Connections
-            </h3>
-            <p className="text-xs text-stone-500 tabular-nums">
-              {connectionsCount} intentional {connectionsCount === 1 ? 'relationship' : 'relationships'}
-            </p>
-          </div>
-        </div>
-
-        <button
-          id="btn-profile-manage-connections"
-          type="button"
-          onClick={onOpenConnections}
-          className="flex items-center gap-1.5 px-3.5 py-2 rounded-full bg-stone-100 hover:bg-stone-200 text-stone-800 text-xs font-medium transition-colors cursor-pointer shrink-0"
-        >
-          <span>Manage</span>
-          <ArrowRight className="w-3.5 h-3.5" />
-        </button>
-      </div>
-
-      {/* Blocked Users (privacy control tucked calmly under Profile) */}
-      {onOpenBlocked && (
-        <button
-          id="btn-profile-blocked"
-          type="button"
-          onClick={onOpenBlocked}
-          className="w-full p-4 rounded-2xl bg-white hover:bg-stone-50 border border-black/[0.05] shadow-[0_2px_10px_rgba(0,0,0,0.03)] flex items-center justify-between gap-3 text-left transition-colors cursor-pointer"
-        >
-          <div className="flex items-center gap-3 min-w-0">
-            <div className="w-10 h-10 rounded-xl bg-stone-100 border border-stone-200/70 flex items-center justify-center text-stone-600 shrink-0">
-              <Ban className="w-4 h-4" />
-            </div>
-            <div className="min-w-0">
-              <h3 className="text-sm font-semibold text-stone-900">
-                Blocked
-              </h3>
-              <p className="text-xs text-stone-500 tabular-nums">
-                {blockedCount === 0
-                  ? 'No blocked users'
-                  : `${blockedCount} blocked ${blockedCount === 1 ? 'user' : 'users'}`}
-              </p>
-            </div>
-          </div>
-          <ChevronRight className="w-4 h-4 text-stone-400 shrink-0" />
-        </button>
-      )}
-
-      {/* Account Info (Calm, Private Summary) */}
-      <div className="p-4 rounded-2xl bg-white border border-black/[0.05] shadow-[0_2px_10px_rgba(0,0,0,0.03)] space-y-2">
-        <h3 className="text-xs font-medium text-stone-500 pb-1">
-          Account Details
-        </h3>
-        <div className="space-y-1 text-xs">
-          <div className="flex items-center justify-between py-2 border-b border-black/[0.05]">
-            <span className="text-stone-500">Registered Email</span>
-            <span className="text-stone-900 text-xs truncate max-w-[200px]">
-              {user.email || 'Email not linked'}
-            </span>
-          </div>
-          <div className="flex items-center justify-between py-2 border-b border-black/[0.05]">
-            <span className="text-stone-500">Sign-in Provider</span>
-            <span className="text-stone-900 capitalize text-xs">
-              {user.app_metadata?.provider || 'Email'}
-            </span>
-          </div>
-          <div className="flex items-center justify-between py-2">
-            <span className="text-stone-500">Security Model</span>
-            <span className="text-stone-700 text-xs">Row-Level Security Active</span>
-          </div>
-        </div>
-      </div>
-
-      {/* Standalone PWA Option (if not installed) */}
-      {!isInstalled && (
-        <div className="p-4 rounded-2xl bg-white border border-black/[0.05] shadow-[0_2px_10px_rgba(0,0,0,0.03)] space-y-2.5">
-          <div className="flex items-center gap-2">
-            <Smartphone className="w-4 h-4 text-stone-500" />
-            <h3 className="text-xs font-semibold text-stone-900">
-              Install Tchat App
-            </h3>
-          </div>
-          <p className="text-xs text-stone-500 leading-relaxed">
-            Install to your device home screen for a focused, standalone experience without browser chrome.
-          </p>
-          <div className="pt-0.5">
-            <PWAInstallButton variant="badge" tone="light" />
-          </div>
-        </div>
-      )}
-
-      {/* Sign Out Section */}
-      <div className="pt-1">
-        {showConfirmSignOut ? (
-          <div className="p-4 rounded-2xl bg-white border border-black/[0.06] shadow-[0_2px_10px_rgba(0,0,0,0.04)] space-y-3">
-            <div className="space-y-1">
-              <h4 className="text-sm font-semibold text-stone-900">
-                Confirm sign out?
-              </h4>
-              <p className="text-xs text-stone-500 leading-relaxed">
-                Your session will end. You can sign back in anytime with your credentials.
-              </p>
-            </div>
-            <div className="flex items-center gap-2">
-              <button
-                type="button"
-                onClick={() => setShowConfirmSignOut(false)}
-                disabled={isSigningOut}
-                className="flex-1 py-2.5 px-3 rounded-full bg-stone-100 hover:bg-stone-200 text-stone-700 text-xs font-medium transition-colors cursor-pointer"
-              >
-                Cancel
-              </button>
-              <button
-                id="btn-confirm-signout"
-                type="button"
-                onClick={onSignOut}
-                disabled={isSigningOut}
-                className="flex-1 py-2.5 px-3 rounded-full bg-rose-600 hover:bg-rose-500 text-white text-xs font-semibold transition-colors disabled:opacity-50 cursor-pointer"
-              >
-                {isSigningOut ? 'Signing out...' : 'Sign Out'}
-              </button>
-            </div>
-          </div>
-        ) : (
-          <button
-            id="btn-profile-signout"
-            type="button"
-            onClick={() => setShowConfirmSignOut(true)}
-            className="w-full flex items-center justify-center gap-2 py-3 px-4 rounded-2xl bg-white border border-black/[0.05] shadow-[0_2px_10px_rgba(0,0,0,0.03)] hover:border-rose-200 hover:bg-rose-50 text-stone-600 hover:text-rose-700 text-xs font-medium transition-colors cursor-pointer"
-          >
-            <LogOut className="w-3.5 h-3.5" />
-            <span>Sign out of Tchat</span>
-          </button>
-        )}
-      </div>
-
-      <div className="text-center pt-1 pb-2">
-        <p className="text-[11px] text-stone-400">
-          Tchat · Intentional social communication
-        </p>
-      </div>
-    </div>
+    </>
   );
 };

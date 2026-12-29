@@ -1,5 +1,5 @@
 import { useState, useEffect, useCallback, useRef } from 'react';
-import { Loader2, Database, RotateCcw, ShieldAlert, LogOut, Search, Compass, Settings, ArrowLeft } from 'lucide-react';
+import { Loader2, Database, RotateCcw, ShieldAlert, LogOut, Search, Compass, Settings, ChevronLeft } from 'lucide-react';
 import { User, Session } from '@supabase/supabase-js';
 import { supabase } from '../../lib/supabase';
 import { NavigationPlace } from '../../types/navigation';
@@ -10,6 +10,7 @@ import { AuthEntry } from '../auth/AuthEntry';
 import { IdentitySetup } from '../identity/IdentitySetup';
 import { HomeAuthenticatedView } from '../home/HomeAuthenticatedView';
 import { ProfileView } from '../profile/ProfileView';
+import { SettingsView } from '../settings/SettingsView';
 import { FeedView } from '../places/FeedView';
 import { ConnectionsView } from '../connections/ConnectionsView';
 import { FindPeopleModal } from '../connections/FindPeopleModal';
@@ -81,6 +82,7 @@ export function AppShell() {
   const [blockedCount, setBlockedCount] = useState<number>(0);
   const [connectionsList, setConnectionsList] = useState<TchatConnection[]>([]);
   const [isFindingPeople, setIsFindingPeople] = useState<boolean>(false);
+  const [isViewingSettings, setIsViewingSettings] = useState<boolean>(false);
   const [isHistoryDrawerOpen, setIsHistoryDrawerOpen] = useState<boolean>(false);
   const [historyDrawerTab, setHistoryDrawerTab] = useState<HistoryDrawerTab>('chats');
   const [historyDrawerSearchFocused, setHistoryDrawerSearchFocused] = useState<boolean>(false);
@@ -92,6 +94,7 @@ export function AppShell() {
   }, []);
 
   const handleOpenConnections = useCallback((tab: ConnectionsActiveTab = 'connections') => {
+    setIsViewingSettings(false);
     setConnectionsActiveTab(tab);
     setIsViewingConnections(true);
   }, []);
@@ -887,9 +890,10 @@ export function AppShell() {
     !viewingGroup &&
     !selectedGroupId &&
     !activeGroupSpace &&
-    !isViewingConnections;
+    !isViewingConnections &&
+    !isViewingSettings;
 
-  const isLightShellPlace = isInTopLevelPlace;
+  const isLightShellPlace = isInTopLevelPlace || isViewingConnections || isViewingSettings;
 
   const handleStartCreateGroup = () => {
     setIsViewingConnections(false);
@@ -934,7 +938,7 @@ export function AppShell() {
                 aria-label="Back to More"
                 className="w-10 h-10 rounded-full ios-glass flex items-center justify-center text-neutral-900 transition-transform cursor-pointer active:scale-95"
               >
-                <ArrowLeft className="w-[18px] h-[18px]" />
+                <ChevronLeft className="w-5 h-5 stroke-[2] -ml-0.5" />
               </button>
             ) : (
               <button
@@ -1013,9 +1017,9 @@ export function AppShell() {
                 <button
                   id="btn-header-settings"
                   type="button"
-                  onClick={() => setCurrentPlace('profile')}
-                  aria-label="Account and profile"
-                  title="Account and profile"
+                  onClick={() => setIsViewingSettings(true)}
+                  aria-label="Settings"
+                  title="Settings"
                   className="w-10 h-10 rounded-full ios-glass flex items-center justify-center text-neutral-900 transition-transform cursor-pointer active:scale-95"
                 >
                   <Settings className="w-[18px] h-[18px] stroke-[1.85]" />
@@ -1124,7 +1128,7 @@ export function AppShell() {
               onOpenConversation={handleOpenConversationFromConnection}
               onIncomingSeen={() => setIncomingCount(0)}
             />
-          ) : currentPlace === 'home' ? (
+          ) : currentPlace === 'home' && !isViewingSettings ? (
             <HomeAuthenticatedView
               user={user}
               profile={profile}
@@ -1158,11 +1162,11 @@ export function AppShell() {
             />
           ) : null}
 
-          {!activeConversation && !isCreatingGroup && !viewingGroup && !selectedGroupId && !activeGroupSpace && currentPlace === 'feed' && (
+          {!activeConversation && !isCreatingGroup && !viewingGroup && !selectedGroupId && !activeGroupSpace && !isViewingSettings && currentPlace === 'feed' && (
             <FeedView currentUserId={user.id} />
           )}
 
-          {!activeConversation && !isCreatingGroup && !viewingGroup && !selectedGroupId && !activeGroupSpace && currentPlace === 'groups' && (
+          {!activeConversation && !isCreatingGroup && !viewingGroup && !selectedGroupId && !activeGroupSpace && !isViewingSettings && currentPlace === 'groups' && (
             <GroupsHubView
               activeGroups={activeUserGroups}
               isLoading={isLoadingActiveGroups}
@@ -1180,7 +1184,7 @@ export function AppShell() {
               onOpenConversation={handleOpenConversationFromConnection}
               onIncomingSeen={() => setIncomingCount(0)}
             />
-          ) : !activeConversation && !isCreatingGroup && !viewingGroup && !selectedGroupId && !activeGroupSpace && currentPlace === 'more' ? (
+          ) : !activeConversation && !isCreatingGroup && !viewingGroup && !selectedGroupId && !activeGroupSpace && !isViewingSettings && currentPlace === 'more' ? (
             <MoreView
               incomingRequestsCount={incomingCount}
               conversations={conversations}
@@ -1204,7 +1208,7 @@ export function AppShell() {
               onOpenConversation={handleOpenConversationFromConnection}
               onIncomingSeen={() => setIncomingCount(0)}
             />
-          ) : !activeConversation && !isCreatingGroup && !viewingGroup && !selectedGroupId && !activeGroupSpace && currentPlace === 'profile' ? (
+          ) : !activeConversation && !isCreatingGroup && !viewingGroup && !selectedGroupId && !activeGroupSpace && !isViewingSettings && currentPlace === 'profile' ? (
             <ProfileView
               user={user}
               profile={profile}
@@ -1221,6 +1225,22 @@ export function AppShell() {
                   saveCachedIdentity(user.id, updatedProfile, account, account.email);
                 }
               }}
+            />
+          ) : null}
+          {!activeConversation && !isCreatingGroup && !viewingGroup && !selectedGroupId && !activeGroupSpace && !isViewingConnections && isViewingSettings ? (
+            <SettingsView
+              user={user}
+              profile={profile}
+              blockedCount={blockedCount}
+              onBack={() => setIsViewingSettings(false)}
+              onOpenProfile={() => {
+                setIsViewingSettings(false);
+                setIsViewingConnections(false);
+                setCurrentPlace('profile');
+              }}
+              onOpenBlocked={() => handleOpenConnections('blocked')}
+              onSignOut={handleSignOut}
+              isSigningOut={isSigningOut}
             />
           ) : null}
         </section>
@@ -1240,7 +1260,7 @@ export function AppShell() {
           onFindPeople={() => setIsFindingPeople(true)}
           onOpenAccount={() => {
             setIsViewingConnections(false);
-            setCurrentPlace('profile');
+            setIsViewingSettings(true);
           }}
         />
 
