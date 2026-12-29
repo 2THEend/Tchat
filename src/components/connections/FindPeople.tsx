@@ -79,6 +79,10 @@ export function FindPeople({
           onChange={(e) => setQuery(e.target.value)}
           placeholder="Search name or @username"
           aria-label="Search people by name or username"
+          autoComplete="off"
+          autoCorrect="off"
+          autoCapitalize="none"
+          spellCheck={false}
           className="flex-1 bg-transparent text-[15px] text-neutral-900 placeholder:text-neutral-500 focus:outline-none min-w-0"
         />
         {isSearching ? (

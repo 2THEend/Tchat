@@ -116,7 +116,7 @@ export function RequestModal({
               placeholder="How do you know each other?"
               rows={3}
               maxLength={350}
-              className="w-full px-4 py-3 rounded-[18px] bg-white text-[15px] text-neutral-900 placeholder:text-neutral-400 ring-[0.5px] ring-black/[0.08] focus:outline-none focus:ring-2 focus:ring-[#007AFF]/35 resize-none transition-shadow leading-relaxed"
+              className="w-full px-4 py-3 rounded-[18px] bg-white text-[15px] text-neutral-900 placeholder:text-neutral-400 ring-[0.5px] ring-black/[0.08] focus:outline-none focus:ring-2 focus:ring-black/[0.14] resize-none transition-shadow leading-relaxed"
               autoFocus
             />
             <div className="flex items-center justify-between px-1 text-[12px] text-neutral-500">
@@ -144,7 +144,7 @@ export function RequestModal({
               type="button"
               onClick={onClose}
               disabled={isSending}
-              className="flex-1 h-11 rounded-full bg-black/[0.06] hover:bg-black/[0.1] text-[15px] font-semibold text-neutral-800 transition-colors cursor-pointer disabled:opacity-50"
+              className="flex-1 h-11 rounded-full bg-transparent hover:bg-black/[0.04] text-[15px] font-medium text-neutral-600 hover:text-neutral-900 transition-colors cursor-pointer disabled:opacity-50"
             >
               Cancel
             </button>
@@ -152,7 +152,7 @@ export function RequestModal({
               id="btn-submit-request"
               type="submit"
               disabled={isSending || charCount < 3 || charCount > 300}
-              className="flex-1 h-11 rounded-full bg-[#007AFF] hover:bg-[#006DE6] text-white text-[15px] font-semibold transition-colors disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer active:scale-[0.98]"
+              className="flex-1 h-11 rounded-full bg-[#007AFF] hover:bg-[#006DE6] text-white text-[15px] font-semibold transition-colors disabled:bg-black/[0.07] disabled:text-neutral-400 disabled:hover:bg-black/[0.07] disabled:cursor-not-allowed cursor-pointer active:scale-[0.98]"
             >
               {isSending ? 'Sending...' : 'Send Request'}
             </button>
