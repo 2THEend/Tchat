@@ -1174,9 +1174,7 @@ export function AppShell() {
             />
           ) : !activeConversation && !isCreatingGroup && !viewingGroup && !selectedGroupId && !activeGroupSpace && currentPlace === 'more' ? (
             <MoreView
-              connectionsCount={connectionsCount}
               incomingRequestsCount={incomingCount}
-              blockedCount={blockedCount}
               conversations={conversations}
               connections={connectionsList}
               userAvatarUrl={profile.avatar_url}
@@ -1185,7 +1183,6 @@ export function AppShell() {
               onOpenConnections={() => handleOpenConnections('connections')}
               onOpenRequests={() => handleOpenConnections('incoming')}
               onFindPeople={() => setIsFindingPeople(true)}
-              onOpenBlocked={() => handleOpenConnections('blocked')}
               onSelectConversation={handleOpenConversation}
               onOpenConnectionChat={handleOpenConversationFromConnection}
             />
@@ -1204,7 +1201,9 @@ export function AppShell() {
               profile={profile}
               account={account}
               connectionsCount={connectionsCount}
+              blockedCount={blockedCount}
               onOpenConnections={() => handleOpenConnections('connections')}
+              onOpenBlocked={() => handleOpenConnections('blocked')}
               onSignOut={handleSignOut}
               isSigningOut={isSigningOut}
               onProfileUpdated={(updatedProfile) => {

@@ -14,7 +14,9 @@ import {
   Loader2,
   AlertCircle,
   X,
-  Check
+  Check,
+  Ban,
+  ChevronRight
 } from 'lucide-react';
 import { User } from '@supabase/supabase-js';
 import { TchatProfile, TchatAccount } from '../../domains/identity/types';
@@ -39,7 +41,9 @@ interface ProfileViewProps {
   profile: TchatProfile;
   account: TchatAccount | null;
   connectionsCount: number;
+  blockedCount?: number;
   onOpenConnections: () => void;
+  onOpenBlocked?: () => void;
   onSignOut: () => void;
   isSigningOut: boolean;
   onProfileUpdated?: (updatedProfile: TchatProfile) => void;
@@ -50,7 +54,9 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
   profile,
   account,
   connectionsCount,
+  blockedCount = 0,
   onOpenConnections,
+  onOpenBlocked,
   onSignOut,
   isSigningOut,
   onProfileUpdated,
@@ -623,6 +629,33 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
           <ArrowRight className="w-3.5 h-3.5" />
         </button>
       </div>
+
+      {/* Blocked Users (privacy control tucked calmly under Profile) */}
+      {onOpenBlocked && (
+        <button
+          id="btn-profile-blocked"
+          type="button"
+          onClick={onOpenBlocked}
+          className="w-full p-4 rounded-2xl bg-white hover:bg-stone-50 border border-black/[0.05] shadow-[0_2px_10px_rgba(0,0,0,0.03)] flex items-center justify-between gap-3 text-left transition-colors cursor-pointer"
+        >
+          <div className="flex items-center gap-3 min-w-0">
+            <div className="w-10 h-10 rounded-xl bg-stone-100 border border-stone-200/70 flex items-center justify-center text-stone-600 shrink-0">
+              <Ban className="w-4 h-4" />
+            </div>
+            <div className="min-w-0">
+              <h3 className="text-sm font-semibold text-stone-900">
+                Blocked
+              </h3>
+              <p className="text-xs text-stone-500 tabular-nums">
+                {blockedCount === 0
+                  ? 'No blocked users'
+                  : `${blockedCount} blocked ${blockedCount === 1 ? 'user' : 'users'}`}
+              </p>
+            </div>
+          </div>
+          <ChevronRight className="w-4 h-4 text-stone-400 shrink-0" />
+        </button>
+      )}
 
       {/* Account Info (Calm, Private Summary) */}
       <div className="p-4 rounded-2xl bg-white border border-black/[0.05] shadow-[0_2px_10px_rgba(0,0,0,0.03)] space-y-2">
