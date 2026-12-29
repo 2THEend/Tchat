@@ -1,7 +1,7 @@
-import { useState, useEffect, useCallback } from 'react';
+import { useState, useEffect, useCallback, useRef, type TouchEvent } from 'react';
 import {
   ChevronLeft,
-  RotateCw,
+  Loader2,
   Database,
   CheckCircle2,
   AlertCircle,
@@ -63,6 +63,10 @@ export function ConnectionsView({
   const [isSchemaPending, setIsSchemaPending] = useState<boolean>(false);
   const [viewingProfileUserId, setViewingProfileUserId] = useState<string | null>(null);
   const [statusMessage, setStatusMessage] = useState<{ type: 'success' | 'error'; text: string } | null>(null);
+  const [pullDistance, setPullDistance] = useState<number>(0);
+  const scrollContainerRef = useRef<HTMLDivElement | null>(null);
+  const touchStartYRef = useRef<number | null>(null);
+  const didTriggerHapticRef = useRef<boolean>(false);
 
   const loadData = useCallback(async () => {
     setIsLoading(true);
@@ -98,9 +102,59 @@ export function ConnectionsView({
     loadData();
   }, [loadData]);
 
-  const handleRefresh = () => {
+  const handleRefresh = useCallback(() => {
     setIsRefreshing(true);
     loadData();
+  }, [loadData]);
+
+  const handleTouchStart = (e: TouchEvent<HTMLDivElement>) => {
+    if (isRefreshing) return;
+    const container = scrollContainerRef.current;
+    if (container && container.scrollTop <= 0 && e.touches.length === 1) {
+      touchStartYRef.current = e.touches[0].clientY;
+      didTriggerHapticRef.current = false;
+    } else {
+      touchStartYRef.current = null;
+    }
+  };
+
+  const handleTouchMove = (e: TouchEvent<HTMLDivElement>) => {
+    if (touchStartYRef.current === null || isRefreshing) return;
+    const container = scrollContainerRef.current;
+    if (container && container.scrollTop > 0) {
+      touchStartYRef.current = null;
+      setPullDistance(0);
+      return;
+    }
+    const deltaY = e.touches[0].clientY - touchStartYRef.current;
+    if (deltaY <= 0) {
+      setPullDistance(0);
+      return;
+    }
+    const dampened = Math.min(68, deltaY * 0.45);
+    setPullDistance(dampened);
+    if (dampened >= 52 && !didTriggerHapticRef.current) {
+      didTriggerHapticRef.current = true;
+      try {
+        if (typeof navigator !== 'undefined' && typeof navigator.vibrate === 'function') {
+          navigator.vibrate(18);
+        }
+      } catch {
+        // Ignore browsers that block vibration
+      }
+    }
+  };
+
+  const handleTouchEnd = () => {
+    if (touchStartYRef.current === null) return;
+    touchStartYRef.current = null;
+    if (pullDistance >= 52 && !isRefreshing) {
+      setPullDistance(0);
+      handleRefresh();
+    } else {
+      setPullDistance(0);
+    }
+    didTriggerHapticRef.current = false;
   };
 
   // 1. Send Request
@@ -232,16 +286,7 @@ export function ConnectionsView({
           {headerTitle}
         </h1>
 
-        <button
-          id="btn-refresh-connections"
-          type="button"
-          onClick={handleRefresh}
-          disabled={isLoading || isRefreshing}
-          aria-label={`Refresh ${headerTitle.toLowerCase()}`}
-          className="w-10 h-10 rounded-full ios-glass flex items-center justify-center text-neutral-700 transition-transform duration-[120ms] cursor-pointer active:scale-95 disabled:opacity-50"
-        >
-          <RotateCw className={`w-[17px] h-[17px] stroke-[2] ${isRefreshing ? 'animate-spin text-neutral-900' : ''}`} />
-        </button>
+        <div className="w-10 shrink-0" aria-hidden="true" />
       </header>
 
       {/* Database Schema Notification if tables need remote execution */}
@@ -321,8 +366,36 @@ export function ConnectionsView({
         </div>
       )}
 
-      {/* Main Content Area */}
-      <div className="flex-1 overflow-y-auto px-4 pt-3 pb-[max(2rem,env(safe-area-inset-bottom,0px))]">
+      {/* Main Content Area with quiet in-place pull-to-refresh */}
+      <div
+        ref={scrollContainerRef}
+        onTouchStart={handleTouchStart}
+        onTouchMove={handleTouchMove}
+        onTouchEnd={handleTouchEnd}
+        onTouchCancel={handleTouchEnd}
+        className="flex-1 overflow-y-auto overscroll-y-contain px-4 pt-3 pb-[max(2rem,env(safe-area-inset-bottom,0px))]"
+      >
+        {(pullDistance > 0 || isRefreshing) && (
+          <div
+            aria-live="polite"
+            className="flex items-center justify-center overflow-hidden transition-all duration-150"
+            style={{ height: isRefreshing ? 44 : Math.round(pullDistance) }}
+          >
+            <div className="w-8 h-8 rounded-full ios-glass flex items-center justify-center text-neutral-600">
+              <Loader2
+                className={`w-4 h-4 ${isRefreshing ? 'animate-spin text-neutral-900' : ''}`}
+                style={
+                  isRefreshing
+                    ? undefined
+                    : {
+                        transform: `rotate(${Math.round(pullDistance * 4.5)}deg)`,
+                        opacity: Math.min(1, pullDistance / 42),
+                      }
+                }
+              />
+            </div>
+          </div>
+        )}
         {activeTab === 'connections' && (
           <ConnectionsList
             connections={connections}

@@ -120,17 +120,17 @@ export function ConnectionsList({
     : '';
 
   return (
-    <div id="connections-list" className="space-y-4">
-      {/* Calm iOS Contacts-style top search bar */}
+    <div id="connections-list" className="space-y-3.5">
+      {/* Frosted Liquid Glass Search Pill with count folded into placeholder */}
       {connections.length > 0 && (
-        <div className="relative flex items-center gap-2 h-11 px-3.5 rounded-full bg-black/[0.055]">
-          <Search className="w-[17px] h-[17px] text-neutral-500 shrink-0 stroke-[2]" />
+        <div className="relative flex items-center gap-2.5 h-12 px-4 rounded-full ios-glass">
+          <Search className="w-[18px] h-[18px] text-neutral-500 shrink-0 stroke-[2]" />
           <input
             id="connections-search-input"
             type="text"
             value={searchQuery}
             onChange={(e) => setSearchQuery(e.target.value)}
-            placeholder="Search connections"
+            placeholder={`Search ${connections.length} ${connections.length === 1 ? 'connection' : 'connections'}`}
             aria-label="Search connections"
             className="flex-1 bg-transparent text-[15px] text-neutral-900 placeholder-neutral-500 focus:outline-none min-w-0"
           />
@@ -153,13 +153,6 @@ export function ConnectionsList({
           <span>{error}</span>
         </div>
       )}
-
-      {/* Subtle count caption */}
-      <div className="px-2 flex items-center justify-between">
-        <span className="text-[13px] font-medium text-neutral-500">
-          {filteredConnections.length} {filteredConnections.length === 1 ? 'connection' : 'connections'}
-        </span>
-      </div>
 
       {/* Inset Grouped White Container (iOS Contacts / Settings pattern) */}
       {filteredConnections.length === 0 ? (
@@ -223,7 +216,7 @@ export function ConnectionsList({
                 </button>
 
                 {/* Calm Primary Message + Quiet Overflow Menu */}
-                <div className="flex items-center gap-1.5 shrink-0">
+                <div className="flex items-center gap-2 shrink-0">
                   {onOpenConversation && (
                     <button
                       id={`btn-message-${otherId}`}
@@ -343,6 +336,21 @@ export function ConnectionsList({
                 </div>
               ) : (
                 <>
+                  {onOpenConversation && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        triggerTapHaptic();
+                        closeSheet();
+                        onOpenConversation(sheetOtherId, sheetOther);
+                      }}
+                      className="w-full py-3.5 px-5 flex items-center gap-3.5 text-left text-[15.5px] font-medium text-neutral-900 hover:bg-black/[0.03] transition-colors cursor-pointer"
+                    >
+                      <MessageCircle className="w-[18px] h-[18px] text-[#007AFF] shrink-0" />
+                      <span>Send Message</span>
+                    </button>
+                  )}
+
                   {sheetOther?.id && onOpenProfile && (
                     <button
                       type="button"
@@ -352,23 +360,10 @@ export function ConnectionsList({
                         closeSheet();
                         onOpenProfile(targetId);
                       }}
-                      className="w-full py-3.5 text-[16px] font-normal text-[#007AFF] hover:bg-black/[0.03] transition-colors cursor-pointer"
+                      className="w-full py-3.5 px-5 flex items-center gap-3.5 text-left text-[15.5px] font-medium text-neutral-900 hover:bg-black/[0.03] transition-colors cursor-pointer"
                     >
-                      View Profile
-                    </button>
-                  )}
-
-                  {onOpenConversation && (
-                    <button
-                      type="button"
-                      onClick={() => {
-                        triggerTapHaptic();
-                        closeSheet();
-                        onOpenConversation(sheetOtherId, sheetOther);
-                      }}
-                      className="w-full py-3.5 text-[16px] font-normal text-[#007AFF] hover:bg-black/[0.03] transition-colors cursor-pointer"
-                    >
-                      Send Message
+                      <User className="w-[18px] h-[18px] text-neutral-500 shrink-0" />
+                      <span>View Profile</span>
                     </button>
                   )}
 
@@ -379,9 +374,9 @@ export function ConnectionsList({
                       triggerTapHaptic();
                       setConfirmMode('unfriend');
                     }}
-                    className="w-full py-3.5 px-5 flex items-center justify-center gap-2 text-[16px] font-normal text-neutral-800 hover:bg-black/[0.03] transition-colors cursor-pointer"
+                    className="w-full py-3.5 px-5 flex items-center gap-3.5 text-left text-[15.5px] font-medium text-neutral-900 hover:bg-black/[0.03] transition-colors cursor-pointer"
                   >
-                    <UserMinus className="w-[17px] h-[17px] text-neutral-500" />
+                    <UserMinus className="w-[18px] h-[18px] text-neutral-500 shrink-0" />
                     <span>Unfriend</span>
                   </button>
 
@@ -392,9 +387,9 @@ export function ConnectionsList({
                       triggerTapHaptic();
                       setConfirmMode('block');
                     }}
-                    className="w-full py-3.5 px-5 flex items-center justify-center gap-2 text-[16px] font-medium text-[#FF3B30] hover:bg-rose-50/70 transition-colors cursor-pointer"
+                    className="w-full py-3.5 px-5 flex items-center gap-3.5 text-left text-[15.5px] font-medium text-[#FF3B30] hover:bg-rose-50/70 transition-colors cursor-pointer"
                   >
-                    <ShieldAlert className="w-[17px] h-[17px]" />
+                    <ShieldAlert className="w-[18px] h-[18px] text-[#FF3B30] shrink-0" />
                     <span>Block</span>
                   </button>
                 </>
