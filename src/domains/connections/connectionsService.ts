@@ -265,8 +265,8 @@ export async function getSentRequests(
       .from('connection_requests')
       .select('*')
       .eq('sender_id', currentUserId)
-      .eq('status', 'pending')
-      .order('created_at', { ascending: false });
+      .in('status', ['pending', 'declined'])
+      .order('updated_at', { ascending: false });
 
     if (error) {
       if (isSchemaMissingError(error)) {
@@ -809,3 +809,38 @@ export async function unblockUser(
     return { success: false, error: msg };
   }
 }
+
+const SEEN_INCOMING_KEY_PREFIX = 'tchat_seen_incoming_requests_';
+
+export function getSeenIncomingRequestIds(userId: string): Set<string> {
+  if (!userId || typeof localStorage === 'undefined') return new Set();
+  try {
+    const raw = localStorage.getItem(`${SEEN_INCOMING_KEY_PREFIX}${userId}`);
+    if (!raw) return new Set();
+    const parsed = JSON.parse(raw);
+    return Array.isArray(parsed)
+      ? new Set(parsed.filter((id): id is string => typeof id === 'string'))
+      : new Set();
+  } catch {
+    return new Set();
+  }
+}
+
+export function markIncomingRequestsSeen(userId: string, requestIds: string[]): void {
+  if (!userId || requestIds.length === 0 || typeof localStorage === 'undefined') return;
+  const seen = getSeenIncomingRequestIds(userId);
+  let changed = false;
+  for (const id of requestIds) {
+    if (id && !seen.has(id)) {
+      seen.add(id);
+      changed = true;
+    }
+  }
+  if (!changed) return;
+  try {
+    localStorage.setItem(`${SEEN_INCOMING_KEY_PREFIX}${userId}`, JSON.stringify(Array.from(seen)));
+  } catch {
+    // Ignore storage quota errors
+  }
+}
+

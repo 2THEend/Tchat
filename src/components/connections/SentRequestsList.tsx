@@ -5,6 +5,7 @@ import { TchatConnectionRequest } from '../../domains/connections/types';
 interface SentRequestsListProps {
   requests: TchatConnectionRequest[];
   onCancel: (requestId: string, recipientId: string) => Promise<void>;
+  onDismissDeclined?: (requestId: string) => void;
   isLoading: boolean;
   onOpenProfile?: (userId: string) => void;
 }
@@ -12,6 +13,7 @@ interface SentRequestsListProps {
 export function SentRequestsList({
   requests,
   onCancel,
+  onDismissDeclined,
   isLoading,
   onOpenProfile,
 }: SentRequestsListProps) {
@@ -57,9 +59,10 @@ export function SentRequestsList({
         const recipient = req.recipient;
         const username = recipient?.username || 'member';
         const name = recipient?.display_name || username;
+        const isDeclined = req.status === 'declined';
         const isBusy = cancellingId === req.id;
         const isConfirming = confirmCancelId === req.id;
-        const dateFormatted = new Date(req.created_at).toLocaleDateString(undefined, {
+        const dateFormatted = new Date(isDeclined ? req.updated_at : req.created_at).toLocaleDateString(undefined, {
           month: 'short',
           day: 'numeric',
         });
@@ -83,7 +86,7 @@ export function SentRequestsList({
                       src={recipient.avatar_url}
                       alt={name}
                       referrerPolicy="no-referrer"
-                      className="w-full h-full object-cover"
+                      className={`w-full h-full object-cover ${isDeclined ? 'opacity-70' : ''}`}
                     />
                   ) : (
                     <span className="text-[13px] font-semibold uppercase">
@@ -102,18 +105,40 @@ export function SentRequestsList({
                 </div>
               </button>
 
-              <span className="text-[12px] text-neutral-400 shrink-0 tabular-nums pt-0.5">
-                {dateFormatted}
-              </span>
+              {isDeclined ? (
+                <span className="px-2.5 py-0.5 rounded-full bg-black/[0.06] text-neutral-600 text-[12px] font-medium shrink-0 mt-0.5">
+                  Declined
+                </span>
+              ) : (
+                <span className="text-[12px] text-neutral-400 shrink-0 tabular-nums pt-0.5">
+                  {dateFormatted}
+                </span>
+              )}
             </div>
 
             <div className="px-3.5 py-2.5 rounded-[14px] bg-[#F2F2F5]">
-              <p className="text-[14px] text-neutral-800 leading-relaxed break-words">
+              <p className={`text-[14px] leading-relaxed break-words ${isDeclined ? 'text-neutral-600' : 'text-neutral-800'}`}>
                 {req.context}
               </p>
             </div>
 
-            {isConfirming ? (
+            {isDeclined ? (
+              <div className="flex items-center justify-between gap-3">
+                <span className="text-[12.5px] text-neutral-500">
+                  Declined on {dateFormatted}
+                </span>
+                {onDismissDeclined && (
+                  <button
+                    id={`btn-dismiss-declined-${req.id}`}
+                    type="button"
+                    onClick={() => onDismissDeclined(req.id)}
+                    className="h-9 px-4 rounded-full bg-black/[0.055] hover:bg-black/[0.1] text-neutral-700 text-[13.5px] font-medium transition-colors cursor-pointer shrink-0"
+                  >
+                    Dismiss
+                  </button>
+                )}
+              </div>
+            ) : isConfirming ? (
               <div className="p-3 rounded-[16px] bg-[#F2F2F5] space-y-2.5">
                 <p className="text-[13px] text-neutral-700 leading-snug">
                   Cancel your request to <span className="font-semibold text-neutral-900">@{username}</span>? Your note will be removed.

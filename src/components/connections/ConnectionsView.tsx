@@ -25,6 +25,7 @@ import {
   unfriendUser,
   blockUser,
   unblockUser,
+  markIncomingRequestsSeen,
 } from '../../domains/connections/connectionsService';
 import { ConnectionsList } from './ConnectionsList';
 import { IncomingRequestsList } from './IncomingRequestsList';
@@ -38,6 +39,7 @@ interface ConnectionsViewProps {
   onBackToHome: () => void;
   initialTab?: ConnectionsActiveTab;
   onOpenConversation?: (targetUserId: string, partnerProfile?: any) => void;
+  onIncomingSeen?: () => void;
 }
 
 export function ConnectionsView({
@@ -45,6 +47,7 @@ export function ConnectionsView({
   onBackToHome,
   initialTab = 'connections',
   onOpenConversation,
+  onIncomingSeen,
 }: ConnectionsViewProps) {
   const [activeTab, setActiveTab] = useState<ConnectionsActiveTab>(initialTab);
 
@@ -64,9 +67,54 @@ export function ConnectionsView({
   const [viewingProfileUserId, setViewingProfileUserId] = useState<string | null>(null);
   const [statusMessage, setStatusMessage] = useState<{ type: 'success' | 'error'; text: string } | null>(null);
   const [pullDistance, setPullDistance] = useState<number>(0);
+  const [dismissedDeclinedIds, setDismissedDeclinedIds] = useState<Set<string>>(() => {
+    try {
+      const raw = localStorage.getItem(`tchat_dismissed_declined_requests_${currentUserId}`);
+      if (!raw) return new Set();
+      const parsed = JSON.parse(raw);
+      return Array.isArray(parsed) ? new Set(parsed.filter((id): id is string => typeof id === 'string')) : new Set();
+    } catch {
+      return new Set();
+    }
+  });
   const scrollContainerRef = useRef<HTMLDivElement | null>(null);
   const touchStartYRef = useRef<number | null>(null);
   const didTriggerHapticRef = useRef<boolean>(false);
+
+  useEffect(() => {
+    try {
+      const raw = localStorage.getItem(`tchat_dismissed_declined_requests_${currentUserId}`);
+      if (!raw) {
+        setDismissedDeclinedIds(new Set());
+        return;
+      }
+      const parsed = JSON.parse(raw);
+      setDismissedDeclinedIds(
+        Array.isArray(parsed) ? new Set(parsed.filter((id): id is string => typeof id === 'string')) : new Set()
+      );
+    } catch {
+      setDismissedDeclinedIds(new Set());
+    }
+  }, [currentUserId]);
+
+  const handleDismissDeclined = useCallback(
+    (requestId: string) => {
+      setDismissedDeclinedIds((prev) => {
+        const next = new Set(prev);
+        next.add(requestId);
+        try {
+          localStorage.setItem(
+            `tchat_dismissed_declined_requests_${currentUserId}`,
+            JSON.stringify(Array.from(next))
+          );
+        } catch {
+          // Ignore storage quota errors
+        }
+        return next;
+      });
+    },
+    [currentUserId]
+  );
 
   const loadData = useCallback(async () => {
     setIsLoading(true);
@@ -101,6 +149,16 @@ export function ConnectionsView({
   useEffect(() => {
     loadData();
   }, [loadData]);
+
+  useEffect(() => {
+    if (activeTab === 'incoming' && !isLoading && incoming.length > 0) {
+      markIncomingRequestsSeen(
+        currentUserId,
+        incoming.map((r) => r.id)
+      );
+      onIncomingSeen?.();
+    }
+  }, [activeTab, isLoading, incoming, currentUserId, onIncomingSeen]);
 
   const handleRefresh = useCallback(() => {
     setIsRefreshing(true);
@@ -191,7 +249,7 @@ export function ConnectionsView({
     if (!res.success) {
       throw new Error(res.error || 'Failed to decline request.');
     }
-    setStatusMessage({ type: 'success', text: 'Request declined.' });
+    setStatusMessage({ type: 'success', text: "Request declined. They'll see it was declined." });
     await loadData();
   };
 
@@ -202,7 +260,7 @@ export function ConnectionsView({
     if (!res.success) {
       throw new Error(res.error || 'Failed to ignore request.');
     }
-    setStatusMessage({ type: 'success', text: 'Request ignored.' });
+    setStatusMessage({ type: 'success', text: 'Request ignored quietly.' });
     await loadData();
   };
 
@@ -250,8 +308,11 @@ export function ConnectionsView({
     await loadData();
   };
 
+  const visibleSent = sent.filter(
+    (r) => r.status !== 'declined' || !dismissedDeclinedIds.has(r.id)
+  );
   const incomingCount = incoming.length;
-  const sentCount = sent.length;
+  const sentCount = visibleSent.length;
 
   const isRequestsMode = initialTab === 'incoming' || initialTab === 'sent';
   const isBlockedMode = initialTab === 'blocked';
@@ -339,7 +400,7 @@ export function ConnectionsView({
             >
               <span>Incoming</span>
               {incomingCount > 0 && (
-                <span className="min-w-[18px] h-[18px] px-1 rounded-full bg-[#FF3B30] text-white font-semibold text-[11px] flex items-center justify-center tabular-nums">
+                <span className="text-[12px] font-medium text-neutral-400 tabular-nums">
                   {incomingCount}
                 </span>
               )}
@@ -429,8 +490,9 @@ export function ConnectionsView({
 
         {activeTab === 'sent' && (
           <SentRequestsList
-            requests={sent}
+            requests={visibleSent}
             onCancel={handleCancelSentRequest}
+            onDismissDeclined={handleDismissDeclined}
             isLoading={isLoading}
             onOpenProfile={setViewingProfileUserId}
           />

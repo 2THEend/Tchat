@@ -22,7 +22,12 @@ import {
   clearCachedIdentity 
 } from '../../domains/identity/identityCache';
 import { parseAuthUrlParams, formatAuthUrlError, clearAuthUrlParams, hasAuthUrlParams } from '../../domains/auth/urlHandler';
-import { getIncomingRequests, getConnections, getBlockedUsers } from '../../domains/connections/connectionsService';
+import {
+  getIncomingRequests,
+  getConnections,
+  getBlockedUsers,
+  getSeenIncomingRequestIds,
+} from '../../domains/connections/connectionsService';
 import { onConnectionEvent } from '../../domains/connections/events';
 import { ConnectionsActiveTab, TchatConnection } from '../../domains/connections/types';
 import { ConversationView } from '../conversations/ConversationView';
@@ -143,7 +148,9 @@ export function AppShell() {
         getConnections(userId),
         getBlockedUsers(userId),
       ]);
-      setIncomingCount(inRes.data?.length || 0);
+      const seenIds = getSeenIncomingRequestIds(userId);
+      const unseenCount = (inRes.data || []).filter((r) => !seenIds.has(r.id)).length;
+      setIncomingCount(unseenCount);
       setConnectionsList(connRes.data || []);
       setConnectionsCount(connRes.data?.length || 0);
       setBlockedCount(blockRes.data?.length || 0);
@@ -1115,6 +1122,7 @@ export function AppShell() {
               initialTab={connectionsActiveTab}
               onBackToHome={() => setIsViewingConnections(false)}
               onOpenConversation={handleOpenConversationFromConnection}
+              onIncomingSeen={() => setIncomingCount(0)}
             />
           ) : currentPlace === 'home' ? (
             <HomeAuthenticatedView
@@ -1170,6 +1178,7 @@ export function AppShell() {
               initialTab={connectionsActiveTab}
               onBackToHome={() => setIsViewingConnections(false)}
               onOpenConversation={handleOpenConversationFromConnection}
+              onIncomingSeen={() => setIncomingCount(0)}
             />
           ) : !activeConversation && !isCreatingGroup && !viewingGroup && !selectedGroupId && !activeGroupSpace && currentPlace === 'more' ? (
             <MoreView
@@ -1193,6 +1202,7 @@ export function AppShell() {
               initialTab={connectionsActiveTab}
               onBackToHome={() => setIsViewingConnections(false)}
               onOpenConversation={handleOpenConversationFromConnection}
+              onIncomingSeen={() => setIncomingCount(0)}
             />
           ) : !activeConversation && !isCreatingGroup && !viewingGroup && !selectedGroupId && !activeGroupSpace && currentPlace === 'profile' ? (
             <ProfileView

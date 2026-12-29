@@ -126,7 +126,7 @@ export function IncomingRequestsList({
             {activeConfirm === 'decline' ? (
               <div className="p-3 rounded-[16px] bg-[#F2F2F5] space-y-2.5">
                 <p className="text-[13px] text-neutral-700 leading-snug">
-                  Decline the request from <span className="font-semibold text-neutral-900">@{username}</span>?
+                  Decline <span className="font-semibold text-neutral-900">@{username}</span>&apos;s request? They&apos;ll see it was declined (no reason shown).
                 </p>
                 <div className="flex items-center gap-2">
                   <button
@@ -151,7 +151,7 @@ export function IncomingRequestsList({
             ) : activeConfirm === 'ignore' ? (
               <div className="p-3 rounded-[16px] bg-[#F2F2F5] space-y-2.5">
                 <p className="text-[13px] text-neutral-700 leading-snug">
-                  Quietly remove <span className="font-semibold text-neutral-900">@{username}</span>&apos;s request? They won&apos;t be notified.
+                  Quietly remove <span className="font-semibold text-neutral-900">@{username}</span>&apos;s request? They won&apos;t get any update.
                 </p>
                 <div className="flex items-center gap-2">
                   <button
