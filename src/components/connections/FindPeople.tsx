@@ -1,5 +1,5 @@
 import { useState, useEffect } from 'react';
-import { Search, UserPlus, Check, Clock, UserCheck, ShieldOff, Loader2, X } from 'lucide-react';
+import { Search, Check, Clock, UserCheck, ShieldOff, Loader2, X } from 'lucide-react';
 import { TchatProfileSummary } from '../../domains/connections/types';
 import { searchPeople } from '../../domains/connections/connectionsService';
 import { RequestModal } from './RequestModal';
@@ -68,16 +68,17 @@ export function FindPeople({
   };
 
   return (
-    <div id="find-people-view" className="space-y-4">
-      {/* Clean iOS Search Pill */}
-      <div className="relative flex items-center gap-2 h-11 px-3.5 rounded-full bg-black/[0.055]">
-        <Search className="w-[17px] h-[17px] text-neutral-500 shrink-0 stroke-[2]" />
+    <div id="find-people-view" className="space-y-3.5">
+      {/* Frosted Liquid Glass Search Pill (matches More & Connections) */}
+      <div className="relative flex items-center gap-2.5 h-12 px-4 rounded-full ios-glass">
+        <Search className="w-[18px] h-[18px] text-neutral-500 shrink-0 stroke-[2]" />
         <input
           id="input-search-people"
           type="text"
           value={query}
           onChange={(e) => setQuery(e.target.value)}
-          placeholder="Search @username or name"
+          placeholder="Search name or @username"
+          aria-label="Search people by name or username"
           className="flex-1 bg-transparent text-[15px] text-neutral-900 placeholder:text-neutral-500 focus:outline-none min-w-0"
         />
         {isSearching ? (
@@ -111,15 +112,15 @@ export function FindPeople({
               <div
                 key={person.id}
                 id={`person-card-${person.username}`}
-                className="px-4 py-3.5 flex items-center justify-between gap-3"
+                className="px-3.5 py-3 flex items-center justify-between gap-2.5"
               >
                 <button
                   type="button"
                   onClick={() => onOpenProfile?.(person.id)}
-                  className="flex items-center gap-3.5 min-w-0 flex-1 text-left cursor-pointer active:opacity-75 transition-opacity"
+                  className="flex items-center gap-3 min-w-0 flex-1 text-left cursor-pointer active:opacity-75 transition-opacity"
                   title={`View ${name}'s profile`}
                 >
-                  <div className="w-[46px] h-[46px] rounded-[13px] bg-neutral-100 ring-[0.5px] ring-black/10 flex items-center justify-center text-neutral-600 overflow-hidden shrink-0">
+                  <div className="w-[44px] h-[44px] rounded-[12px] bg-neutral-100 ring-[0.5px] ring-black/10 flex items-center justify-center text-neutral-600 overflow-hidden shrink-0">
                     {person.avatar_url ? (
                       <img
                         src={person.avatar_url}
@@ -135,21 +136,21 @@ export function FindPeople({
                   </div>
 
                   <div className="min-w-0 flex-1">
-                    <div className="text-[15.5px] font-semibold tracking-[-0.015em] text-neutral-900 truncate">
+                    <div className="text-[15.5px] font-semibold tracking-[-0.015em] text-neutral-900 truncate leading-snug">
                       {name}
                     </div>
-                    <div className="text-[13px] text-neutral-500">
+                    <div className="text-[13px] text-neutral-500 truncate leading-snug">
                       @{person.username}
                     </div>
                     {person.bio && (
-                      <p className="text-[12.5px] text-neutral-400 truncate mt-0.5">
+                      <p className="text-[12.5px] text-neutral-400 truncate mt-0.5 leading-snug">
                         {person.bio}
                       </p>
                     )}
                   </div>
                 </button>
 
-                {/* Relationship Action / Badge */}
+                {/* Compact Relationship Action / Status */}
                 <div className="shrink-0">
                   {status === 'connected' && (
                     <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-emerald-50 text-emerald-700 text-[12px] font-medium">
@@ -184,10 +185,9 @@ export function FindPeople({
                       id={`btn-connect-${person.username}`}
                       type="button"
                       onClick={() => setSelectedRecipient(person)}
-                      className="inline-flex items-center gap-1 h-9 px-3.5 rounded-full bg-[#007AFF] hover:bg-[#006DE6] text-white text-[13px] font-semibold transition-colors cursor-pointer active:scale-95"
+                      className="h-8 px-3.5 rounded-full bg-[#007AFF] hover:bg-[#006DE6] text-white text-[13px] font-semibold transition-colors cursor-pointer active:scale-95"
                     >
-                      <UserPlus className="w-3.5 h-3.5 stroke-[2.2]" />
-                      <span>Connect</span>
+                      Connect
                     </button>
                   )}
                 </div>
@@ -207,15 +207,14 @@ export function FindPeople({
       )}
 
       {!hasSearched && query.trim().length === 0 && (
-        <div className="px-6 py-10 text-center space-y-1">
-          <p className="text-[15px] font-semibold text-neutral-800">Find people intentionally</p>
-          <p className="text-[13px] text-neutral-500 max-w-[260px] mx-auto leading-relaxed">
-            Search by @username or name to send a request with a short note.
+        <div className="px-6 py-14 text-center space-y-1">
+          <p className="text-[14px] text-neutral-500">
+            Find people by name or @username. Requests include a short note.
           </p>
         </div>
       )}
 
-      {/* Context Modal */}
+      {/* Context Note Sheet */}
       {selectedRecipient && (
         <RequestModal
           recipient={selectedRecipient}
