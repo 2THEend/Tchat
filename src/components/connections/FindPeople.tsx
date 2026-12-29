@@ -184,7 +184,13 @@ export function FindPeople({
                     </span>
                   )}
 
-                  {status === 'none' && (
+                  {status === 'none' && person.allow_connection_requests === false && (
+                    <span className="inline-flex items-center px-2.5 py-1 rounded-full bg-black/[0.05] text-neutral-500 text-[12px] font-medium">
+                      Requests off
+                    </span>
+                  )}
+
+                  {status === 'none' && person.allow_connection_requests !== false && (
                     <button
                       id={`btn-connect-${person.username}`}
                       type="button"

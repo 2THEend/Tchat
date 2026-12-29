@@ -1241,6 +1241,12 @@ export function AppShell() {
               onOpenBlocked={() => handleOpenConnections('blocked')}
               onSignOut={handleSignOut}
               isSigningOut={isSigningOut}
+              onProfileUpdated={(updatedProfile) => {
+                setProfile(updatedProfile);
+                if (account) {
+                  saveCachedIdentity(user.id, updatedProfile, account, account.email);
+                }
+              }}
             />
           ) : null}
         </section>

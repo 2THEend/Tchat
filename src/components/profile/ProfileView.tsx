@@ -23,6 +23,7 @@ import {
   uploadAvatar,
   deleteAvatar,
 } from '../../domains/identity/identityService';
+import { AvatarCropModal } from './AvatarCropModal';
 
 interface ProfileViewProps {
   user: User;
@@ -53,6 +54,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
   // Avatar handling
   const [avatarPreviewUrl, setAvatarPreviewUrl] = useState<string | null>(profile.avatar_url);
   const [selectedAvatarFile, setSelectedAvatarFile] = useState<File | null>(null);
+  const [pendingCropFile, setPendingCropFile] = useState<File | null>(null);
   const [hasRemovedAvatar, setHasRemovedAvatar] = useState(false);
   const fileInputRef = useRef<HTMLInputElement>(null);
 
@@ -88,6 +90,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
     }
     setAvatarPreviewUrl(profile.avatar_url);
     setSelectedAvatarFile(null);
+    setPendingCropFile(null);
     setHasRemovedAvatar(false);
     setErrorMessage(null);
     setIsEditing(false);
@@ -145,6 +148,8 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
 
   const handleAvatarFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
+    // Reset input so re-selecting the same photo still triggers onChange
+    e.target.value = '';
     if (!file) return;
 
     const validation = validateAvatarFile(file);
@@ -154,13 +159,29 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
     }
 
     setErrorMessage(null);
+
+    // Keep animated GIFs intact — canvas cropping would flatten them to one frame
+    if (file.type.toLowerCase() === 'image/gif') {
+      if (selectedAvatarFile && avatarPreviewUrl && avatarPreviewUrl.startsWith('blob:')) {
+        URL.revokeObjectURL(avatarPreviewUrl);
+      }
+      setSelectedAvatarFile(file);
+      setHasRemovedAvatar(false);
+      setAvatarPreviewUrl(URL.createObjectURL(file));
+      return;
+    }
+
+    setPendingCropFile(file);
+  };
+
+  const handleCropConfirm = (croppedFile: File) => {
     if (selectedAvatarFile && avatarPreviewUrl && avatarPreviewUrl.startsWith('blob:')) {
       URL.revokeObjectURL(avatarPreviewUrl);
     }
-
-    setSelectedAvatarFile(file);
+    setPendingCropFile(null);
+    setSelectedAvatarFile(croppedFile);
     setHasRemovedAvatar(false);
-    setAvatarPreviewUrl(URL.createObjectURL(file));
+    setAvatarPreviewUrl(URL.createObjectURL(croppedFile));
   };
 
   const handleRemoveAvatar = () => {
@@ -448,8 +469,10 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
                   </button>
                 )}
               </div>
-              <p className="text-[12px] text-neutral-400">
-                JPG, PNG, WebP or GIF up to 5MB
+              <p className="text-[12px] text-neutral-400 text-center">
+                {selectedAvatarFile?.type.toLowerCase() === 'image/gif'
+                  ? 'Animated GIFs keep their animation without cropping.'
+                  : 'JPG, PNG, WebP or GIF up to 5MB'}
               </p>
             </div>
 
@@ -552,6 +575,15 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
             </div>
           </form>
         </div>
+      )}
+
+      {/* Square Avatar Cropper for JPG/PNG/WebP */}
+      {pendingCropFile && (
+        <AvatarCropModal
+          file={pendingCropFile}
+          onCancel={() => setPendingCropFile(null)}
+          onConfirm={handleCropConfirm}
+        />
       )}
     </>
   );

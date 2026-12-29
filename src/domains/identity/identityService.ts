@@ -367,6 +367,92 @@ export async function updateOwnProfile(
   }
 }
 
+export interface PrivacySettingsInput {
+  is_searchable: boolean;
+  allow_connection_requests: boolean;
+}
+
+function isPrivacySchemaPendingError(err: { message?: string; code?: string } | null | undefined): boolean {
+  if (!err) return false;
+  const msg = (err.message || '').toLowerCase();
+  return (
+    err.code === '42703' ||
+    err.code === '42883' ||
+    err.code === 'PGRST202' ||
+    err.code === 'PGRST204' ||
+    msg.includes('could not find the function') ||
+    msg.includes('does not exist') ||
+    msg.includes('schema cache')
+  );
+}
+
+/**
+ * Updates the authenticated user's real privacy toggles in public.profiles.
+ * Uses server-authoritative update_own_privacy_settings RPC and detects honestly
+ * when the privacy migration has not yet been applied in Supabase.
+ */
+export async function updateOwnPrivacySettings(
+  input: PrivacySettingsInput
+): Promise<{
+  success: boolean;
+  profile?: TchatProfile;
+  error?: string;
+  isSchemaPending?: boolean;
+}> {
+  if (!supabase) {
+    return { success: false, error: 'Supabase client is not ready.' };
+  }
+
+  try {
+    const { data: rpcData, error: rpcError } = await supabase.rpc('update_own_privacy_settings', {
+      p_is_searchable: input.is_searchable,
+      p_allow_connection_requests: input.allow_connection_requests,
+    });
+
+    if (!rpcError && rpcData) {
+      return { success: true, profile: rpcData as TchatProfile };
+    }
+
+    if (rpcError && !isPrivacySchemaPendingError(rpcError)) {
+      return { success: false, error: rpcError.message };
+    }
+
+    // Direct RLS update fallback if RPC isn't installed yet
+    const { data: sessionData } = await supabase.auth.getSession();
+    const currentUserId = sessionData?.session?.user?.id;
+    if (!currentUserId) {
+      return { success: false, error: 'User is not authenticated.' };
+    }
+
+    const { data: updatedProfile, error: updateError } = await supabase
+      .from('profiles')
+      .update({
+        is_searchable: input.is_searchable,
+        allow_connection_requests: input.allow_connection_requests,
+        updated_at: new Date().toISOString(),
+      })
+      .eq('id', currentUserId)
+      .select('*')
+      .single();
+
+    if (updateError) {
+      if (isPrivacySchemaPendingError(updateError)) {
+        return {
+          success: false,
+          isSchemaPending: true,
+          error: 'Privacy settings require the latest database update in Supabase.',
+        };
+      }
+      return { success: false, error: updateError.message };
+    }
+
+    return { success: true, profile: updatedProfile as TchatProfile };
+  } catch (err: unknown) {
+    const message = err instanceof Error ? err.message : 'Failed to save privacy settings.';
+    return { success: false, error: message };
+  }
+}
+
 /**
  * Uploads a profile avatar image to the public 'avatars' storage bucket.
  * 

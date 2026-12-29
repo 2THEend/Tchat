@@ -475,7 +475,13 @@ export const OtherUserProfileModal: React.FC<OtherUserProfileModalProps> = ({
                 )}
 
                 {/* 3. Not Connected State */}
-                {status === 'not_connected' && !showConnectModal && (
+                {status === 'not_connected' && !showConnectModal && profile.allow_connection_requests === false && (
+                  <div className="p-3.5 rounded-2xl bg-stone-900/50 border border-stone-800 text-stone-400 text-xs text-center">
+                    Not accepting connection requests right now.
+                  </div>
+                )}
+
+                {status === 'not_connected' && !showConnectModal && profile.allow_connection_requests !== false && (
                   <button
                     id="btn-profile-connect"
                     type="button"

@@ -29,6 +29,7 @@ export interface TchatProfileSummary {
   avatar_url: string | null;
   bio: string | null;
   relationship_status?: ConnectionRelationshipStatus;
+  allow_connection_requests?: boolean;
 }
 
 export interface TchatConnection {

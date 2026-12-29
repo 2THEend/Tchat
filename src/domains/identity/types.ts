@@ -13,6 +13,8 @@ export interface TchatProfile {
   display_name: string | null;
   avatar_url: string | null;
   bio: string | null;
+  is_searchable?: boolean;
+  allow_connection_requests?: boolean;
   created_at: string;
   updated_at: string;
 }
@@ -48,6 +50,7 @@ export interface OtherUserProfile {
   avatar_url: string | null;
   bio: string | null;
   created_at?: string;
+  allow_connection_requests?: boolean;
   relationship: {
     status: ProfileRelationshipStatus;
     pending_request_id?: string | null;

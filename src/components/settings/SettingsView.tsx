@@ -6,9 +6,13 @@ import {
   Mail,
   Smartphone,
   LogOut,
+  Search,
+  UserPlus,
+  AlertCircle,
 } from 'lucide-react';
 import { User } from '@supabase/supabase-js';
 import { TchatProfile } from '../../domains/identity/types';
+import { updateOwnPrivacySettings } from '../../domains/identity/identityService';
 import { PWAInstallButton } from '../pwa/PWAInstallButton';
 import { usePWAInstall } from '../pwa/usePWAInstall';
 
@@ -21,7 +25,43 @@ interface SettingsViewProps {
   onOpenBlocked: () => void;
   onSignOut: () => void;
   isSigningOut: boolean;
+  onProfileUpdated?: (updatedProfile: TchatProfile) => void;
 }
+
+interface IOSToggleProps {
+  id: string;
+  checked: boolean;
+  disabled?: boolean;
+  label: string;
+  onChange: () => void;
+}
+
+const IOSToggle: React.FC<IOSToggleProps> = ({
+  id,
+  checked,
+  disabled,
+  label,
+  onChange,
+}) => (
+  <button
+    id={id}
+    type="button"
+    role="switch"
+    aria-checked={checked}
+    aria-label={label}
+    disabled={disabled}
+    onClick={onChange}
+    className={`relative w-[51px] h-[31px] rounded-full transition-colors duration-200 shrink-0 ${
+      checked ? 'bg-[#34C759]' : 'bg-black/[0.14]'
+    } ${disabled ? 'opacity-50 cursor-not-allowed' : 'cursor-pointer'}`}
+  >
+    <span
+      className={`block w-[27px] h-[27px] rounded-full bg-white shadow-[0_2px_4px_rgba(0,0,0,0.18)] transition-transform duration-200 ${
+        checked ? 'translate-x-[22px]' : 'translate-x-[2px]'
+      }`}
+    />
+  </button>
+);
 
 export const SettingsView: React.FC<SettingsViewProps> = ({
   user,
@@ -32,11 +72,48 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
   onOpenBlocked,
   onSignOut,
   isSigningOut,
+  onProfileUpdated,
 }) => {
   const [showConfirmSignOut, setShowConfirmSignOut] = useState(false);
+  const [isSavingPrivacy, setIsSavingPrivacy] = useState(false);
+  const [privacyError, setPrivacyError] = useState<string | null>(null);
   const { isInstalled } = usePWAInstall();
 
+  const hasPrivacyColumns =
+    typeof profile.is_searchable === 'boolean' &&
+    typeof profile.allow_connection_requests === 'boolean';
+
+  const isSearchable = profile.is_searchable ?? true;
+  const allowRequests = profile.allow_connection_requests ?? true;
+
   const displayName = profile.display_name || profile.username;
+
+  const handleTogglePrivacy = async (field: 'is_searchable' | 'allow_connection_requests') => {
+    if (isSavingPrivacy) return;
+    setPrivacyError(null);
+
+    const nextIsSearchable = field === 'is_searchable' ? !isSearchable : isSearchable;
+    const nextAllowRequests =
+      field === 'allow_connection_requests' ? !allowRequests : allowRequests;
+
+    setIsSavingPrivacy(true);
+    const res = await updateOwnPrivacySettings({
+      is_searchable: nextIsSearchable,
+      allow_connection_requests: nextAllowRequests,
+    });
+    setIsSavingPrivacy(false);
+
+    if (!res.success || !res.profile) {
+      setPrivacyError(
+        res.isSchemaPending
+          ? 'Run the latest Supabase migration to enable these toggles.'
+          : res.error || 'Could not update setting. Please try again.'
+      );
+      return;
+    }
+
+    onProfileUpdated?.(res.profile);
+  };
 
   return (
     <div
@@ -102,6 +179,55 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
             Privacy
           </h2>
           <div className="rounded-[22px] ios-tile overflow-hidden divide-y divide-black/[0.06]">
+            {/* Appear in Find People */}
+            <div className="px-4 py-3 flex items-center justify-between gap-3">
+              <div className="flex items-center gap-3 min-w-0">
+                <div className="w-8 h-8 rounded-[9px] bg-neutral-100 flex items-center justify-center text-neutral-600 shrink-0">
+                  <Search className="w-4 h-4 stroke-[2]" />
+                </div>
+                <div className="min-w-0">
+                  <div className="text-[15.5px] font-medium text-neutral-900 leading-snug">
+                    Appear in Find People
+                  </div>
+                  <div className="text-[12.5px] text-neutral-500 leading-snug">
+                    Let others find your @username
+                  </div>
+                </div>
+              </div>
+              <IOSToggle
+                id="toggle-is-searchable"
+                checked={isSearchable}
+                disabled={isSavingPrivacy || !hasPrivacyColumns}
+                label="Appear in Find People"
+                onChange={() => handleTogglePrivacy('is_searchable')}
+              />
+            </div>
+
+            {/* Allow Connection Requests */}
+            <div className="px-4 py-3 flex items-center justify-between gap-3">
+              <div className="flex items-center gap-3 min-w-0">
+                <div className="w-8 h-8 rounded-[9px] bg-neutral-100 flex items-center justify-center text-neutral-600 shrink-0">
+                  <UserPlus className="w-4 h-4 stroke-[2]" />
+                </div>
+                <div className="min-w-0">
+                  <div className="text-[15.5px] font-medium text-neutral-900 leading-snug">
+                    Allow connection requests
+                  </div>
+                  <div className="text-[12.5px] text-neutral-500 leading-snug">
+                    Receive new requests with a note
+                  </div>
+                </div>
+              </div>
+              <IOSToggle
+                id="toggle-allow-requests"
+                checked={allowRequests}
+                disabled={isSavingPrivacy || !hasPrivacyColumns}
+                label="Allow connection requests"
+                onChange={() => handleTogglePrivacy('allow_connection_requests')}
+              />
+            </div>
+
+            {/* Blocked Users */}
             <button
               id="btn-settings-blocked"
               type="button"
@@ -124,6 +250,19 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
               </div>
             </button>
           </div>
+
+          {!hasPrivacyColumns && (
+            <p className="px-2 pt-0.5 text-[12px] text-neutral-500 leading-snug">
+              These two privacy switches will turn on once the latest database migration is applied.
+            </p>
+          )}
+
+          {privacyError && (
+            <div className="mx-1 px-3.5 py-2.5 rounded-[14px] bg-rose-50 border border-rose-200/80 text-[12.5px] text-rose-700 flex items-center gap-2">
+              <AlertCircle className="w-4 h-4 shrink-0" />
+              <span>{privacyError}</span>
+            </div>
+          )}
         </section>
 
         {/* Account Section */}
