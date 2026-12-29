@@ -1,5 +1,6 @@
 import React, { useMemo, useState } from 'react';
 import {
+  ChevronRight,
   Search,
   User as UserIcon,
   X,
@@ -10,20 +11,21 @@ import { TchatConnection } from '../../domains/connections/types';
 interface MoreViewProps {
   connectionsCount: number;
   incomingRequestsCount: number;
-  archivedCount: number;
+  blockedCount?: number;
   conversations: TchatConversation[];
   connections: TchatConnection[];
   userAvatarUrl?: string | null;
   userName?: string;
   onOpenProfile: () => void;
   onOpenConnections: () => void;
+  onOpenRequests: () => void;
   onFindPeople: () => void;
-  onOpenArchive: () => void;
+  onOpenBlocked: () => void;
   onSelectConversation: (conversation: TchatConversation) => void;
   onOpenConnectionChat: (userId: string, partnerProfile?: TchatConnection['other_user']) => void;
 }
 
-/* Solid, unboxed SF-Symbol-inspired tile marks — no pastel icon wrappers */
+/* Solid, unboxed SF-Symbol-inspired tile marks matched optically to ~26-28px */
 function ProfileTileGlyph({ avatarUrl, name }: { avatarUrl?: string | null; name?: string }) {
   if (avatarUrl) {
     return (
@@ -31,12 +33,12 @@ function ProfileTileGlyph({ avatarUrl, name }: { avatarUrl?: string | null; name
         src={avatarUrl}
         alt={name || 'Profile'}
         referrerPolicy="no-referrer"
-        className="w-[24px] h-[24px] rounded-[7px] object-cover ring-[0.5px] ring-black/10"
+        className="w-[28px] h-[28px] rounded-[8px] object-cover ring-[0.5px] ring-black/10"
       />
     );
   }
   return (
-    <svg width="22" height="22" viewBox="0 0 24 24" fill="#1C1C1E" aria-hidden="true">
+    <svg width="26" height="26" viewBox="0 0 24 24" fill="#1C1C1E" aria-hidden="true">
       <circle cx="12" cy="8.25" r="4.25" />
       <path d="M4.5 19.25c0-3.5 3.35-5.75 7.5-5.75s7.5 2.25 7.5 5.75a1.25 1.25 0 0 1-1.25 1.25H5.75A1.25 1.25 0 0 1 4.5 19.25Z" />
     </svg>
@@ -45,7 +47,7 @@ function ProfileTileGlyph({ avatarUrl, name }: { avatarUrl?: string | null; name
 
 function ConnectionsTileGlyph() {
   return (
-    <svg width="23" height="23" viewBox="0 0 24 24" fill="#007AFF" aria-hidden="true">
+    <svg width="27" height="27" viewBox="0 0 24 24" fill="#007AFF" aria-hidden="true">
       <circle cx="8.75" cy="8.5" r="3.5" />
       <path d="M2.5 18.75c0-2.95 2.75-4.85 6.25-4.85s6.25 1.9 6.25 4.85a1 1 0 0 1-1 1H3.5a1 1 0 0 1-1-1Z" />
       <circle cx="16.5" cy="9.25" r="2.75" opacity="0.52" />
@@ -54,25 +56,34 @@ function ConnectionsTileGlyph() {
   );
 }
 
+function RequestsTileGlyph() {
+  return (
+    <svg width="26" height="26" viewBox="0 0 24 24" fill="#EA580C" aria-hidden="true">
+      <path d="M5.4 4h13.2a2.5 2.5 0 0 1 2.42 1.88L22 12.1v6.4a2.5 2.5 0 0 1-2.5 2.5h-15A2.5 2.5 0 0 1 2 18.5v-6.4l.98-6.22A2.5 2.5 0 0 1 5.4 4Z" opacity="0.92" />
+      <path d="M3.2 12.5h4.3a1.5 1.5 0 0 1 1.38.91l.42.98a1.5 1.5 0 0 0 1.38.91h2.64a1.5 1.5 0 0 0 1.38-.91l.42-.98a1.5 1.5 0 0 1 1.38-.91h4.3v5.9a1.2 1.2 0 0 1-1.2 1.2H4.4a1.2 1.2 0 0 1-1.2-1.2v-5.9Z" fill="#FFFFFF" opacity="0.28" />
+      <path d="M12 6.8a.9.9 0 0 1 .9.9v2.8l1.15-1.15a.85.85 0 1 1 1.2 1.2l-2.6 2.6a.9.9 0 0 1-1.3 0l-2.6-2.6a.85.85 0 1 1 1.2-1.2l1.15 1.15V7.7a.9.9 0 0 1 .9-.9Z" fill="#FFFFFF" />
+    </svg>
+  );
+}
+
 function FindPeopleTileGlyph() {
   return (
-    <svg width="23" height="23" viewBox="0 0 24 24" fill="#189E68" aria-hidden="true">
+    <svg width="27" height="27" viewBox="0 0 24 24" fill="#189E68" aria-hidden="true">
       <circle cx="9.75" cy="8.25" r="3.75" />
       <path d="M3 19c0-3.15 3.02-5.25 6.75-5.25S16.5 15.85 16.5 19a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1Z" />
       <path
         d="M19.25 7.5a.9.9 0 0 1 .9.9v1.85H22a.9.9 0 0 1 0 1.8h-1.85v1.85a.9.9 0 0 1-1.8 0v-1.85H16.5a.9.9 0 0 1 0-1.8h1.85V8.4a.9.9 0 0 1 .9-.9Z"
-        opacity="0.9"
+        opacity="0.92"
       />
     </svg>
   );
 }
 
-function ArchiveTileGlyph() {
+function BlockedRowGlyph() {
   return (
-    <svg width="22" height="22" viewBox="0 0 24 24" fill="#D97706" aria-hidden="true">
-      <rect x="2.5" y="4" width="19" height="4.5" rx="1.6" />
-      <path d="M4.25 9.8h15.5v8.2a2.5 2.5 0 0 1-2.5 2.5H6.75a2.5 2.5 0 0 1-2.5-2.5V9.8Z" opacity="0.88" />
-      <rect x="9.5" y="12.7" width="5" height="1.75" rx="0.875" fill="#FFFFFF" />
+    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+      <circle cx="12" cy="12" r="9" />
+      <path d="m5.7 5.7 12.6 12.6" />
     </svg>
   );
 }
@@ -80,19 +91,21 @@ function ArchiveTileGlyph() {
 export const MoreView: React.FC<MoreViewProps> = ({
   connectionsCount,
   incomingRequestsCount,
-  archivedCount,
+  blockedCount = 0,
   conversations,
   connections,
   userAvatarUrl,
   userName,
   onOpenProfile,
   onOpenConnections,
+  onOpenRequests,
   onFindPeople,
-  onOpenArchive,
+  onOpenBlocked,
   onSelectConversation,
   onOpenConnectionChat,
 }) => {
   const [searchQuery, setSearchQuery] = useState('');
+  const [isSearchFocused, setIsSearchFocused] = useState(false);
 
   const normalizedQuery = searchQuery.trim().toLowerCase();
 
@@ -125,6 +138,7 @@ export const MoreView: React.FC<MoreViewProps> = ({
 
   const hasSearch = normalizedQuery.length > 0;
   const totalResults = matchingConversations.length + matchingConnections.length;
+  const showCenteredPlaceholder = !isSearchFocused && !searchQuery;
 
   const tiles = [
     {
@@ -138,15 +152,18 @@ export const MoreView: React.FC<MoreViewProps> = ({
     {
       id: 'more-tile-connections',
       title: 'Connections',
-      meta:
-        incomingRequestsCount > 0
-          ? String(incomingRequestsCount)
-          : connectionsCount > 0
-          ? String(connectionsCount)
-          : null,
-      alertDot: incomingRequestsCount > 0,
+      meta: connectionsCount > 0 ? String(connectionsCount) : null,
+      alertDot: false,
       glyph: <ConnectionsTileGlyph />,
       onClick: onOpenConnections,
+    },
+    {
+      id: 'more-tile-requests',
+      title: 'Requests',
+      meta: incomingRequestsCount > 0 ? String(incomingRequestsCount) : null,
+      alertDot: incomingRequestsCount > 0,
+      glyph: <RequestsTileGlyph />,
+      onClick: onOpenRequests,
     },
     {
       id: 'more-tile-find-people',
@@ -156,14 +173,6 @@ export const MoreView: React.FC<MoreViewProps> = ({
       glyph: <FindPeopleTileGlyph />,
       onClick: onFindPeople,
     },
-    {
-      id: 'more-tile-archive',
-      title: 'Archive',
-      meta: archivedCount > 0 ? String(archivedCount) : null,
-      alertDot: false,
-      glyph: <ArchiveTileGlyph />,
-      onClick: onOpenArchive,
-    },
   ];
 
   return (
@@ -171,7 +180,7 @@ export const MoreView: React.FC<MoreViewProps> = ({
       id="more-view"
       className="flex-1 flex flex-col min-h-0 bg-[#F2F2F5] text-neutral-900 relative"
     >
-      {/* Scrollable 2-Column Flat Tile Grid or Search Results */}
+      {/* Scrollable 2-Column Flat Tile Grid + Quiet Blocked Row or Search Results */}
       <div className="flex-1 overflow-y-auto px-4 pt-3 pb-36">
         {hasSearch ? (
           <div id="more-search-results" className="space-y-3">
@@ -262,55 +271,93 @@ export const MoreView: React.FC<MoreViewProps> = ({
             )}
           </div>
         ) : (
-          <div className="grid grid-cols-2 gap-3">
-            {tiles.map((tile) => (
-              <button
-                key={tile.id}
-                id={tile.id}
-                type="button"
-                onClick={tile.onClick}
-                className="p-4 rounded-[22px] ios-tile hover:bg-[#FAFAFC] flex flex-col items-start justify-between h-[102px] text-left transition-colors cursor-pointer active:scale-[0.98] active:bg-neutral-100"
-              >
-                <div className="w-full flex items-center justify-between gap-2">
-                  <span className="text-[15px] font-semibold tracking-[-0.015em] text-neutral-900 leading-tight truncate">
-                    {tile.title}
-                  </span>
-                  {tile.meta && (
-                    <span
-                      className={`text-xs font-medium tabular-nums shrink-0 ${
-                        tile.alertDot
-                          ? 'text-amber-700'
-                          : 'text-neutral-400'
-                      }`}
-                    >
-                      {tile.meta}
+          <div className="space-y-4">
+            <div className="grid grid-cols-2 gap-3.5">
+              {tiles.map((tile) => (
+                <button
+                  key={tile.id}
+                  id={tile.id}
+                  type="button"
+                  onClick={tile.onClick}
+                  className="p-[18px] rounded-[22px] ios-tile hover:bg-[#FAFAFC] flex flex-col items-start justify-between h-[116px] text-left transition-colors cursor-pointer active:scale-[0.98] active:bg-neutral-100"
+                >
+                  <div className="w-full flex items-center justify-between gap-2">
+                    <span className="text-[16px] font-semibold tracking-[-0.015em] text-neutral-900 leading-tight truncate">
+                      {tile.title}
                     </span>
-                  )}
-                </div>
+                    {tile.meta && (
+                      <span
+                        className={`text-xs font-semibold tabular-nums shrink-0 ${
+                          tile.alertDot
+                            ? 'text-orange-600'
+                            : 'text-neutral-400'
+                        }`}
+                      >
+                        {tile.meta}
+                      </span>
+                    )}
+                  </div>
 
-                <div className="flex items-center">
-                  {tile.glyph}
-                </div>
-              </button>
-            ))}
+                  <div className="flex items-center">
+                    {tile.glyph}
+                  </div>
+                </button>
+              ))}
+            </div>
+
+            {/* Quiet grouped row for safety/privacy controls instead of inflating to a primary tile */}
+            <button
+              id="more-row-blocked"
+              type="button"
+              onClick={onOpenBlocked}
+              className="w-full h-[52px] px-4 rounded-[18px] ios-tile hover:bg-[#FAFAFC] flex items-center justify-between gap-3 text-left transition-colors cursor-pointer active:scale-[0.99] active:bg-neutral-100"
+            >
+              <div className="flex items-center gap-3 min-w-0 text-neutral-700">
+                <span className="text-neutral-500">
+                  <BlockedRowGlyph />
+                </span>
+                <span className="text-[15px] font-medium tracking-[-0.01em] text-neutral-900">
+                  Blocked
+                </span>
+              </div>
+
+              <div className="flex items-center gap-1.5 shrink-0">
+                {blockedCount > 0 && (
+                  <span className="text-xs font-medium text-neutral-400 tabular-nums">
+                    {blockedCount}
+                  </span>
+                )}
+                <ChevronRight className="w-4 h-4 text-neutral-400" />
+              </div>
+            </button>
           </div>
         )}
       </div>
 
-      {/* Liquid Glass Floating Search Pill aligned with grid rhythm */}
+      {/* Liquid Glass Floating Search Pill — centered placeholder when idle, left-aligned when active */}
       <div className="absolute left-0 right-0 bottom-[calc(4.6rem+env(safe-area-inset-bottom,0px))] px-4 z-20 pointer-events-none">
         <div className="pointer-events-auto">
-          <div className="flex items-center gap-2 h-11 px-4 rounded-full ios-glass">
+          <div className="relative flex items-center gap-2 h-11 px-4 rounded-full ios-glass">
             <Search className="w-[17px] h-[17px] text-neutral-500 shrink-0 stroke-[2]" />
             <input
               id="more-search-input"
               type="text"
               value={searchQuery}
+              onFocus={() => setIsSearchFocused(true)}
+              onBlur={() => setIsSearchFocused(false)}
               onChange={(e) => setSearchQuery(e.target.value)}
-              placeholder="Search"
+              placeholder={showCenteredPlaceholder ? '' : 'Search'}
               aria-label="Search chats and connections"
               className="flex-1 bg-transparent text-[15px] text-neutral-900 placeholder-neutral-500 focus:outline-none min-w-0"
             />
+            {showCenteredPlaceholder && (
+              <span
+                aria-hidden="true"
+                className="pointer-events-none absolute left-1/2 -translate-x-1/2 text-[15px] font-normal text-neutral-500"
+              >
+                Search
+              </span>
+            )}
             {searchQuery && (
               <button
                 type="button"

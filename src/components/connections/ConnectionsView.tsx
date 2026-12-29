@@ -1,15 +1,12 @@
 import { useState, useEffect, useCallback } from 'react';
-import { 
-  Users, 
-  UserPlus, 
-  Inbox, 
-  Send, 
-  ShieldAlert, 
-  ArrowLeft, 
+import {
+  Inbox,
+  Send,
+  ArrowLeft,
   RotateCw,
   Database,
   CheckCircle2,
-  AlertCircle 
+  AlertCircle
 } from 'lucide-react';
 import { 
   TchatConnection, 
@@ -201,9 +198,27 @@ export function ConnectionsView({
   };
 
   const incomingCount = incoming.length;
-  const connectionsCount = connections.length;
   const sentCount = sent.length;
-  const blocksCount = blocks.length;
+
+  const isRequestsMode = initialTab === 'incoming' || initialTab === 'sent';
+  const isBlockedMode = initialTab === 'blocked';
+  const isFindMode = initialTab === 'find';
+
+  const headerTitle = isRequestsMode
+    ? 'Requests'
+    : isBlockedMode
+    ? 'Blocked'
+    : isFindMode
+    ? 'Find People'
+    : 'Connections';
+
+  const headerSubtitle = isRequestsMode
+    ? 'Incoming and sent connection requests'
+    : isBlockedMode
+    ? 'People you have blocked'
+    : isFindMode
+    ? 'Connect with context'
+    : 'Your confirmed 1:1 connections';
 
   return (
     <div id="connections-view" className="flex-1 flex flex-col min-h-0 overflow-hidden bg-stone-950">
@@ -214,17 +229,17 @@ export function ConnectionsView({
             id="btn-connections-back"
             type="button"
             onClick={onBackToHome}
-            title="Return to Home"
+            title="Go back"
             className="p-1.5 -ml-1.5 rounded-xl text-stone-400 hover:text-stone-200 hover:bg-stone-900 transition-colors cursor-pointer"
           >
             <ArrowLeft className="w-4 h-4" />
           </button>
           <div>
             <h1 className="text-base font-semibold text-stone-100 tracking-tight">
-              Connections
+              {headerTitle}
             </h1>
             <p className="text-[11px] text-stone-400">
-              Intentional 1:1 human relationships
+              {headerSubtitle}
             </p>
           </div>
         </div>
@@ -234,7 +249,7 @@ export function ConnectionsView({
           type="button"
           onClick={handleRefresh}
           disabled={isLoading || isRefreshing}
-          title="Refresh connections"
+          title={`Refresh ${headerTitle.toLowerCase()}`}
           className="p-2 rounded-xl bg-stone-900 border border-stone-800 text-stone-400 hover:text-stone-200 hover:bg-stone-800 transition-colors cursor-pointer disabled:opacity-50"
         >
           <RotateCw className={`w-3.5 h-3.5 ${isRefreshing ? 'animate-spin text-stone-200' : ''}`} />
@@ -273,92 +288,48 @@ export function ConnectionsView({
         </div>
       )}
 
-      {/* Navigation Sub-Tabs */}
-      <div className="px-4 pt-3 pb-2 shrink-0 overflow-x-auto no-scrollbar">
-        <div className="flex items-center gap-1.5 p-1 rounded-2xl bg-stone-900/90 border border-stone-800/80 min-w-max">
-          <button
-            id="tab-connections"
-            type="button"
-            onClick={() => setActiveTab('connections')}
-            className={`flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-medium transition-colors cursor-pointer ${
-              activeTab === 'connections'
-                ? 'bg-stone-800 text-stone-100 shadow-sm'
-                : 'text-stone-400 hover:text-stone-200'
-            }`}
-          >
-            <Users className="w-3.5 h-3.5" />
-            <span>Connections</span>
-            <span className="text-[10px] font-mono opacity-80">({connectionsCount})</span>
-          </button>
+      {/* Focused Sub-Tabs only when viewing Requests (Incoming | Sent) */}
+      {isRequestsMode && (
+        <div className="px-4 pt-3 pb-2 shrink-0">
+          <div className="grid grid-cols-2 gap-1 p-1 rounded-2xl bg-stone-900/90 border border-stone-800/80">
+            <button
+              id="tab-incoming"
+              type="button"
+              onClick={() => setActiveTab('incoming')}
+              className={`flex items-center justify-center gap-1.5 px-3 py-2 rounded-xl text-xs font-medium transition-colors cursor-pointer ${
+                activeTab === 'incoming'
+                  ? 'bg-stone-800 text-stone-100 shadow-sm'
+                  : 'text-stone-400 hover:text-stone-200'
+              }`}
+            >
+              <Inbox className="w-3.5 h-3.5" />
+              <span>Incoming</span>
+              {incomingCount > 0 ? (
+                <span className="px-1.5 py-0.2 rounded-full bg-amber-500 text-stone-950 font-bold text-[10px] tabular-nums">
+                  {incomingCount}
+                </span>
+              ) : (
+                <span className="text-[10px] tabular-nums opacity-70">0</span>
+              )}
+            </button>
 
-          <button
-            id="tab-incoming"
-            type="button"
-            onClick={() => setActiveTab('incoming')}
-            className={`relative flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-medium transition-colors cursor-pointer ${
-              activeTab === 'incoming'
-                ? 'bg-stone-800 text-stone-100 shadow-sm'
-                : 'text-stone-400 hover:text-stone-200'
-            }`}
-          >
-            <Inbox className="w-3.5 h-3.5" />
-            <span>Incoming</span>
-            {incomingCount > 0 ? (
-              <span className="px-1.5 py-0.2 rounded-full bg-amber-500 text-stone-950 font-bold text-[9px]">
-                {incomingCount}
-              </span>
-            ) : (
-              <span className="text-[10px] font-mono opacity-80">(0)</span>
-            )}
-          </button>
-
-          <button
-            id="tab-find"
-            type="button"
-            onClick={() => setActiveTab('find')}
-            className={`flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-medium transition-colors cursor-pointer ${
-              activeTab === 'find'
-                ? 'bg-stone-800 text-stone-100 shadow-sm'
-                : 'text-stone-400 hover:text-stone-200'
-            }`}
-          >
-            <UserPlus className="w-3.5 h-3.5" />
-            <span>Find People</span>
-          </button>
-
-          <button
-            id="tab-sent"
-            type="button"
-            onClick={() => setActiveTab('sent')}
-            className={`flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-medium transition-colors cursor-pointer ${
-              activeTab === 'sent'
-                ? 'bg-stone-800 text-stone-100 shadow-sm'
-                : 'text-stone-400 hover:text-stone-200'
-            }`}
-          >
-            <Send className="w-3.5 h-3.5" />
-            <span>Sent</span>
-            <span className="text-[10px] font-mono opacity-80">({sentCount})</span>
-          </button>
-
-          <button
-            id="tab-blocked"
-            type="button"
-            onClick={() => setActiveTab('blocked')}
-            className={`flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-medium transition-colors cursor-pointer ${
-              activeTab === 'blocked'
-                ? 'bg-stone-800 text-stone-100 shadow-sm'
-                : 'text-stone-400 hover:text-stone-200'
-            }`}
-          >
-            <ShieldAlert className="w-3.5 h-3.5" />
-            <span>Blocked</span>
-            {blocksCount > 0 && (
-              <span className="text-[10px] font-mono opacity-80">({blocksCount})</span>
-            )}
-          </button>
+            <button
+              id="tab-sent"
+              type="button"
+              onClick={() => setActiveTab('sent')}
+              className={`flex items-center justify-center gap-1.5 px-3 py-2 rounded-xl text-xs font-medium transition-colors cursor-pointer ${
+                activeTab === 'sent'
+                  ? 'bg-stone-800 text-stone-100 shadow-sm'
+                  : 'text-stone-400 hover:text-stone-200'
+              }`}
+            >
+              <Send className="w-3.5 h-3.5" />
+              <span>Sent</span>
+              <span className="text-[10px] tabular-nums opacity-70">{sentCount}</span>
+            </button>
+          </div>
         </div>
-      </div>
+      )}
 
       {/* Main Tab Panel */}
       <div className="flex-1 overflow-y-auto px-5 py-4">

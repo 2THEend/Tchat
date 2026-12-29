@@ -157,7 +157,9 @@ export function Navigation({
                 }
                 aria-current={isActive ? 'page' : undefined}
                 title={dest.label}
-                className={`relative flex items-center justify-center w-[56px] h-[44px] rounded-full transition-all duration-150 cursor-pointer select-none focus:outline-none focus-visible:ring-2 focus-visible:ring-stone-900/40 active:scale-95 ${
+                className={`relative flex items-center justify-center h-[44px] rounded-full transition-all duration-150 cursor-pointer select-none focus:outline-none focus-visible:ring-2 focus-visible:ring-stone-900/40 active:scale-95 ${
+                  showPrimaryAction ? 'w-[56px]' : 'w-[68px]'
+                } ${
                   isActive
                     ? 'ios-glass-active text-neutral-950'
                     : 'text-neutral-600 hover:text-neutral-950'

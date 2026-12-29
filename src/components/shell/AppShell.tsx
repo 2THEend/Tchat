@@ -22,7 +22,7 @@ import {
   clearCachedIdentity 
 } from '../../domains/identity/identityCache';
 import { parseAuthUrlParams, formatAuthUrlError, clearAuthUrlParams, hasAuthUrlParams } from '../../domains/auth/urlHandler';
-import { getIncomingRequests, getConnections } from '../../domains/connections/connectionsService';
+import { getIncomingRequests, getConnections, getBlockedUsers } from '../../domains/connections/connectionsService';
 import { onConnectionEvent } from '../../domains/connections/events';
 import { ConnectionsActiveTab, TchatConnection } from '../../domains/connections/types';
 import { ConversationView } from '../conversations/ConversationView';
@@ -73,6 +73,7 @@ export function AppShell() {
   const [isLoadingActiveGroups, setIsLoadingActiveGroups] = useState<boolean>(false);
   const [incomingCount, setIncomingCount] = useState<number>(0);
   const [connectionsCount, setConnectionsCount] = useState<number>(0);
+  const [blockedCount, setBlockedCount] = useState<number>(0);
   const [connectionsList, setConnectionsList] = useState<TchatConnection[]>([]);
   const [isFindingPeople, setIsFindingPeople] = useState<boolean>(false);
   const [isHistoryDrawerOpen, setIsHistoryDrawerOpen] = useState<boolean>(false);
@@ -137,13 +138,15 @@ export function AppShell() {
   // Refresh Connection Counts
   const refreshConnectionCounts = useCallback(async (userId: string) => {
     try {
-      const [inRes, connRes] = await Promise.all([
+      const [inRes, connRes, blockRes] = await Promise.all([
         getIncomingRequests(userId),
         getConnections(userId),
+        getBlockedUsers(userId),
       ]);
       setIncomingCount(inRes.data?.length || 0);
       setConnectionsList(connRes.data || []);
       setConnectionsCount(connRes.data?.length || 0);
+      setBlockedCount(blockRes.data?.length || 0);
     } catch {
       // Gracefully ignore if tables pending
     }
@@ -882,8 +885,6 @@ export function AppShell() {
 
   const isLightShellPlace = isInTopLevelPlace;
 
-  const archivedCount = conversations.filter((c) => Boolean(c.is_archived)).length;
-
   const handleStartCreateGroup = () => {
     setIsViewingConnections(false);
     setActiveConversation(null);
@@ -1175,15 +1176,16 @@ export function AppShell() {
             <MoreView
               connectionsCount={connectionsCount}
               incomingRequestsCount={incomingCount}
-              archivedCount={archivedCount}
+              blockedCount={blockedCount}
               conversations={conversations}
               connections={connectionsList}
               userAvatarUrl={profile.avatar_url}
               userName={profile.display_name || profile.username}
               onOpenProfile={() => setCurrentPlace('profile')}
-              onOpenConnections={() => handleOpenConnections(incomingCount > 0 ? 'incoming' : 'connections')}
+              onOpenConnections={() => handleOpenConnections('connections')}
+              onOpenRequests={() => handleOpenConnections('incoming')}
               onFindPeople={() => setIsFindingPeople(true)}
-              onOpenArchive={() => openHistoryDrawer('archive', false)}
+              onOpenBlocked={() => handleOpenConnections('blocked')}
               onSelectConversation={handleOpenConversation}
               onOpenConnectionChat={handleOpenConversationFromConnection}
             />
