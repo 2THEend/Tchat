@@ -196,7 +196,9 @@ export function ConnectionsList({
                         className="w-full h-full object-cover"
                       />
                     ) : (
-                      <User className="w-5 h-5 text-neutral-400" />
+                      <span className="text-[13px] font-semibold uppercase text-neutral-600">
+                        {(other?.username || name).slice(0, 2)}
+                      </span>
                     )}
                   </div>
 

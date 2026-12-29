@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { User, X, AlertCircle } from 'lucide-react';
+import { AlertCircle } from 'lucide-react';
 import { TchatConnectionRequest } from '../../domains/connections/types';
 
 interface SentRequestsListProps {
@@ -15,14 +15,16 @@ export function SentRequestsList({
   isLoading,
   onOpenProfile,
 }: SentRequestsListProps) {
+  const [confirmCancelId, setConfirmCancelId] = useState<string | null>(null);
   const [cancellingId, setCancellingId] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
 
-  const handleCancel = async (requestId: string, recipientId: string) => {
+  const handleCancelConfirm = async (requestId: string, recipientId: string) => {
     setCancellingId(requestId);
     setError(null);
     try {
       await onCancel(requestId, recipientId);
+      setConfirmCancelId(null);
     } catch (err: unknown) {
       const msg = err instanceof Error ? err.message : 'Failed to cancel request.';
       setError(msg);
@@ -33,11 +35,8 @@ export function SentRequestsList({
 
   if (requests.length === 0 && !isLoading) {
     return (
-      <div
-        id="sent-requests-empty"
-        className="px-6 py-12 text-center rounded-[22px] ios-tile space-y-1.5"
-      >
-        <p className="text-[15px] font-semibold text-neutral-900">No sent requests</p>
+      <div id="sent-requests-empty" className="px-6 py-14 text-center space-y-1">
+        <p className="text-[15px] font-semibold text-neutral-800">No sent requests</p>
         <p className="text-[13px] text-neutral-500 max-w-[260px] mx-auto leading-relaxed">
           Your pending outgoing requests will show up here.
         </p>
@@ -56,8 +55,10 @@ export function SentRequestsList({
 
       {requests.map((req) => {
         const recipient = req.recipient;
-        const name = recipient?.display_name || recipient?.username || 'Tchat Member';
+        const username = recipient?.username || 'member';
+        const name = recipient?.display_name || username;
         const isBusy = cancellingId === req.id;
+        const isConfirming = confirmCancelId === req.id;
         const dateFormatted = new Date(req.created_at).toLocaleDateString(undefined, {
           month: 'short',
           day: 'numeric',
@@ -76,7 +77,7 @@ export function SentRequestsList({
                 className="flex items-center gap-3 min-w-0 text-left cursor-pointer active:opacity-75 transition-opacity"
                 title={`View ${name}'s profile`}
               >
-                <div className="w-[46px] h-[46px] rounded-[13px] bg-neutral-100 ring-[0.5px] ring-black/10 flex items-center justify-center text-neutral-400 overflow-hidden shrink-0">
+                <div className="w-[46px] h-[46px] rounded-[13px] bg-neutral-100 ring-[0.5px] ring-black/10 flex items-center justify-center text-neutral-600 overflow-hidden shrink-0">
                   {recipient?.avatar_url ? (
                     <img
                       src={recipient.avatar_url}
@@ -85,7 +86,9 @@ export function SentRequestsList({
                       className="w-full h-full object-cover"
                     />
                   ) : (
-                    <User className="w-5 h-5" />
+                    <span className="text-[13px] font-semibold uppercase">
+                      {username.slice(0, 2)}
+                    </span>
                   )}
                 </div>
 
@@ -94,7 +97,7 @@ export function SentRequestsList({
                     {name}
                   </div>
                   <div className="text-[13px] text-neutral-500">
-                    @{recipient?.username || 'member'}
+                    @{username}
                   </div>
                 </div>
               </button>
@@ -105,23 +108,49 @@ export function SentRequestsList({
             </div>
 
             <div className="px-3.5 py-2.5 rounded-[14px] bg-[#F2F2F5]">
-              <p className="text-[13.5px] text-neutral-700 italic leading-relaxed break-words">
-                &ldquo;{req.context}&rdquo;
+              <p className="text-[14px] text-neutral-800 leading-relaxed break-words">
+                {req.context}
               </p>
             </div>
 
-            <div className="flex justify-end">
-              <button
-                id={`btn-cancel-sent-${req.id}`}
-                type="button"
-                disabled={isBusy}
-                onClick={() => handleCancel(req.id, req.recipient_id)}
-                className="inline-flex items-center gap-1 h-9 px-3.5 rounded-full bg-black/[0.05] hover:bg-rose-50 hover:text-[#FF3B30] text-neutral-600 text-[13px] font-medium transition-colors cursor-pointer disabled:opacity-50"
-              >
-                <X className="w-3.5 h-3.5" />
-                <span>{isBusy ? 'Cancelling...' : 'Cancel Request'}</span>
-              </button>
-            </div>
+            {isConfirming ? (
+              <div className="p-3 rounded-[16px] bg-[#F2F2F5] space-y-2.5">
+                <p className="text-[13px] text-neutral-700 leading-snug">
+                  Cancel your request to <span className="font-semibold text-neutral-900">@{username}</span>? Your note will be removed.
+                </p>
+                <div className="flex items-center gap-2">
+                  <button
+                    type="button"
+                    disabled={isBusy}
+                    onClick={() => setConfirmCancelId(null)}
+                    className="flex-1 h-9 rounded-full bg-transparent hover:bg-black/[0.05] text-[13.5px] font-medium text-neutral-600 transition-colors cursor-pointer disabled:opacity-50"
+                  >
+                    Keep
+                  </button>
+                  <button
+                    id={`btn-confirm-cancel-sent-${req.id}`}
+                    type="button"
+                    disabled={isBusy}
+                    onClick={() => handleCancelConfirm(req.id, req.recipient_id)}
+                    className="flex-1 h-9 rounded-full bg-[#FF3B30] hover:bg-[#E0332A] text-white text-[13.5px] font-semibold transition-colors cursor-pointer disabled:opacity-50"
+                  >
+                    {isBusy ? 'Cancelling...' : 'Cancel Request'}
+                  </button>
+                </div>
+              </div>
+            ) : (
+              <div className="flex justify-end">
+                <button
+                  id={`btn-cancel-sent-${req.id}`}
+                  type="button"
+                  disabled={isBusy}
+                  onClick={() => setConfirmCancelId(req.id)}
+                  className="h-9 px-4 rounded-full bg-black/[0.055] hover:bg-rose-50 hover:text-[#FF3B30] text-neutral-700 text-[13.5px] font-medium transition-colors cursor-pointer disabled:opacity-50"
+                >
+                  Cancel
+                </button>
+              </div>
+            )}
           </div>
         );
       })}

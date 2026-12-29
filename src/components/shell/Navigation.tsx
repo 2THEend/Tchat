@@ -170,7 +170,7 @@ export function Navigation({
                   <span
                     id="nav-contextual-pip"
                     aria-hidden="true"
-                    className="absolute top-2.5 right-3.5 w-1.5 h-1.5 rounded-full bg-amber-500"
+                    className="absolute top-2.5 right-3.5 w-1.5 h-1.5 rounded-full bg-[#FF3B30]"
                   />
                 )}
               </button>

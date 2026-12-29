@@ -1,8 +1,4 @@
 import React, { useState, useEffect, useMemo, useCallback } from 'react';
-import {
-  Inbox,
-  ArrowRight,
-} from 'lucide-react';
 import { User } from '@supabase/supabase-js';
 import { TchatProfile, TchatAccount } from '../../domains/identity/types';
 import { TchatConversation } from '../../domains/conversations/types';
@@ -47,7 +43,7 @@ export function HomeView({
   user,
   profile,
   onOpenConnections,
-  incomingRequestsCount = 0,
+  incomingRequestsCount: _incomingRequestsCount = 0,
   conversations = [],
   isLoadingConversations = false,
   onSelectConversation,
@@ -198,36 +194,7 @@ export function HomeView({
         onSelectUser={(u) => setSelectedActiveContact(u)}
       />
 
-      {/* 3. Contextual Notification: Incoming Connection Requests */}
-      {incomingRequestsCount > 0 && onOpenConnections && (
-        <div
-          id="home-incoming-requests-alert"
-          role="alert"
-          onClick={() => onOpenConnections('incoming')}
-          className="p-3.5 rounded-2xl bg-amber-50 border border-amber-200/80 flex items-center justify-between gap-3 cursor-pointer hover:bg-amber-100/70 transition-colors"
-        >
-          <div className="flex items-center gap-2.5 min-w-0">
-            <div className="w-9 h-9 rounded-xl bg-amber-100 border border-amber-200 flex items-center justify-center text-amber-700 shrink-0">
-              <Inbox className="w-4 h-4" />
-            </div>
-            <div className="min-w-0">
-              <p className="text-xs font-semibold text-amber-950">
-                {incomingRequestsCount} new connection {incomingRequestsCount === 1 ? 'request' : 'requests'}
-              </p>
-              <p className="text-[11px] text-amber-800/80 truncate">
-                Someone shared context to connect with you
-              </p>
-            </div>
-          </div>
-
-          <div className="flex items-center gap-1 text-xs font-medium text-amber-900 shrink-0">
-            <span>Review</span>
-            <ArrowRight className="w-3.5 h-3.5" />
-          </div>
-        </div>
-      )}
-
-      {/* 4. Today's Conversations (Primary Living Social Activity) */}
+      {/* 3. Today's Conversations (Primary Living Social Activity) */}
       <TodayConversationsList
         conversations={conversations}
         isLoading={isLoadingConversations}
