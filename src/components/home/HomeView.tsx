@@ -14,8 +14,6 @@ import { TodayConversationsList } from '../conversations/TodayConversationsList'
 import { HomeActionBar } from './HomeActionBar';
 import { ActivePresenceStrip } from './ActivePresenceStrip';
 import { ActiveContactActionModal } from './ActiveContactActionModal';
-import { GroupPullTab } from './GroupPullTab';
-import { GroupSpaceDrawer } from './GroupSpaceDrawer';
 import { CallRequestModal } from '../conversations/calls/CallRequestModal';
 import { OtherUserProfileModal } from '../profile/OtherUserProfileModal';
 import { 
@@ -74,9 +72,6 @@ export function HomeView({
   const [isSearching, setIsSearching] = useState(false);
   const [searchQuery, setSearchQuery] = useState('');
   const [modalMode, setModalMode] = useState<'history' | 'archive' | null>(null);
-
-  // Group Space Drawer State
-  const [isGroupDrawerOpen, setIsGroupDrawerOpen] = useState(false);
 
   // Presence State (Genuine Realtime Presence)
   const [rawActiveUsers, setRawActiveUsers] = useState<TchatPresenceUser[]>([]);
@@ -195,7 +190,7 @@ export function HomeView({
   return (
     <div 
       id="home-authenticated-view" 
-      className="flex-1 overflow-y-auto px-5 py-6 space-y-6 pb-24"
+      className="flex-1 overflow-y-auto px-5 py-6 space-y-6 pb-28"
     >
       {/* 1. Today Day Header */}
       <header className="space-y-1">
@@ -284,24 +279,7 @@ export function HomeView({
         onOpenArchiveModal={() => setModalMode('archive')}
       />
 
-      {/* 6. Right-Edge Group Pull Tab */}
-      <GroupPullTab
-        activeGroupsCount={activeGroups.length}
-        onOpen={() => setIsGroupDrawerOpen(true)}
-      />
-
-      {/* 7. Full-Screen Group Space Drawer */}
-      <GroupSpaceDrawer
-        isOpen={isGroupDrawerOpen}
-        onClose={() => setIsGroupDrawerOpen(false)}
-        activeGroups={activeGroups}
-        isLoading={isLoadingActiveGroups}
-        onSelectGroup={(groupId) => onSelectGroup?.(groupId)}
-        onCreateGroup={onCreateGroup}
-        onFindGroups={onFindGroups}
-      />
-
-      {/* 8. Active Contact Contextual Action Modal */}
+      {/* 6. Active Contact Contextual Action Modal */}
       <ActiveContactActionModal
         contact={selectedActiveContact}
         isOpen={selectedActiveContact !== null}

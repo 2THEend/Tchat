@@ -1,9 +1,11 @@
 import { useState, useEffect, useCallback, useRef } from 'react';
-import { Loader2, Database, RotateCcw, ShieldAlert, LogOut } from 'lucide-react';
+import { Loader2, Database, RotateCcw, ShieldAlert, LogOut, Search, Compass, Settings, ArrowLeft } from 'lucide-react';
 import { User, Session } from '@supabase/supabase-js';
 import { supabase } from '../../lib/supabase';
 import { NavigationPlace } from '../../types/navigation';
 import { Navigation } from './Navigation';
+import { HistoryDrawer, HistoryDrawerTab } from './HistoryDrawer';
+import { MoreView } from './MoreView';
 import { AuthEntry } from '../auth/AuthEntry';
 import { IdentitySetup } from '../identity/IdentitySetup';
 import { HomeAuthenticatedView } from '../home/HomeAuthenticatedView';
@@ -22,7 +24,7 @@ import {
 import { parseAuthUrlParams, formatAuthUrlError, clearAuthUrlParams, hasAuthUrlParams } from '../../domains/auth/urlHandler';
 import { getIncomingRequests, getConnections } from '../../domains/connections/connectionsService';
 import { onConnectionEvent } from '../../domains/connections/events';
-import { ConnectionsActiveTab } from '../../domains/connections/types';
+import { ConnectionsActiveTab, TchatConnection } from '../../domains/connections/types';
 import { ConversationView } from '../conversations/ConversationView';
 import { TchatConversation } from '../../domains/conversations/types';
 import { 
@@ -42,6 +44,7 @@ import { CreateGroupView } from '../groups/CreateGroupView';
 import { GroupArrivalView } from '../groups/GroupArrivalView';
 import { GroupDetailView } from '../groups/GroupDetailView';
 import { ActiveGroupView } from '../groups/ActiveGroupView';
+import { GroupsHubView } from '../groups/GroupsHubView';
 import { DiscoverGroupsModal } from '../groups/DiscoverGroupsModal';
 import { GroupDetails, UserActiveGroupItem } from '../../domains/groups/types';
 import { getUserActiveGroups, getGroupDetails } from '../../domains/groups/groupsService';
@@ -70,7 +73,17 @@ export function AppShell() {
   const [isLoadingActiveGroups, setIsLoadingActiveGroups] = useState<boolean>(false);
   const [incomingCount, setIncomingCount] = useState<number>(0);
   const [connectionsCount, setConnectionsCount] = useState<number>(0);
+  const [connectionsList, setConnectionsList] = useState<TchatConnection[]>([]);
   const [isFindingPeople, setIsFindingPeople] = useState<boolean>(false);
+  const [isHistoryDrawerOpen, setIsHistoryDrawerOpen] = useState<boolean>(false);
+  const [historyDrawerTab, setHistoryDrawerTab] = useState<HistoryDrawerTab>('chats');
+  const [historyDrawerSearchFocused, setHistoryDrawerSearchFocused] = useState<boolean>(false);
+
+  const openHistoryDrawer = useCallback((tab: HistoryDrawerTab = 'chats', focusSearch = false) => {
+    setHistoryDrawerTab(tab);
+    setHistoryDrawerSearchFocused(focusSearch);
+    setIsHistoryDrawerOpen(true);
+  }, []);
 
   const handleOpenConnections = useCallback((tab: ConnectionsActiveTab = 'connections') => {
     setConnectionsActiveTab(tab);
@@ -129,6 +142,7 @@ export function AppShell() {
         getConnections(userId),
       ]);
       setIncomingCount(inRes.data?.length || 0);
+      setConnectionsList(connRes.data || []);
       setConnectionsCount(connRes.data?.length || 0);
     } catch {
       // Gracefully ignore if tables pending
@@ -829,26 +843,159 @@ export function AppShell() {
     );
   }
 
-  // 8. Authenticated and Profile Completed -> Home / Feed / Profile
+  // 8. Authenticated and Profile Completed -> Home / Feed / Groups / More / Profile
+  const isLightShellPlace =
+    !activeConversation &&
+    !isCreatingGroup &&
+    !viewingGroup &&
+    !selectedGroupId &&
+    !activeGroupSpace &&
+    !isViewingConnections &&
+    (currentPlace === 'groups' || currentPlace === 'more');
+
+  const isInTopLevelPlace =
+    !activeConversation &&
+    !isCreatingGroup &&
+    !viewingGroup &&
+    !selectedGroupId &&
+    !activeGroupSpace &&
+    !isViewingConnections;
+
+  const archivedCount = conversations.filter((c) => Boolean(c.is_archived)).length;
+
+  const handleStartCreateGroup = () => {
+    setIsViewingConnections(false);
+    setActiveConversation(null);
+    setViewingGroup(null);
+    setSelectedGroupId(null);
+    setActiveGroupSpace(null);
+    setIsCreatingGroup(true);
+  };
+
   return (
     <div 
       id="app-viewport-root"
-      className="w-full h-full min-h-screen bg-stone-950 flex items-center justify-center sm:p-4 selection:bg-stone-800"
+      className={`w-full h-full min-h-screen flex items-center justify-center sm:p-4 transition-colors duration-200 ${
+        isLightShellPlace
+          ? 'bg-[#ECEAE5] selection:bg-stone-200'
+          : 'bg-stone-950 selection:bg-stone-800'
+      }`}
     >
       <main
         id="app-shell-container"
-        className="w-full h-full min-h-screen sm:min-h-0 sm:h-[844px] sm:max-w-md landscape:h-full landscape:max-w-none bg-stone-950 text-stone-100 flex flex-col relative sm:rounded-[40px] sm:border sm:border-stone-800/70 sm:shadow-2xl sm:shadow-black overflow-hidden"
+        className={`w-full h-full min-h-screen sm:min-h-0 sm:h-[844px] sm:max-w-md landscape:h-full landscape:max-w-none flex flex-col relative sm:rounded-[40px] sm:border sm:shadow-2xl overflow-hidden transition-colors duration-200 ${
+          isLightShellPlace
+            ? 'bg-[#F6F5F2] text-stone-900 sm:border-black/[0.08] sm:shadow-black/15'
+            : 'bg-stone-950 text-stone-100 sm:border-stone-800/70 sm:shadow-black'
+        }`}
       >
-        {/* Top Header (hidden when inside active 1:1 conversation or group views) */}
-        {!activeConversation && !isCreatingGroup && !viewingGroup && !selectedGroupId && !activeGroupSpace && (
+        {/* Top Header (quiet iOS circular buttons; hidden inside conversations, connections, and group sub-views) */}
+        {isInTopLevelPlace && (
           <header 
             id="app-status-header"
-            className="w-full pt-3 px-6 pb-2 flex items-center justify-between text-stone-400 text-[11px] font-medium select-none z-10 border-b border-stone-900/50"
+            className={`w-full pt-[max(0.75rem,env(safe-area-inset-top,0px))] px-4 pb-2 flex items-center justify-between select-none z-20 shrink-0 ${
+              isLightShellPlace ? 'bg-[#F6F5F2] text-stone-900' : 'bg-stone-950 text-stone-100'
+            }`}
           >
-            <span className="tracking-tight text-stone-300 font-semibold">Tchat</span>
+            {/* Left: Menu (=) opens History Drawer, or Back when viewing Profile from More */}
+            {currentPlace === 'profile' ? (
+              <button
+                id="btn-header-back-to-more"
+                type="button"
+                onClick={() => setCurrentPlace('more')}
+                aria-label="Back to More"
+                className="w-10 h-10 rounded-full bg-white/10 hover:bg-white/15 border border-white/10 flex items-center justify-center text-stone-200 transition-colors cursor-pointer"
+              >
+                <ArrowLeft className="w-[18px] h-[18px]" />
+              </button>
+            ) : (
+              <button
+                id="btn-header-open-drawer"
+                type="button"
+                onClick={() => openHistoryDrawer('chats', false)}
+                aria-label="Open chats and archive drawer"
+                title="Chats and archive"
+                className={`w-10 h-10 rounded-full flex items-center justify-center transition-colors cursor-pointer active:scale-95 ${
+                  isLightShellPlace
+                    ? 'bg-white/90 hover:bg-white border border-black/[0.06] text-stone-800 shadow-[0_2px_10px_rgba(0,0,0,0.05)]'
+                    : 'bg-stone-900/90 hover:bg-stone-800 border border-stone-800 text-stone-200'
+                }`}
+              >
+                <svg
+                  width="18"
+                  height="18"
+                  viewBox="0 0 18 18"
+                  fill="none"
+                  aria-hidden="true"
+                >
+                  <path
+                    d="M3 6.25H15M3 11.75H10.5"
+                    stroke="currentColor"
+                    strokeWidth="1.75"
+                    strokeLinecap="round"
+                  />
+                </svg>
+              </button>
+            )}
+
+            {/* Center: Quiet label on Home / Profile only */}
+            <div className="flex items-center justify-center min-w-0">
+              {currentPlace === 'home' && (
+                <span className="text-sm font-semibold tracking-tight text-stone-200 whitespace-nowrap">
+                  Tchat
+                </span>
+              )}
+              {currentPlace === 'profile' && (
+                <span className="text-sm font-semibold tracking-tight text-stone-200 whitespace-nowrap">
+                  Profile
+                </span>
+              )}
+            </div>
+
+            {/* Right: Contextual single circular button */}
             <div className="flex items-center gap-2">
-              <PWAInstallButton variant="compact" />
-              <span className="text-[11px] font-mono text-stone-300">@{profile.username}</span>
+              {currentPlace === 'home' && (
+                <>
+                  <PWAInstallButton variant="compact" />
+                  <button
+                    id="btn-header-search"
+                    type="button"
+                    onClick={() => openHistoryDrawer('chats', true)}
+                    aria-label="Search chats"
+                    title="Search chats"
+                    className="w-10 h-10 rounded-full bg-stone-900/90 hover:bg-stone-800 border border-stone-800 flex items-center justify-center text-stone-200 transition-colors cursor-pointer active:scale-95"
+                  >
+                    <Search className="w-[17px] h-[17px]" />
+                  </button>
+                </>
+              )}
+              {currentPlace === 'groups' && (
+                <button
+                  id="btn-header-browse-groups"
+                  type="button"
+                  onClick={() => setIsDiscoveringGroups(true)}
+                  aria-label="Browse discoverable groups"
+                  title="Browse groups"
+                  className="w-10 h-10 rounded-full bg-white/90 hover:bg-white border border-black/[0.06] text-stone-800 shadow-[0_2px_10px_rgba(0,0,0,0.05)] flex items-center justify-center transition-colors cursor-pointer active:scale-95"
+                >
+                  <Compass className="w-[18px] h-[18px]" />
+                </button>
+              )}
+              {currentPlace === 'more' && (
+                <button
+                  id="btn-header-settings"
+                  type="button"
+                  onClick={() => setCurrentPlace('profile')}
+                  aria-label="Account and profile"
+                  title="Account and profile"
+                  className="w-10 h-10 rounded-full bg-white/90 hover:bg-white border border-black/[0.06] text-stone-800 shadow-[0_2px_10px_rgba(0,0,0,0.05)] flex items-center justify-center transition-colors cursor-pointer active:scale-95"
+                >
+                  <Settings className="w-[18px] h-[18px]" />
+                </button>
+              )}
+              {(currentPlace === 'feed' || currentPlace === 'profile') && (
+                <div className="w-10 h-10" aria-hidden="true" />
+              )}
             </div>
           </header>
         )}
@@ -985,6 +1132,39 @@ export function AppShell() {
             <FeedView currentUserId={user.id} />
           )}
 
+          {!activeConversation && !isCreatingGroup && !viewingGroup && !selectedGroupId && !activeGroupSpace && currentPlace === 'groups' && (
+            <GroupsHubView
+              activeGroups={activeUserGroups}
+              isLoading={isLoadingActiveGroups}
+              onSelectGroup={(groupId) => setSelectedGroupId(groupId)}
+              onCreateGroup={handleStartCreateGroup}
+              onFindGroups={() => setIsDiscoveringGroups(true)}
+            />
+          )}
+
+          {!activeConversation && !isCreatingGroup && !viewingGroup && !selectedGroupId && !activeGroupSpace && currentPlace === 'more' && isViewingConnections ? (
+            <ConnectionsView
+              currentUserId={user.id}
+              initialTab={connectionsActiveTab}
+              onBackToHome={() => setIsViewingConnections(false)}
+              onOpenConversation={handleOpenConversationFromConnection}
+            />
+          ) : !activeConversation && !isCreatingGroup && !viewingGroup && !selectedGroupId && !activeGroupSpace && currentPlace === 'more' ? (
+            <MoreView
+              connectionsCount={connectionsCount}
+              incomingRequestsCount={incomingCount}
+              archivedCount={archivedCount}
+              conversations={conversations}
+              connections={connectionsList}
+              onOpenProfile={() => setCurrentPlace('profile')}
+              onOpenConnections={() => handleOpenConnections(incomingCount > 0 ? 'incoming' : 'connections')}
+              onFindPeople={() => setIsFindingPeople(true)}
+              onOpenArchive={() => openHistoryDrawer('archive', false)}
+              onSelectConversation={handleOpenConversation}
+              onOpenConnectionChat={handleOpenConversationFromConnection}
+            />
+          ) : null}
+
           {!activeConversation && !isCreatingGroup && !viewingGroup && !selectedGroupId && !activeGroupSpace && currentPlace === 'profile' && isViewingConnections ? (
             <ConnectionsView
               currentUserId={user.id}
@@ -1011,6 +1191,25 @@ export function AppShell() {
           ) : null}
         </section>
 
+        {/* Left History & Archive Drawer (ChatGPT iOS-inspired) */}
+        <HistoryDrawer
+          isOpen={isHistoryDrawerOpen}
+          initialTab={historyDrawerTab}
+          initialSearchFocused={historyDrawerSearchFocused}
+          onClose={() => {
+            setIsHistoryDrawerOpen(false);
+            setHistoryDrawerSearchFocused(false);
+          }}
+          conversations={conversations}
+          currentUserId={user.id}
+          onSelectConversation={handleOpenConversation}
+          onFindPeople={() => setIsFindingPeople(true)}
+          onOpenAccount={() => {
+            setIsViewingConnections(false);
+            setCurrentPlace('profile');
+          }}
+        />
+
         {/* Discover Groups Modal */}
         <DiscoverGroupsModal
           isOpen={isDiscoveringGroups}
@@ -1027,21 +1226,17 @@ export function AppShell() {
             onClose={() => {
               setIsFindingPeople(false);
               // Refresh counts in case new connection requests were sent/handled
-              getIncomingRequests(user.id).then((res) => {
-                if (res.data) setIncomingCount(res.data.length);
-              });
-              getConnections(user.id).then((res) => {
-                if (res.data) setConnectionsCount(res.data.length);
-              });
+              refreshConnectionCounts(user.id);
             }}
             currentUserId={user.id}
           />
         )}
 
-        {/* Permanent Places Navigation (hidden when inside active conversation or group flow) */}
-        {!activeConversation && !isCreatingGroup && !viewingGroup && !selectedGroupId && !activeGroupSpace && (
+        {/* Permanent Places Navigation (hidden when inside active conversation, connections, or group flow) */}
+        {isInTopLevelPlace && (
           <Navigation 
             currentPlace={currentPlace} 
+            variant={isLightShellPlace ? 'light' : 'dark-backdrop'}
             onSelectPlace={(place) => {
               handleCloseConversation();
               setIsViewingConnections(false);
@@ -1050,7 +1245,17 @@ export function AppShell() {
               setSelectedGroupId(null);
               setActiveGroupSpace(null);
               setCurrentPlace(place);
-            }} 
+            }}
+            onPrimaryAction={
+              currentPlace === 'home'
+                ? () => setIsFindingPeople(true)
+                : currentPlace === 'groups'
+                ? handleStartCreateGroup
+                : undefined
+            }
+            primaryActionLabel={
+              currentPlace === 'groups' ? 'Create group' : 'Find people'
+            }
             incomingRequestsCount={incomingCount}
           />
         )}
