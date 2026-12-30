@@ -1,32 +1,30 @@
-import React, { useState, useEffect } from 'react';
-import { 
-  Camera, 
-  Video, 
-  Mic, 
-  FileText, 
-  Clock, 
-  Bookmark, 
-  BookmarkCheck, 
-  MoreVertical, 
-  Download, 
-  ShieldAlert, 
-  Lock, 
-  Info, 
+import React, { useState, useEffect, useRef } from 'react';
+import { createPortal } from 'react-dom';
+import {
+  FileText,
+  Clock,
+  Bookmark,
+  BookmarkCheck,
+  MoreHorizontal,
+  Download,
+  ShieldAlert,
+  Lock,
   X,
+  RotateCw,
+  Play,
+  Pause,
   CheckCircle2,
-  Maximize2,
-  RotateCw
 } from 'lucide-react';
 import { TchatMediaAsset } from '../../domains/media/types';
-import { 
-  isMediaExpired, 
-  canRecipientSave, 
-  formatMediaTimeRemaining, 
-  formatFileSize 
+import {
+  isMediaExpired,
+  canRecipientSave,
+  formatMediaTimeRemaining,
+  formatFileSize,
 } from '../../domains/media/validation';
-import { 
-  getSignedMediaUrl, 
-  saveMediaAsset 
+import {
+  getSignedMediaUrl,
+  saveMediaAsset,
 } from '../../domains/media/mediaService';
 
 interface MediaBubbleProps {
@@ -35,6 +33,14 @@ interface MediaBubbleProps {
   conversationId: string;
   isMine: boolean;
   onMediaSaved?: (updatedAsset: TchatMediaAsset) => void;
+}
+
+function formatAudioSeconds(secs: number): string {
+  if (!Number.isFinite(secs) || secs < 0) return '0:00';
+  const total = Math.floor(secs);
+  const m = Math.floor(total / 60);
+  const s = total % 60;
+  return `${m}:${s < 10 ? '0' : ''}${s}`;
 }
 
 export const MediaBubble: React.FC<MediaBubbleProps> = ({
@@ -46,20 +52,48 @@ export const MediaBubble: React.FC<MediaBubbleProps> = ({
 }) => {
   const [assetState, setAssetState] = useState<TchatMediaAsset>(media);
   const [signedUrl, setSignedUrl] = useState<string | null>(media.signed_url || null);
-  const [isLoadingUrl, setIsLoadingUrl] = useState<boolean>(false);
+  const [isLoadingUrl, setIsLoadingUrl] = useState<boolean>(() =>
+    Boolean(
+      !media.signed_url &&
+        media.storage_path &&
+        !isMediaExpired(media.expires_at, media.is_saved)
+    )
+  );
+  const [urlFailed, setUrlFailed] = useState<boolean>(false);
   const [isMenuOpen, setIsMenuOpen] = useState<boolean>(false);
+  const [isViewerMenuOpen, setIsViewerMenuOpen] = useState<boolean>(false);
   const [isSaving, setIsSaving] = useState<boolean>(false);
   const [feedbackMessage, setFeedbackMessage] = useState<string | null>(null);
   const [isModalOpen, setIsModalOpen] = useState<boolean>(false);
   const [isHorizontalRotated, setIsHorizontalRotated] = useState<boolean>(false);
 
-  // Sync state if prop changes
+  // Voice note inline playback state
+  const audioRef = useRef<HTMLAudioElement | null>(null);
+  const [isPlaying, setIsPlaying] = useState<boolean>(false);
+  const [audioCurrentTime, setAudioCurrentTime] = useState<number>(0);
+  const [audioDuration, setAudioDuration] = useState<number>(0);
+
   useEffect(() => {
     setAssetState(media);
   }, [media]);
 
+  useEffect(() => {
+    if (!isModalOpen) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        setIsViewerMenuOpen(false);
+        setIsModalOpen(false);
+        setIsHorizontalRotated(false);
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [isModalOpen]);
+
   const isExpired = isMediaExpired(assetState.expires_at, assetState.is_saved);
   const canSave = canRecipientSave(assetState, currentUserId);
+  const remainingText = formatMediaTimeRemaining(assetState.expires_at, assetState.is_saved);
+  const statusLabel = assetState.is_saved ? 'Saved' : remainingText;
 
   // Fetch short-lived signed URL if media is not expired and url is not yet available
   useEffect(() => {
@@ -67,25 +101,36 @@ export const MediaBubble: React.FC<MediaBubbleProps> = ({
 
     if (isExpired) {
       setSignedUrl(null);
+      setIsLoadingUrl(false);
+      setUrlFailed(false);
       return;
     }
 
     if (!signedUrl && assetState.storage_path) {
       setIsLoadingUrl(true);
+      setUrlFailed(false);
       getSignedMediaUrl(
-        assetState.storage_path, 
-        assetState.id, 
-        assetState.is_saved, 
+        assetState.storage_path,
+        assetState.id,
+        assetState.is_saved,
         assetState.expires_at
       )
         .then((url) => {
           if (!isCancelled) {
-            setSignedUrl(url);
+            if (url) {
+              setSignedUrl(url);
+              setUrlFailed(false);
+            } else {
+              setUrlFailed(true);
+            }
             setIsLoadingUrl(false);
           }
         })
         .catch(() => {
-          if (!isCancelled) setIsLoadingUrl(false);
+          if (!isCancelled) {
+            setUrlFailed(true);
+            setIsLoadingUrl(false);
+          }
         });
     }
 
@@ -111,397 +156,291 @@ export const MediaBubble: React.FC<MediaBubbleProps> = ({
       if (onMediaSaved) onMediaSaved(res.data);
       setTimeout(() => {
         setIsMenuOpen(false);
+        setIsViewerMenuOpen(false);
         setFeedbackMessage(null);
-      }, 1200);
+      }, 1000);
     }
   };
 
   const handleReport = () => {
-    setFeedbackMessage('Media reported for safety review');
+    setFeedbackMessage('Reported for review');
     setTimeout(() => {
       setIsMenuOpen(false);
+      setIsViewerMenuOpen(false);
       setFeedbackMessage(null);
-    }, 1500);
+    }, 1200);
   };
 
-  // 1. Expired Representation
+  const toggleVoiceNote = () => {
+    const el = audioRef.current;
+    if (!el || !signedUrl) return;
+    if (isPlaying) {
+      el.pause();
+    } else {
+      el.play().catch(() => {});
+    }
+  };
+
+  const handleSeekAudio = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const el = audioRef.current;
+    const val = Number(e.target.value);
+    if (!el || !Number.isFinite(val)) return;
+    el.currentTime = val;
+    setAudioCurrentTime(val);
+  };
+
+  const closeViewer = () => {
+    setIsViewerMenuOpen(false);
+    setIsModalOpen(false);
+    setIsHorizontalRotated(false);
+  };
+
+  const showSpinner = isLoadingUrl || (!signedUrl && !urlFailed && Boolean(assetState.storage_path));
+
+  // 1. Expired state
   if (isExpired) {
-    const getExpiredIcon = () => {
-      switch (assetState.media_type) {
-        case 'image': return <Camera className="w-4 h-4 text-stone-500" />;
-        case 'video': return <Video className="w-4 h-4 text-stone-500" />;
-        case 'audio': return <Mic className="w-4 h-4 text-stone-500" />;
-        default: return <FileText className="w-4 h-4 text-stone-500" />;
-      }
-    };
-
-    const getExpiredLabel = () => {
-      switch (assetState.media_type) {
-        case 'image': return '[Photo]';
-        case 'video': return '[Video]';
-        case 'audio': return '[Audio]';
-        default: return '[File]';
-      }
-    };
-
     return (
-      <div 
+      <div
         id={`media-expired-${assetState.id}`}
-        className="w-56 p-3 rounded-xl bg-stone-950/80 border border-stone-800/90 text-stone-400 flex items-center gap-2.5 select-none"
+        className="px-3.5 py-2.5 rounded-[18px] bg-white ring-[0.5px] ring-black/[0.06] flex items-center gap-2.5 text-neutral-500 max-w-[240px] select-none shadow-[0_1px_2px_rgba(0,0,0,0.03)]"
       >
-        <div className="w-8 h-8 rounded-lg bg-stone-900 border border-stone-800 flex items-center justify-center shrink-0">
-          {getExpiredIcon()}
+        <div className="w-8 h-8 rounded-full bg-black/[0.05] flex items-center justify-center shrink-0">
+          <Clock className="w-4 h-4 text-neutral-400" />
         </div>
-        <div className="flex-1 min-w-0">
-          <div className="text-xs font-mono text-stone-300 flex items-center gap-1.5">
-            <span>{getExpiredLabel()}</span>
-            <span className="text-stone-500 font-sans font-normal">Expired</span>
-          </div>
-          <p className="text-[10px] text-stone-500 mt-0.5">24-hour limit reached</p>
+        <div className="min-w-0 flex-1">
+          <p className="text-[13px] font-medium text-neutral-700 leading-tight">
+            Media expired
+          </p>
+          <p className="text-[11px] text-neutral-400 mt-0.5">24-hour limit reached</p>
         </div>
       </div>
     );
   }
 
-  // 2. Active / Unexpired Media Representation
-  const remainingText = formatMediaTimeRemaining(assetState.expires_at, assetState.is_saved);
-
-  return (
-    <div 
-      id={`media-asset-${assetState.id}`}
-      className="relative group rounded-xl select-none max-w-full"
-    >
-      {/* Media Type Specific Renderers */}
-      {assetState.media_type === 'image' && (
-        <div className="relative rounded-xl overflow-hidden bg-stone-950 border border-stone-800">
-          {isLoadingUrl && !signedUrl ? (
-            <div className="w-60 h-44 flex flex-col items-center justify-center bg-stone-900 animate-pulse text-stone-500">
-              <Camera className="w-6 h-6 mb-1 opacity-50" />
-              <span className="text-[11px]">Loading photo...</span>
-            </div>
-          ) : signedUrl ? (
-            <div className="relative group/img">
-              <img
-                src={signedUrl}
-                alt={assetState.original_filename || 'Media'}
-                onClick={() => setIsModalOpen(true)}
-                className="max-h-64 sm:max-h-72 w-full object-cover cursor-pointer hover:opacity-95 transition-opacity"
-                loading="lazy"
-              />
-              <button
-                type="button"
-                onClick={() => setIsModalOpen(true)}
-                className="absolute top-2 right-2 p-1.5 rounded-lg bg-stone-900/80 hover:bg-stone-800 text-stone-200 backdrop-blur-sm opacity-80 group-hover/img:opacity-100 transition-opacity cursor-pointer"
-                title="Open full view"
-                aria-label="Open photo in full view"
-              >
-                <Maximize2 className="w-3.5 h-3.5" />
-              </button>
-            </div>
-          ) : (
-            <div className="w-60 h-32 flex items-center justify-center bg-stone-900 text-stone-500 text-xs">
-              Photo preview unavailable
-            </div>
-          )}
-        </div>
-      )}
-
-      {assetState.media_type === 'video' && (
-        <div className="w-64 sm:w-72 rounded-xl overflow-hidden bg-stone-950 border border-stone-800 relative group/video">
-          {signedUrl ? (
-            <div className="relative">
-              <video
-                src={signedUrl}
-                controls
-                playsInline
-                preload="metadata"
-                className="w-full max-h-64 object-contain bg-black"
-              />
-              <button
-                type="button"
-                onClick={() => setIsModalOpen(true)}
-                className="absolute top-2 right-2 p-1.5 rounded-lg bg-stone-900/80 hover:bg-stone-800 text-stone-200 backdrop-blur-sm opacity-80 group-hover/video:opacity-100 transition-opacity cursor-pointer"
-                title="Open full view"
-                aria-label="Open video in full view"
-              >
-                <Maximize2 className="w-3.5 h-3.5" />
-              </button>
-            </div>
-          ) : (
-            <div className="w-full h-36 flex items-center justify-center bg-stone-900 text-stone-500 text-xs">
-              Loading video...
-            </div>
-          )}
-        </div>
-      )}
-
-      {assetState.media_type === 'audio' && (
-        <div className="w-64 p-2.5 rounded-xl bg-stone-900 border border-stone-800">
-          <div className="flex items-center gap-2 mb-2">
-            <Mic className="w-4 h-4 text-stone-400" />
-            <span className="text-xs text-stone-300 truncate font-medium">
-              {assetState.original_filename || 'Audio Message'}
-            </span>
-          </div>
-          {signedUrl ? (
-            <audio src={signedUrl} controls className="w-full h-8" />
-          ) : (
-            <div className="text-[11px] text-stone-500">Loading audio...</div>
-          )}
-        </div>
-      )}
-
-      {assetState.media_type === 'file' && (
-        <div className="w-64 p-3 rounded-xl bg-stone-900 border border-stone-800 flex items-center gap-3">
-          <div className="w-9 h-9 rounded-lg bg-stone-800 flex items-center justify-center text-stone-300 shrink-0">
-            <FileText className="w-5 h-5" />
-          </div>
-          <div className="flex-1 min-w-0">
-            <p className="text-xs text-stone-200 font-medium truncate">
-              {assetState.original_filename || 'Attachment'}
-            </p>
-            <p className="text-[10px] text-stone-400 mt-0.5">
-              {formatFileSize(assetState.file_size_bytes)}
-            </p>
-          </div>
-          {signedUrl && (
-            <a
-              href={signedUrl}
-              download={assetState.original_filename || 'download'}
-              target="_blank"
-              rel="noopener noreferrer"
-              aria-label="Download file"
-              className="p-1.5 rounded-lg bg-stone-800 hover:bg-stone-700 text-stone-300 transition-colors"
-            >
-              <Download className="w-4 h-4" />
-            </a>
-          )}
-        </div>
-      )}
-
-      {/* Meta Bar & Options Trigger */}
-      <div className="flex items-center justify-between gap-1.5 mt-1.5 px-0.5">
-        <div className="flex items-center gap-1 text-[10px]">
-          {assetState.is_saved ? (
-            <span 
-              id={`badge-saved-${assetState.id}`}
-              className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-md bg-stone-800/90 text-emerald-400 border border-stone-700/60 font-medium"
-            >
-              <BookmarkCheck className="w-3 h-3" />
-              Saved
-            </span>
-          ) : (
-            <span 
-              id={`badge-expiry-${assetState.id}`}
-              className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-md bg-stone-900/90 text-stone-400 border border-stone-800 font-mono text-[10px]"
-            >
-              <Clock className="w-2.5 h-2.5" />
-              {remainingText}
-            </span>
-          )}
-
-          {!assetState.allow_recipient_save && (
-            <span 
-              id={`badge-restricted-${assetState.id}`}
-              className="inline-flex items-center gap-0.5 px-1 py-0.5 rounded bg-stone-900 text-stone-500 border border-stone-800 text-[9px]"
-              title="Sender disabled saving"
-            >
-              <Lock className="w-2.5 h-2.5" />
-              Save restricted
-            </span>
-          )}
-        </div>
-
-        {/* 3-dots Context Menu Button */}
-        <button
-          type="button"
-          id={`btn-media-menu-${assetState.id}`}
-          onClick={() => setIsMenuOpen(true)}
-          aria-label="Media options"
-          className="p-1 rounded-md text-stone-400 hover:text-stone-200 hover:bg-stone-800/80 cursor-pointer transition-colors"
-        >
-          <MoreVertical className="w-3.5 h-3.5" />
-        </button>
-      </div>
-
-      {/* Contextual Action Sheet Modal (Rendered with fixed overlay so it never clips or overlaps media) */}
-      {isMenuOpen && (
-        <div 
-          id={`media-action-sheet-${assetState.id}`}
-          className="fixed inset-0 z-50 bg-black/70 backdrop-blur-xs flex items-end sm:items-center justify-center p-0 sm:p-4"
-          onClick={() => setIsMenuOpen(false)}
-        >
-          <div 
-            className="w-full sm:max-w-sm rounded-t-3xl sm:rounded-2xl bg-stone-900 border-t sm:border border-stone-800 p-5 text-stone-200 shadow-2xl space-y-4"
-            onClick={(e) => e.stopPropagation()}
+  // Portaled action sheet for non-viewer contexts (audio, files, or quick options)
+  const actionSheet =
+    isMenuOpen && typeof document !== 'undefined'
+      ? createPortal(
+          <div
+            id={`media-action-sheet-${assetState.id}`}
+            className="fixed inset-0 z-[105] bg-black/35 backdrop-blur-xs flex items-end sm:items-center justify-center p-0 sm:p-4 animate-in fade-in duration-150"
+            onClick={(e) => {
+              e.stopPropagation();
+              setIsMenuOpen(false);
+            }}
           >
-            {/* Grabber on mobile */}
-            <div className="w-10 h-1 rounded-full bg-stone-700 mx-auto -mt-1 sm:hidden" />
+            <div
+              className="w-full sm:max-w-sm rounded-t-[28px] sm:rounded-[28px] bg-[#F2F2F5] p-4 pb-[max(1rem,env(safe-area-inset-bottom,0px))] text-neutral-900 shadow-2xl space-y-3"
+              onClick={(e) => e.stopPropagation()}
+            >
+              <div className="w-9 h-1 rounded-full bg-neutral-300 mx-auto -mt-1 sm:hidden" />
 
-            {/* Header with media metadata */}
-            <div className="flex items-center justify-between pb-3 border-b border-stone-800/80">
-              <div className="min-w-0 pr-2">
-                <div className="text-sm font-semibold text-stone-100 truncate">
-                  {assetState.original_filename || (assetState.media_type === 'video' ? 'Video' : 'Photo')}
+              <div className="flex items-center justify-between px-1">
+                <div className="min-w-0 pr-2">
+                  <div className="text-[14px] font-semibold text-neutral-900 truncate">
+                    {assetState.original_filename || (assetState.media_type === 'audio' ? 'Voice note' : 'Media')}
+                  </div>
+                  <div className="text-[11.5px] text-neutral-500 mt-0.5 tabular-nums">
+                    {assetState.file_size_bytes ? `${formatFileSize(assetState.file_size_bytes)} · ` : ''}
+                    {statusLabel}
+                  </div>
                 </div>
-                <div className="text-[11px] text-stone-400 font-mono mt-0.5">
-                  {formatFileSize(assetState.file_size_bytes)} • {assetState.media_type.toUpperCase()}
-                </div>
-              </div>
-              <div className="text-right shrink-0">
-                <div className="text-xs">
-                  {assetState.is_saved ? (
-                    <span className="text-emerald-400 font-medium flex items-center gap-1">
-                      <BookmarkCheck className="w-3.5 h-3.5" /> Saved
-                    </span>
-                  ) : (
-                    <span className="text-stone-400 font-mono flex items-center gap-1">
-                      <Clock className="w-3 h-3" /> {remainingText}
-                    </span>
-                  )}
-                </div>
-              </div>
-            </div>
-
-            {feedbackMessage && (
-              <div className="p-2.5 rounded-xl bg-stone-800 text-stone-200 text-xs flex items-center gap-2">
-                <CheckCircle2 className="w-4 h-4 text-emerald-400 shrink-0" />
-                <span>{feedbackMessage}</span>
-              </div>
-            )}
-
-            {/* Actions List */}
-            <div className="space-y-2">
-              {/* Full View Button */}
-              {(assetState.media_type === 'image' || assetState.media_type === 'video') && signedUrl && (
                 <button
                   type="button"
-                  id={`btn-fullview-${assetState.id}`}
-                  onClick={() => {
-                    setIsMenuOpen(false);
-                    setIsModalOpen(true);
-                  }}
-                  className="w-full flex items-center gap-3 px-3.5 py-3 rounded-xl bg-stone-800/80 hover:bg-stone-800 text-stone-100 text-xs font-medium cursor-pointer transition-colors"
+                  onClick={() => setIsMenuOpen(false)}
+                  aria-label="Close"
+                  className="w-8 h-8 rounded-full bg-black/[0.06] hover:bg-black/[0.1] flex items-center justify-center text-neutral-600 cursor-pointer"
                 >
-                  <Maximize2 className="w-4 h-4 text-stone-300" />
-                  <span>Open Full View</span>
+                  <X className="w-4 h-4" />
                 </button>
+              </div>
+
+              {feedbackMessage && (
+                <div className="px-3.5 py-2.5 rounded-2xl bg-white ring-[0.5px] ring-black/[0.06] text-[13px] text-neutral-800 flex items-center gap-2">
+                  <CheckCircle2 className="w-4 h-4 text-[#007AFF] shrink-0" />
+                  <span>{feedbackMessage}</span>
+                </div>
               )}
 
-              {/* Save Media Action */}
-              {canSave ? (
+              <div className="rounded-2xl bg-white ring-[0.5px] ring-black/[0.06] overflow-hidden divide-y divide-black/[0.05]">
+                {canSave ? (
+                  <button
+                    type="button"
+                    id={`btn-save-media-${assetState.id}`}
+                    onClick={handleSave}
+                    disabled={isSaving}
+                    className="w-full px-4 py-3 text-left text-[14px] font-medium text-[#007AFF] hover:bg-black/[0.03] flex items-center gap-3 cursor-pointer disabled:opacity-50"
+                  >
+                    <Bookmark className="w-4 h-4 shrink-0" />
+                    <span>{isSaving ? 'Saving...' : 'Save to conversation'}</span>
+                  </button>
+                ) : assetState.is_saved ? (
+                  <div className="px-4 py-3 text-[13px] text-emerald-700 flex items-center gap-2.5">
+                    <BookmarkCheck className="w-4 h-4 shrink-0" />
+                    <span>Saved permanently in this chat</span>
+                  </div>
+                ) : !assetState.allow_recipient_save ? (
+                  <div className="px-4 py-3 text-[13px] text-neutral-500 flex items-center gap-2.5">
+                    <Lock className="w-4 h-4 shrink-0" />
+                    <span>Saving turned off by sender</span>
+                  </div>
+                ) : null}
+
+                {signedUrl && assetState.allow_recipient_save && (
+                  <a
+                    href={signedUrl}
+                    download={assetState.original_filename || 'media'}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    onClick={() => setIsMenuOpen(false)}
+                    className="w-full px-4 py-3 text-left text-[14px] text-neutral-900 hover:bg-black/[0.03] flex items-center gap-3 cursor-pointer"
+                  >
+                    <Download className="w-4 h-4 text-neutral-500 shrink-0" />
+                    <span>Download</span>
+                  </a>
+                )}
+
                 <button
                   type="button"
-                  id={`btn-save-media-${assetState.id}`}
-                  onClick={handleSave}
-                  disabled={isSaving}
-                  className="w-full flex items-center gap-3 px-3.5 py-3 rounded-xl bg-emerald-950/40 border border-emerald-800/50 hover:bg-emerald-900/40 text-emerald-300 text-xs font-medium cursor-pointer transition-colors disabled:opacity-50"
+                  onClick={handleReport}
+                  className="w-full px-4 py-3 text-left text-[14px] text-[#FF3B30] hover:bg-red-50 flex items-center gap-3 cursor-pointer"
                 >
-                  <Bookmark className="w-4 h-4 text-emerald-400" />
-                  <span>{isSaving ? 'Saving...' : 'Save to Conversation'}</span>
+                  <ShieldAlert className="w-4 h-4 shrink-0" />
+                  <span>Report media</span>
                 </button>
-              ) : assetState.is_saved ? (
-                <div className="px-3.5 py-2.5 rounded-xl bg-stone-800/40 text-xs text-emerald-400 flex items-center gap-2">
-                  <BookmarkCheck className="w-4 h-4" />
-                  <span>Saved permanently in this conversation</span>
-                </div>
-              ) : !assetState.allow_recipient_save ? (
-                <div className="px-3.5 py-2.5 rounded-xl bg-stone-800/40 text-xs text-stone-400 flex items-center gap-2">
-                  <Lock className="w-4 h-4 text-stone-500" />
-                  <span>Saving restricted by sender</span>
-                </div>
-              ) : null}
-
-              {/* Report Media Action */}
-              <button
-                type="button"
-                onClick={handleReport}
-                className="w-full flex items-center gap-3 px-3.5 py-2.5 rounded-xl hover:bg-rose-950/30 text-stone-400 hover:text-rose-300 text-xs cursor-pointer transition-colors"
-              >
-                <ShieldAlert className="w-4 h-4 text-stone-500" />
-                <span>Report Media</span>
-              </button>
+              </div>
             </div>
+          </div>,
+          document.body
+        )
+      : null;
 
-            {/* Cancel Button */}
-            <button
-              type="button"
-              onClick={() => setIsMenuOpen(false)}
-              className="w-full py-3 rounded-xl bg-stone-800 hover:bg-stone-700 text-stone-200 text-xs font-medium cursor-pointer transition-colors"
-            >
-              Cancel
-            </button>
-          </div>
-        </div>
-      )}
-
-      {/* Full-view Modal (Supports Images & Videos with Horizontal Full View toggle) */}
-      {isModalOpen && signedUrl && (
-        <div 
-          id="media-lightbox-modal"
-          className="fixed inset-0 z-50 bg-black/95 flex flex-col items-center justify-between p-4 selection:bg-stone-800"
-          onClick={() => {
-            setIsModalOpen(false);
-            setIsHorizontalRotated(false);
-          }}
-        >
-          {/* Top Control Bar */}
-          <div 
-            className="w-full max-w-4xl flex items-center justify-between z-10 px-2 py-2"
-            onClick={(e) => e.stopPropagation()}
+  // Portaled full-screen lightbox for image/video
+  const viewerModal =
+    isModalOpen && signedUrl && typeof document !== 'undefined'
+      ? createPortal(
+          <div
+            id="media-lightbox-modal"
+            className="fixed inset-0 z-[100] bg-black/95 backdrop-blur-sm flex flex-col items-center justify-center animate-in fade-in duration-150"
+            onClick={(e) => {
+              e.stopPropagation();
+              closeViewer();
+            }}
+            onPointerDown={(e) => e.stopPropagation()}
+            onPointerUp={(e) => e.stopPropagation()}
+            onContextMenu={(e) => e.stopPropagation()}
           >
-            <div className="flex items-center gap-2 text-stone-300 text-xs">
-              <span className="font-medium truncate max-w-[180px] sm:max-w-xs">
-                {assetState.original_filename || (assetState.media_type === 'video' ? 'Video' : 'Photo')}
-              </span>
-              <span className="text-stone-500">•</span>
-              <span className="text-stone-400 font-mono text-[11px]">
-                {assetState.is_saved ? 'Saved' : remainingText}
-              </span>
-            </div>
-
-            <div className="flex items-center gap-2">
-              {/* Horizontal View Toggle Button */}
-              <button
-                type="button"
-                id="btn-toggle-horizontal-view"
-                onClick={() => setIsHorizontalRotated(!isHorizontalRotated)}
-                className={`flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-medium transition-colors cursor-pointer ${
-                  isHorizontalRotated 
-                    ? 'bg-emerald-600 text-white' 
-                    : 'bg-stone-800/80 text-stone-300 hover:bg-stone-700'
-                }`}
-                title="Toggle horizontal full view"
-              >
-                <RotateCw className="w-3.5 h-3.5" />
-                <span>{isHorizontalRotated ? 'Portrait' : 'Horizontal'}</span>
-              </button>
-
-              {/* Close Button */}
+            <div
+              className="absolute top-0 left-0 right-0 px-4 pt-[max(0.75rem,env(safe-area-inset-top,0px))] pb-3 flex items-center justify-between z-[110]"
+              onClick={(e) => e.stopPropagation()}
+              onPointerDown={(e) => e.stopPropagation()}
+            >
               <button
                 type="button"
                 id="btn-close-fullview"
-                onClick={() => {
-                  setIsModalOpen(false);
-                  setIsHorizontalRotated(false);
+                onClick={(e) => {
+                  e.stopPropagation();
+                  closeViewer();
                 }}
-                className="p-2 rounded-full bg-stone-800/80 text-stone-200 hover:bg-stone-700 cursor-pointer transition-colors"
                 aria-label="Close full view"
+                className="w-10 h-10 rounded-full bg-white/15 hover:bg-white/25 backdrop-blur-md text-white flex items-center justify-center cursor-pointer active:scale-95"
               >
-                <X className="w-5 h-5" />
+                <X className="w-5 h-5 stroke-[2]" />
               </button>
-            </div>
-          </div>
 
-          {/* Media Content Area */}
-          <div 
-            className="flex-1 w-full flex items-center justify-center relative overflow-hidden"
-            onClick={(e) => e.stopPropagation()}
-          >
-            <div 
-              className={`transition-transform duration-300 ease-in-out flex items-center justify-center max-w-full max-h-full ${
-                isHorizontalRotated ? 'rotate-90 w-[80vh] h-[90vw]' : 'w-full h-full'
-              }`}
+              <span className="text-[13px] font-medium text-white/85 tabular-nums select-none">
+                {statusLabel}
+              </span>
+
+              <div className="relative">
+                <button
+                  type="button"
+                  id={`btn-viewer-menu-${assetState.id}`}
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    setIsViewerMenuOpen((prev) => !prev);
+                  }}
+                  aria-label="Media options"
+                  className="w-10 h-10 rounded-full bg-white/15 hover:bg-white/25 backdrop-blur-md text-white flex items-center justify-center cursor-pointer active:scale-95"
+                >
+                  <MoreHorizontal className="w-5 h-5 stroke-[2]" />
+                </button>
+
+                {isViewerMenuOpen && (
+                  <>
+                    <div
+                      className="fixed inset-0 z-[115]"
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        setIsViewerMenuOpen(false);
+                      }}
+                    />
+                    <div
+                      className="absolute right-0 top-full mt-2 w-48 rounded-[18px] bg-neutral-900/95 backdrop-blur-xl ring-[0.5px] ring-white/15 shadow-[0_16px_40px_rgba(0,0,0,0.5)] py-1.5 z-[120]"
+                      onClick={(e) => e.stopPropagation()}
+                    >
+                      {canSave && (
+                        <button
+                          type="button"
+                          onClick={handleSave}
+                          disabled={isSaving}
+                          className="w-full px-4 py-2.5 text-left text-[14px] text-white hover:bg-white/10 flex items-center gap-2.5 cursor-pointer"
+                        >
+                          <Bookmark className="w-4 h-4 text-white/75 shrink-0" />
+                          <span>{isSaving ? 'Saving...' : 'Save to chat'}</span>
+                        </button>
+                      )}
+
+                      {assetState.allow_recipient_save && (
+                        <a
+                          href={signedUrl}
+                          download={assetState.original_filename || 'media'}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          onClick={() => setIsViewerMenuOpen(false)}
+                          className="w-full px-4 py-2.5 text-left text-[14px] text-white hover:bg-white/10 flex items-center gap-2.5 cursor-pointer"
+                        >
+                          <Download className="w-4 h-4 text-white/75 shrink-0" />
+                          <span>Download</span>
+                        </a>
+                      )}
+
+                      <button
+                        type="button"
+                        id="btn-toggle-horizontal-view"
+                        onClick={() => {
+                          setIsHorizontalRotated((prev) => !prev);
+                          setIsViewerMenuOpen(false);
+                        }}
+                        className="w-full px-4 py-2.5 text-left text-[14px] text-white hover:bg-white/10 flex items-center gap-2.5 cursor-pointer"
+                      >
+                        <RotateCw className="w-4 h-4 text-white/75 shrink-0" />
+                        <span>{isHorizontalRotated ? 'Portrait' : 'Rotate'}</span>
+                      </button>
+
+                      <button
+                        type="button"
+                        onClick={handleReport}
+                        className="w-full px-4 py-2.5 text-left text-[14px] text-red-400 hover:bg-white/10 flex items-center gap-2.5 cursor-pointer"
+                      >
+                        <ShieldAlert className="w-4 h-4 shrink-0" />
+                        <span>Report</span>
+                      </button>
+
+                      {feedbackMessage && (
+                        <div className="mx-2 mt-1 px-2.5 py-1.5 rounded-lg bg-white/10 text-[12px] text-white/90 text-center">
+                          {feedbackMessage}
+                        </div>
+                      )}
+                    </div>
+                  </>
+                )}
+              </div>
+            </div>
+
+            <div
+              className="max-w-full max-h-full px-4 flex items-center justify-center"
+              onClick={(e) => e.stopPropagation()}
             >
               {assetState.media_type === 'video' ? (
                 <video
@@ -509,27 +448,269 @@ export const MediaBubble: React.FC<MediaBubbleProps> = ({
                   controls
                   autoPlay
                   playsInline
-                  className="max-h-[82vh] max-w-[96vw] landscape:max-h-[90vh] object-contain rounded-lg shadow-2xl bg-black"
+                  className={`max-h-[82vh] max-w-[94vw] object-contain rounded-xl shadow-2xl transition-transform duration-200 bg-black ${
+                    isHorizontalRotated ? 'rotate-90' : ''
+                  }`}
                 />
               ) : (
                 <img
                   src={signedUrl}
-                  alt={assetState.original_filename || 'Fullscreen view'}
-                  className="max-h-[82vh] max-w-[96vw] landscape:max-h-[90vh] object-contain rounded-lg shadow-2xl"
+                  alt={assetState.original_filename || 'Media'}
+                  className={`max-h-[82vh] max-w-[94vw] object-contain rounded-xl shadow-2xl transition-transform duration-200 select-none ${
+                    isHorizontalRotated ? 'rotate-90' : ''
+                  }`}
+                  referrerPolicy="no-referrer"
                 />
               )}
             </div>
+          </div>,
+          document.body
+        )
+      : null;
+
+  // 2. Visual media (Image / Video) — clean frameless bubble
+  if (assetState.media_type === 'image' || assetState.media_type === 'video') {
+    return (
+      <>
+        <div
+          id={`media-asset-${assetState.id}`}
+          className="relative rounded-[20px] overflow-hidden max-w-[260px] sm:max-w-[300px] bg-neutral-200 ring-[0.5px] ring-black/[0.08] shadow-[0_1px_3px_rgba(0,0,0,0.06)] select-none"
+        >
+          {showSpinner ? (
+            <div className="w-56 h-44 bg-neutral-100 flex items-center justify-center">
+              <div className="w-5 h-5 border-2 border-neutral-300 border-t-neutral-600 rounded-full animate-spin" />
+            </div>
+          ) : signedUrl && assetState.media_type === 'image' ? (
+            <img
+              src={signedUrl}
+              alt={assetState.original_filename || 'Photo'}
+              onClick={() => setIsModalOpen(true)}
+              className="max-h-72 w-auto min-w-[120px] object-cover cursor-pointer block"
+              referrerPolicy="no-referrer"
+              loading="lazy"
+            />
+          ) : signedUrl && assetState.media_type === 'video' ? (
+            <video
+              src={signedUrl}
+              playsInline
+              preload="metadata"
+              onClick={() => setIsModalOpen(true)}
+              className="w-60 sm:w-64 max-h-64 object-cover bg-black cursor-pointer block"
+            />
+          ) : (
+            <div className="w-56 h-40 bg-neutral-100 flex items-center justify-center text-neutral-400 text-[12px]">
+              Unavailable
+            </div>
+          )}
+
+          {/* Subtle frosted corner status pill */}
+          <div className="pointer-events-none absolute bottom-2 left-2 inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-black/45 backdrop-blur-md text-[10.5px] font-medium text-white/95 tabular-nums">
+            {assetState.is_saved ? (
+              <>
+                <BookmarkCheck className="w-2.5 h-2.5" />
+                <span>Saved</span>
+              </>
+            ) : (
+              <span>{statusLabel}</span>
+            )}
+            {!assetState.allow_recipient_save && !assetState.is_saved && (
+              <Lock className="w-2.5 h-2.5 opacity-80 ml-0.5" />
+            )}
           </div>
 
-          {/* Bottom Hint */}
-          <div className="py-1 text-[11px] text-stone-500 text-center select-none">
-            {isHorizontalRotated 
-              ? 'Viewing in horizontal mode • Tap Portrait to reset' 
-              : 'Tap Horizontal or rotate device to landscape'}
+          <button
+            type="button"
+            id={`btn-media-menu-${assetState.id}`}
+            onClick={(e) => {
+              e.stopPropagation();
+              setIsMenuOpen(true);
+            }}
+            aria-label="Media options"
+            className="absolute top-2 right-2 w-7 h-7 rounded-full bg-black/40 hover:bg-black/55 backdrop-blur-md text-white flex items-center justify-center cursor-pointer transition-colors"
+          >
+            <MoreHorizontal className="w-4 h-4" />
+          </button>
+        </div>
+
+        {viewerModal}
+        {actionSheet}
+      </>
+    );
+  }
+
+  // 3. Inline voice note pill for audio messages
+  if (assetState.media_type === 'audio') {
+    const progressPct = audioDuration > 0 ? Math.min(100, (audioCurrentTime / audioDuration) * 100) : 0;
+
+    return (
+      <>
+        <div
+          id={`media-asset-${assetState.id}`}
+          className={`w-[248px] sm:w-[272px] px-3 py-2.5 rounded-[20px] select-none shadow-[0_1px_3px_rgba(0,0,0,0.06)] ${
+            isMine
+              ? 'bg-[#007AFF] text-white rounded-br-md'
+              : 'bg-white text-neutral-900 ring-[0.5px] ring-black/[0.07] rounded-bl-md'
+          }`}
+        >
+          {signedUrl && (
+            <audio
+              ref={audioRef}
+              src={signedUrl}
+              preload="metadata"
+              onLoadedMetadata={(e) => setAudioDuration(e.currentTarget.duration || 0)}
+              onTimeUpdate={(e) => setAudioCurrentTime(e.currentTarget.currentTime || 0)}
+              onPlay={() => setIsPlaying(true)}
+              onPause={() => setIsPlaying(false)}
+              onEnded={() => {
+                setIsPlaying(false);
+                setAudioCurrentTime(0);
+              }}
+              className="hidden"
+            />
+          )}
+
+          <div className="flex items-center gap-2.5">
+            <button
+              type="button"
+              onClick={toggleVoiceNote}
+              disabled={!signedUrl || showSpinner}
+              aria-label={isPlaying ? 'Pause voice note' : 'Play voice note'}
+              className={`w-9 h-9 rounded-full flex items-center justify-center shrink-0 cursor-pointer transition-transform active:scale-95 disabled:opacity-50 ${
+                isMine
+                  ? 'bg-white text-[#007AFF]'
+                  : 'bg-[#007AFF] text-white'
+              }`}
+            >
+              {showSpinner ? (
+                <div
+                  className={`w-4 h-4 border-2 rounded-full animate-spin ${
+                    isMine
+                      ? 'border-[#007AFF]/30 border-t-[#007AFF]'
+                      : 'border-white/30 border-t-white'
+                  }`}
+                />
+              ) : isPlaying ? (
+                <Pause className="w-4 h-4 fill-current" />
+              ) : (
+                <Play className="w-4 h-4 fill-current translate-x-[1px]" />
+              )}
+            </button>
+
+            <div className="flex-1 min-w-0 space-y-1">
+              <div className="relative h-4 flex items-center">
+                <div
+                  className={`w-full h-1 rounded-full overflow-hidden ${
+                    isMine ? 'bg-white/30' : 'bg-black/[0.1]'
+                  }`}
+                >
+                  <div
+                    className={`h-full rounded-full transition-[width] duration-100 ${
+                      isMine ? 'bg-white' : 'bg-[#007AFF]'
+                    }`}
+                    style={{ width: `${progressPct}%` }}
+                  />
+                </div>
+                <input
+                  type="range"
+                  min={0}
+                  max={audioDuration || 1}
+                  step={0.1}
+                  value={Math.min(audioCurrentTime, audioDuration || 1)}
+                  onChange={handleSeekAudio}
+                  disabled={!signedUrl}
+                  aria-label="Seek voice note"
+                  className="absolute inset-0 w-full h-full opacity-0 cursor-pointer"
+                />
+              </div>
+
+              <div
+                className={`flex items-center justify-between text-[10.5px] tabular-nums ${
+                  isMine ? 'text-white/80' : 'text-neutral-500'
+                }`}
+              >
+                <span>
+                  {isPlaying || audioCurrentTime > 0
+                    ? formatAudioSeconds(audioCurrentTime)
+                    : audioDuration > 0
+                    ? formatAudioSeconds(audioDuration)
+                    : 'Voice note'}
+                </span>
+                <span className="inline-flex items-center gap-1">
+                  {assetState.is_saved ? (
+                    <>
+                      <BookmarkCheck className="w-2.5 h-2.5" />
+                      <span>Saved</span>
+                    </>
+                  ) : (
+                    <span>{statusLabel}</span>
+                  )}
+                  {!assetState.allow_recipient_save && !assetState.is_saved && (
+                    <Lock className="w-2.5 h-2.5 opacity-80" />
+                  )}
+                </span>
+              </div>
+            </div>
+
+            <button
+              type="button"
+              id={`btn-media-menu-${assetState.id}`}
+              onClick={(e) => {
+                e.stopPropagation();
+                setIsMenuOpen(true);
+              }}
+              aria-label="Voice note options"
+              className={`w-7 h-7 rounded-full flex items-center justify-center shrink-0 cursor-pointer transition-colors ${
+                isMine
+                  ? 'text-white/80 hover:bg-white/15'
+                  : 'text-neutral-400 hover:bg-black/[0.06]'
+              }`}
+            >
+              <MoreHorizontal className="w-4 h-4" />
+            </button>
           </div>
         </div>
-      )}
-    </div>
+        {actionSheet}
+      </>
+    );
+  }
+
+  // 4. File attachment card
+  return (
+    <>
+      <div
+        id={`media-asset-${assetState.id}`}
+        className="w-64 p-3 rounded-[18px] bg-white ring-[0.5px] ring-black/[0.07] shadow-[0_1px_3px_rgba(0,0,0,0.05)] flex items-center gap-2.5 select-none"
+      >
+        <div className="w-9 h-9 rounded-[11px] bg-black/[0.05] flex items-center justify-center text-neutral-600 shrink-0">
+          <FileText className="w-4 h-4" />
+        </div>
+        <div className="flex-1 min-w-0">
+          <p className="text-[13.5px] font-medium text-neutral-900 truncate">
+            {assetState.original_filename || 'File'}
+          </p>
+          <p className="text-[11px] text-neutral-500 tabular-nums inline-flex items-center gap-1">
+            {assetState.file_size_bytes ? `${formatFileSize(assetState.file_size_bytes)} · ` : ''}
+            {statusLabel}
+            {!assetState.allow_recipient_save && !assetState.is_saved && (
+              <Lock className="w-2.5 h-2.5 text-neutral-400" />
+            )}
+          </p>
+        </div>
+
+        <button
+          type="button"
+          id={`btn-media-menu-${assetState.id}`}
+          onClick={(e) => {
+            e.stopPropagation();
+            setIsMenuOpen(true);
+          }}
+          aria-label="File options"
+          className="w-7 h-7 rounded-full text-neutral-400 hover:text-neutral-700 hover:bg-black/[0.06] flex items-center justify-center cursor-pointer shrink-0"
+        >
+          <MoreHorizontal className="w-4 h-4" />
+        </button>
+      </div>
+      {actionSheet}
+    </>
   );
 };
-

@@ -18,14 +18,10 @@ export const ActivePresenceStrip: React.FC<ActivePresenceStripProps> = ({
 
   return (
     <div id="home-active-presence-strip" className="space-y-2">
-      <div className="flex items-center gap-1.5 px-1 text-[12px]">
+      <div className="flex items-center px-1 text-[12px]">
         <h2 className="font-medium text-neutral-500">
           Active now
         </h2>
-        <span className="text-neutral-300" aria-hidden="true">·</span>
-        <span className="text-neutral-500 tabular-nums">
-          {activeUsers.length}
-        </span>
       </div>
 
       <div className="flex items-center gap-3 overflow-x-auto no-scrollbar py-1 -mx-1 px-1">

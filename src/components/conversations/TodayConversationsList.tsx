@@ -168,18 +168,10 @@ export const TodayConversationsList: React.FC<TodayConversationsListProps> = ({
       {/* Section Header */}
       {(rawTodayConversations.length > 0 || searchQuery.trim()) && (
         <div className="flex items-center justify-between px-1 text-[12px]">
-          <div className="flex items-center gap-1.5">
+          <div className="flex items-center">
             <h2 className="font-medium text-neutral-500">
               Today's chats
             </h2>
-            {rawTodayConversations.length > 0 && (
-              <>
-                <span className="text-neutral-300" aria-hidden="true">·</span>
-                <span className="text-neutral-500 tabular-nums">
-                  {rawTodayConversations.length}
-                </span>
-              </>
-            )}
           </div>
 
           {searchQuery.trim() && (

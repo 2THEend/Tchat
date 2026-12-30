@@ -667,8 +667,7 @@ export function AppShell() {
     !isPasswordRecovery &&
     !schemaPending &&
     !(account && (account.status === 'suspended' || account.status === 'deactivated')) &&
-    Boolean(profile) &&
-    !activeConversation;
+    Boolean(profile);
 
   useEffect(() => {
     const color = isLightChromeActive ? '#F2F2F5' : '#0c0a09';
@@ -923,6 +922,7 @@ export function AppShell() {
 
   const isLightShellPlace =
     isInTopLevelPlace ||
+    Boolean(activeConversation) ||
     Boolean(activeFeedPost) ||
     isViewingConnections ||
     isViewingSettings ||

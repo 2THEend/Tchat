@@ -1,8 +1,9 @@
 import React, { useState } from 'react';
-import { Phone, X, AlertCircle, Clock, CheckCircle2 } from 'lucide-react';
-import { 
-  CallPresetReason, 
-  CALL_PRESET_LABELS 
+import { createPortal } from 'react-dom';
+import { Check, AlertCircle } from 'lucide-react';
+import {
+  CallPresetReason,
+  CALL_PRESET_LABELS,
 } from '../../../domains/calls/types';
 import { validateCallReason } from '../../../domains/calls/validation';
 import { createCallRequest } from '../../../domains/calls/callsService';
@@ -27,7 +28,7 @@ export const CallRequestModal: React.FC<CallRequestModalProps> = ({
   const [isSubmitting, setIsSubmitting] = useState<boolean>(false);
   const [formError, setFormError] = useState<string | null>(null);
 
-  if (!isOpen) return null;
+  if (!isOpen || typeof document === 'undefined') return null;
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -35,7 +36,7 @@ export const CallRequestModal: React.FC<CallRequestModalProps> = ({
 
     const validation = validateCallReason(selectedPreset, customReason);
     if (!validation.isValid) {
-      setFormError(validation.error || 'A valid reason is required.');
+      setFormError(validation.error || 'Please pick a reason or add a short note.');
       return;
     }
 
@@ -55,7 +56,7 @@ export const CallRequestModal: React.FC<CallRequestModalProps> = ({
         onClose();
       }
     } catch (err: unknown) {
-      setFormError(err instanceof Error ? err.message : 'Failed to create call request.');
+      setFormError(err instanceof Error ? err.message : 'Failed to send call request.');
     } finally {
       setIsSubmitting(false);
     }
@@ -69,60 +70,61 @@ export const CallRequestModal: React.FC<CallRequestModalProps> = ({
     { key: 'urgent', label: CALL_PRESET_LABELS.urgent },
   ];
 
-  return (
+  const canSubmit = !isSubmitting && (Boolean(selectedPreset) || customReason.trim().length >= 2);
+
+  return createPortal(
     <div
       id="modal-call-request-backdrop"
-      className="fixed inset-0 z-50 bg-stone-950/80 backdrop-blur-sm flex items-end sm:items-center justify-center p-0 sm:p-4 animate-in fade-in duration-200"
+      className="fixed inset-0 z-[105] bg-black/35 backdrop-blur-xs flex items-end sm:items-center justify-center p-0 sm:p-4 animate-in fade-in duration-150"
       onClick={(e) => {
         if (e.target === e.currentTarget) onClose();
       }}
     >
       <div
         id="modal-call-request-content"
-        className="w-full max-w-md bg-stone-900 border-t sm:border border-stone-800 rounded-t-2xl sm:rounded-2xl overflow-hidden shadow-2xl flex flex-col max-h-[90vh]"
+        className="w-full sm:max-w-md bg-[#F2F2F5] rounded-t-[28px] sm:rounded-[28px] overflow-hidden shadow-2xl flex flex-col max-h-[90vh] animate-in slide-in-from-bottom-4 duration-200"
       >
-        {/* Modal Header */}
-        <div className="flex items-center justify-between px-5 py-4 border-b border-stone-800/80">
-          <div className="flex items-center gap-2.5">
-            <div className="w-8 h-8 rounded-xl bg-emerald-950/60 border border-emerald-800/60 flex items-center justify-center text-emerald-400">
-              <Phone className="w-4 h-4" />
-            </div>
-            <div>
-              <h2 className="text-sm font-semibold text-stone-100">
-                Request a Call
-              </h2>
-              <p className="text-[11px] text-stone-400">
-                With {partnerName} · Requires acceptance
-              </p>
-            </div>
-          </div>
+        {/* Sheet grabber */}
+        <div className="pt-2.5 flex justify-center sm:hidden">
+          <div className="w-9 h-1 rounded-full bg-neutral-300" />
+        </div>
 
+        {/* Clean iOS Sheet Header */}
+        <div className="relative flex items-center justify-between px-4 py-3 border-b border-black/[0.06]">
           <button
-            id="btn-close-call-modal"
+            id="btn-cancel-call-modal"
             type="button"
             onClick={onClose}
-            aria-label="Close modal"
-            className="w-8 h-8 rounded-lg flex items-center justify-center text-stone-400 hover:text-stone-200 hover:bg-stone-800 transition-colors cursor-pointer"
+            className="text-[15px] font-normal text-[#007AFF] hover:opacity-75 transition-opacity cursor-pointer py-1 px-1"
           >
-            <X className="w-4 h-4" />
+            Cancel
           </button>
+
+          <h2 className="absolute left-1/2 -translate-x-1/2 text-[16px] font-semibold text-neutral-900 tracking-tight pointer-events-none">
+            Request Call
+          </h2>
+
+          <div className="w-12" aria-hidden="true" />
         </div>
 
         {/* Form Body */}
-        <form onSubmit={handleSubmit} className="p-5 overflow-y-auto space-y-4">
+        <form
+          onSubmit={handleSubmit}
+          className="p-4 pb-[max(1.25rem,env(safe-area-inset-bottom,0px))] overflow-y-auto space-y-4"
+        >
           {formError && (
-            <div className="p-3 rounded-xl bg-rose-950/40 border border-rose-800/40 text-xs text-rose-300 flex items-start gap-2">
-              <AlertCircle className="w-4 h-4 shrink-0 mt-0.5 text-rose-400" />
+            <div className="p-3 rounded-2xl bg-red-50 ring-[0.5px] ring-red-200 text-[13px] text-red-700 flex items-start gap-2">
+              <AlertCircle className="w-4 h-4 shrink-0 mt-0.5 text-[#FF3B30]" />
               <span>{formError}</span>
             </div>
           )}
 
-          {/* Preset Reasons */}
-          <div>
-            <label className="block text-xs font-medium text-stone-300 mb-2">
-              Call Context / Reason <span className="text-emerald-400">*</span>
-            </label>
-            <div className="grid grid-cols-1 gap-2">
+          {/* Inset Grouped Reasons */}
+          <div className="space-y-1.5">
+            <p className="px-2 text-[12px] font-medium text-neutral-500">
+              Reason for calling {partnerName}
+            </p>
+            <div className="rounded-2xl bg-white ring-[0.5px] ring-black/[0.06] overflow-hidden divide-y divide-black/[0.05] shadow-[0_1px_4px_rgba(0,0,0,0.03)]">
               {presetEntries.map(({ key, label }) => {
                 const isSelected = selectedPreset === key;
                 return (
@@ -130,73 +132,47 @@ export const CallRequestModal: React.FC<CallRequestModalProps> = ({
                     key={key}
                     type="button"
                     onClick={() => setSelectedPreset(isSelected ? null : key)}
-                    className={`px-3 py-2.5 rounded-xl border text-left text-xs font-medium transition-all flex items-center justify-between cursor-pointer ${
-                      isSelected
-                        ? 'bg-emerald-950/40 border-emerald-600/70 text-emerald-200'
-                        : 'bg-stone-900 border-stone-800 text-stone-300 hover:border-stone-700'
-                    }`}
+                    className="w-full px-4 py-3 text-left text-[15px] text-neutral-900 hover:bg-black/[0.03] active:bg-black/[0.05] transition-colors flex items-center justify-between gap-3 cursor-pointer"
                   >
-                    <span>{label}</span>
-                    {isSelected && <CheckCircle2 className="w-4 h-4 text-emerald-400 shrink-0" />}
+                    <span className={isSelected ? 'font-medium' : 'font-normal'}>{label}</span>
+                    {isSelected && <Check className="w-4 h-4 text-[#007AFF] stroke-[2.5] shrink-0" />}
                   </button>
                 );
               })}
             </div>
           </div>
 
-          {/* Optional / Custom Note */}
-          <div>
-            <label className="block text-xs font-medium text-stone-300 mb-1.5">
-              Custom Note {selectedPreset ? '(optional)' : '(required if no preset)'}
-            </label>
+          {/* Optional Note */}
+          <div className="space-y-1.5">
+            <p className="px-2 text-[12px] font-medium text-neutral-500">
+              Note {selectedPreset ? '(optional)' : ''}
+            </p>
             <textarea
               id="input-call-custom-reason"
               rows={2}
               value={customReason}
               onChange={(e) => setCustomReason(e.target.value)}
-              placeholder="e.g., Quick check-in about the project proposal..."
+              placeholder="Add a short note..."
               maxLength={300}
-              className="w-full px-3 py-2 bg-stone-950 border border-stone-800 rounded-xl text-xs text-stone-200 placeholder-stone-500 focus:outline-none focus:border-emerald-600 transition-colors resize-none"
+              className="w-full px-4 py-3 bg-white ring-[0.5px] ring-black/[0.06] rounded-2xl text-[15px] text-neutral-900 placeholder:text-neutral-400 focus:outline-none focus:ring-[#007AFF]/50 transition-all resize-none shadow-[0_1px_4px_rgba(0,0,0,0.03)]"
             />
-            <div className="flex items-center justify-between mt-1 text-[11px] text-stone-500 font-mono">
-              <span>Reason is required before requesting</span>
-              <span>{customReason.length}/300</span>
-            </div>
           </div>
 
-          {/* Principle explanation */}
-          <div className="p-3 rounded-xl bg-stone-950 border border-stone-800/80 text-[11px] text-stone-400 space-y-1">
-            <div className="flex items-center gap-1.5 text-stone-300 font-medium">
-              <Clock className="w-3.5 h-3.5 text-amber-400" />
-              <span>Immediate Call Agreement</span>
-            </div>
-            <p>
-              Calls do not ring or connect automatically. {partnerName} must explicitly accept this request within 2 minutes.
-            </p>
-          </div>
+          <p className="px-2 text-[12.5px] text-neutral-500 text-center leading-relaxed">
+            They have 2 minutes to accept — calls never ring automatically.
+          </p>
 
-          {/* Action Buttons */}
-          <div className="pt-2 flex items-center gap-2">
-            <button
-              id="btn-submit-call-request"
-              type="submit"
-              disabled={isSubmitting || (!selectedPreset && customReason.trim().length < 2)}
-              className="flex-1 py-2.5 px-4 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-stone-950 font-semibold text-xs transition-colors disabled:opacity-40 cursor-pointer flex items-center justify-center gap-1.5"
-            >
-              <Phone className="w-4 h-4" />
-              {isSubmitting ? 'Requesting...' : 'Send Call Request'}
-            </button>
-            <button
-              id="btn-cancel-call-modal"
-              type="button"
-              onClick={onClose}
-              className="py-2.5 px-4 rounded-xl bg-stone-800 hover:bg-stone-700 text-stone-300 font-medium text-xs transition-colors cursor-pointer"
-            >
-              Cancel
-            </button>
-          </div>
+          <button
+            id="btn-submit-call-request"
+            type="submit"
+            disabled={!canSubmit}
+            className="w-full h-12 rounded-2xl bg-[#007AFF] hover:bg-[#0066D6] text-white font-semibold text-[15px] transition-all disabled:opacity-40 cursor-pointer active:scale-[0.98] shadow-sm"
+          >
+            {isSubmitting ? 'Sending...' : 'Send Request'}
+          </button>
         </form>
       </div>
-    </div>
+    </div>,
+    document.body
   );
 };

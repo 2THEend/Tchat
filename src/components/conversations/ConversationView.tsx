@@ -1,18 +1,18 @@
 import React, { useState, useEffect, useCallback, useRef } from 'react';
-import { Database, AlertCircle, Archive } from 'lucide-react';
-import { 
-  TchatMessage, 
-  TchatParticipantProfile 
+import { AlertCircle, Archive } from 'lucide-react';
+import {
+  TchatMessage,
+  TchatParticipantProfile,
 } from '../../domains/conversations/types';
 import { TchatMediaAsset } from '../../domains/media/types';
 import { TchatStreak } from '../../domains/streaks/types';
 import { TchatCall } from '../../domains/calls/types';
-import { 
-  getConversationMessages, 
-  sendMessage as apiSendMessage, 
+import {
+  getConversationMessages,
+  sendMessage as apiSendMessage,
   markConversationRead,
   archiveConversation,
-  unarchiveConversation
+  unarchiveConversation,
 } from '../../domains/conversations/conversationsService';
 import { getConversationStreaks } from '../../domains/streaks/streaksService';
 import { getActiveCallForConversation } from '../../domains/calls/callsService';
@@ -21,6 +21,7 @@ import { subscribeToConversationCalls } from '../../domains/calls/realtime';
 import { onMediaEvent } from '../../domains/media/events';
 import { onStreakEvent } from '../../domains/streaks/events';
 import { onCallEvent } from '../../domains/calls/events';
+import { ReplyTarget, encodeReplyMessage } from '../../domains/groups/replyFormat';
 import { ConversationHeader } from './ConversationHeader';
 import { MessageList } from './MessageList';
 import { MessageComposer } from './MessageComposer';
@@ -50,11 +51,11 @@ export const ConversationView: React.FC<ConversationViewProps> = ({
   const [messages, setMessages] = useState<TchatMessage[]>([]);
   const [streaks, setStreaks] = useState<TchatStreak[]>([]);
   const [activeCall, setActiveCall] = useState<TchatCall | null>(null);
+  const [replyingTo, setReplyingTo] = useState<ReplyTarget | null>(null);
   const [isStreaksModalOpen, setIsStreaksModalOpen] = useState<boolean>(false);
   const [isPartnerProfileOpen, setIsPartnerProfileOpen] = useState<boolean>(false);
   const [isCallModalOpen, setIsCallModalOpen] = useState<boolean>(false);
   const [isLoading, setIsLoading] = useState<boolean>(true);
-  const [isRefreshing, setIsRefreshing] = useState<boolean>(false);
   const [isSending, setIsSending] = useState<boolean>(false);
   const [isSchemaPending, setIsSchemaPending] = useState<boolean>(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
@@ -83,7 +84,6 @@ export const ConversationView: React.FC<ConversationViewProps> = ({
     };
   }, []);
 
-  // Fetch active call for this conversation
   const loadActiveCall = useCallback(async () => {
     try {
       const res = await getActiveCallForConversation(conversationId);
@@ -96,7 +96,6 @@ export const ConversationView: React.FC<ConversationViewProps> = ({
     }
   }, [conversationId]);
 
-  // Fetch streaks for this conversation
   const loadStreaks = useCallback(async () => {
     try {
       const res = await getConversationStreaks(conversationId);
@@ -109,7 +108,6 @@ export const ConversationView: React.FC<ConversationViewProps> = ({
     }
   }, [conversationId]);
 
-  // Fetch messages from PostgreSQL database
   const loadMessages = useCallback(async (isSilent = false) => {
     if (!isSilent) setIsLoading(true);
     setErrorMessage(null);
@@ -128,7 +126,6 @@ export const ConversationView: React.FC<ConversationViewProps> = ({
         setErrorMessage(res.error);
       } else {
         setMessages(res.data || []);
-        // Automatically mark as read if any incoming unread messages exist
         markConversationRead(conversationId, currentUserId).catch(() => {});
       }
     } catch (err: any) {
@@ -138,27 +135,24 @@ export const ConversationView: React.FC<ConversationViewProps> = ({
     } finally {
       if (isMountedRef.current) {
         setIsLoading(false);
-        setIsRefreshing(false);
       }
     }
   }, [conversationId, currentUserId]);
 
   useEffect(() => {
+    setReplyingTo(null);
     loadMessages();
     loadStreaks();
     loadActiveCall();
   }, [loadMessages, loadStreaks, loadActiveCall]);
 
-  // Subscribe to Realtime messages, status updates, and calls
   useEffect(() => {
     const unsubscribe = subscribeToConversation(conversationId, {
       onNewMessage: (incomingMsg) => {
         setMessages((prev) => {
-          // If we already have this message (or by client_temp_id), don't duplicate
           const exists = prev.some((m) => m.id === incomingMsg.id);
           if (exists) return prev;
 
-          // If it was sent by current user, replace any matching optimistic message
           if (incomingMsg.sender_id === currentUserId) {
             const tempIdx = prev.findIndex(
               (m) => m.status === 'sending' && m.content === incomingMsg.content
@@ -173,7 +167,6 @@ export const ConversationView: React.FC<ConversationViewProps> = ({
           return [...prev, incomingMsg];
         });
 
-        // If message is from partner, mark it as read and refresh streaks
         if (incomingMsg.sender_id !== currentUserId) {
           markConversationRead(conversationId, currentUserId).catch(() => {});
           loadStreaks();
@@ -185,14 +178,12 @@ export const ConversationView: React.FC<ConversationViewProps> = ({
         );
       },
       onReconnected: () => {
-        // Authoritative resynchronization after connection drops
         loadMessages(true);
         loadStreaks();
         loadActiveCall();
       },
     });
 
-    // Realtime Media Event synchronization (e.g. recipient saves media)
     const unsubscribeMedia = onMediaEvent((event) => {
       if (event.conversationId === conversationId && event.type === 'media:saved' && event.asset) {
         setMessages((prev) =>
@@ -215,14 +206,12 @@ export const ConversationView: React.FC<ConversationViewProps> = ({
       }
     });
 
-    // Streak event listener for immediate updates
     const unsubscribeStreak = onStreakEvent((event) => {
       if (event.streak?.conversation_id === conversationId) {
         loadStreaks();
       }
     });
 
-    // Call event listener and Supabase Realtime subscription
     const unsubscribeCallsRealtime = subscribeToConversationCalls(conversationId, {
       onCallUpdated: () => {
         loadActiveCall();
@@ -244,13 +233,16 @@ export const ConversationView: React.FC<ConversationViewProps> = ({
     };
   }, [conversationId, currentUserId, loadMessages, loadStreaks, loadActiveCall]);
 
-  // Handle message sending with optimistic UI updates
   const handleSendMessage = async (
-    content: string, 
-    mediaAssetId?: string, 
+    content: string,
+    mediaAssetId?: string,
     mediaAsset?: TchatMediaAsset
   ) => {
     setIsSending(true);
+    const activeReply = replyingTo;
+    const encodedContent = activeReply ? encodeReplyMessage(activeReply, content) : content;
+    setReplyingTo(null);
+
     const tempId = `temp-${Date.now()}-${Math.random().toString(36).substring(2, 7)}`;
     const messageType = mediaAssetId ? 'media' : 'text';
 
@@ -260,7 +252,7 @@ export const ConversationView: React.FC<ConversationViewProps> = ({
       conversation_id: conversationId,
       sender_id: currentUserId,
       message_type: messageType,
-      content: content || null,
+      content: encodedContent || null,
       media_asset_id: mediaAssetId || null,
       media: mediaAsset || null,
       sequence_number: Date.now(),
@@ -273,14 +265,14 @@ export const ConversationView: React.FC<ConversationViewProps> = ({
     setMessages((prev) => [...prev, optimisticMessage]);
 
     try {
-      const res = await apiSendMessage(conversationId, content, messageType, mediaAssetId);
+      const res = await apiSendMessage(conversationId, encodedContent, messageType, mediaAssetId);
 
       if (res.isSchemaPending) {
         setIsSchemaPending(true);
         setMessages((prev) =>
           prev.map((m) =>
             m.client_temp_id === tempId
-              ? { ...m, status: 'failed', error: 'Database schema pending.' }
+              ? { ...m, status: 'failed', error: 'Messaging is temporarily unavailable.' }
               : m
           )
         );
@@ -299,12 +291,11 @@ export const ConversationView: React.FC<ConversationViewProps> = ({
         const confirmedMsg = res.data;
         setMessages((prev) =>
           prev.map((m) =>
-            m.client_temp_id === tempId 
-              ? { ...confirmedMsg, client_temp_id: tempId, media: confirmedMsg.media || mediaAsset } 
+            m.client_temp_id === tempId
+              ? { ...confirmedMsg, client_temp_id: tempId, media: confirmedMsg.media || mediaAsset }
               : m
           )
         );
-        // Refresh streaks to pick up any qualifying interaction
         loadStreaks();
       }
     } catch (err: any) {
@@ -333,61 +324,51 @@ export const ConversationView: React.FC<ConversationViewProps> = ({
     );
   };
 
-  // Retry sending a failed message
   const handleRetryMessage = async (tempId: string, content: string) => {
-    // Remove the failed message and re-send
     setMessages((prev) => prev.filter((m) => (m.client_temp_id || m.id) !== tempId));
     await handleSendMessage(content);
   };
 
-  const handleRefresh = () => {
-    setIsRefreshing(true);
-    loadMessages(false);
-    loadStreaks();
-    loadActiveCall();
-  };
+  const hasPendingStreak = streaks.some((s) => s.state === 'pending');
 
   return (
-    <div 
+    <div
       id="conversation-view-container"
-      className="flex-1 flex flex-col h-full bg-stone-950 overflow-hidden relative"
+      className="flex-1 flex flex-col h-full bg-[#F2F2F5] overflow-hidden relative"
     >
-      {/* Top Header */}
       <ConversationHeader
         partner={partner}
         onBack={onBack}
-        onRefresh={handleRefresh}
-        isRefreshing={isRefreshing}
         onOpenPartnerProfile={() => setIsPartnerProfileOpen(true)}
         onOpenCallRequest={() => setIsCallModalOpen(true)}
+        onOpenStreaks={() => setIsStreaksModalOpen(true)}
         hasActiveCall={!!activeCall && ['pending', 'accepted', 'connecting', 'connected'].includes(activeCall.status)}
+        hasPendingStreak={hasPendingStreak}
         isArchived={isArchivedState}
         onArchive={handleArchive}
         onUnarchive={handleUnarchive}
       />
 
-      {/* Archived Conversation Banner */}
       {isArchivedState && (
-        <div 
-          id="archived-conversation-banner" 
-          className="px-4 py-2 bg-amber-950/30 border-b border-amber-900/40 flex items-center justify-between text-[11px] text-amber-200/90 shrink-0"
+        <div
+          id="archived-conversation-banner"
+          className="px-4 py-2 bg-amber-50 border-b border-amber-200/70 flex items-center justify-between text-[12px] text-amber-900 shrink-0"
         >
           <div className="flex items-center gap-2">
-            <Archive className="w-3.5 h-3.5 text-amber-400 shrink-0" />
-            <span>This conversation is archived. New activity will surface on Home.</span>
+            <Archive className="w-3.5 h-3.5 text-amber-600 shrink-0" />
+            <span>Archived chat. New messages return to Home.</span>
           </div>
           <button
             id="btn-banner-unarchive"
             type="button"
             onClick={handleUnarchive}
-            className="font-medium text-amber-300 hover:text-white underline underline-offset-2 cursor-pointer ml-2 shrink-0"
+            className="font-semibold text-[#007AFF] hover:opacity-80 cursor-pointer ml-2 shrink-0"
           >
             Unarchive
           </button>
         </div>
       )}
 
-      {/* Pending Call Request Banner */}
       {activeCall && activeCall.status === 'pending' && (
         <PendingCallBanner
           call={activeCall}
@@ -397,7 +378,6 @@ export const ConversationView: React.FC<ConversationViewProps> = ({
         />
       )}
 
-      {/* Active WebRTC Call Session Bar */}
       {activeCall && (activeCall.status === 'accepted' || activeCall.status === 'connecting' || activeCall.status === 'connected') && (
         <ActiveCallSession
           call={activeCall}
@@ -407,7 +387,6 @@ export const ConversationView: React.FC<ConversationViewProps> = ({
         />
       )}
 
-      {/* Pending Streak Requests (Accept / Decline / Cancel) */}
       {streaks
         .filter((s) => s.state === 'pending')
         .map((pendingStreak) => (
@@ -420,35 +399,18 @@ export const ConversationView: React.FC<ConversationViewProps> = ({
           />
         ))}
 
-      {/* Schema Pending Banner */}
-      {isSchemaPending && (
-        <div className="p-3 bg-amber-950/50 border-b border-amber-900/60 text-amber-200 text-xs flex items-center gap-2">
-          <Database className="w-4 h-4 text-amber-400 shrink-0" />
-          <div className="flex-1 min-w-0">
-            <span className="font-semibold">Media Schema Pending:</span> Please apply migration{' '}
-            <code className="bg-amber-900/40 px-1 py-0.5 rounded font-mono text-[11px]">
-              20260914030000_create_tchat_media_assets.sql
-            </code>{' '}
-            in Supabase SQL Editor.
-          </div>
-        </div>
-      )}
-
-      {/* Error Banner */}
       {errorMessage && (
-        <div className="p-2.5 bg-rose-950/50 border-b border-rose-900/60 text-rose-200 text-xs flex items-center gap-2">
-          <AlertCircle className="w-4 h-4 text-rose-400 shrink-0" />
+        <div className="px-4 py-2.5 bg-red-50 border-b border-red-200/70 text-red-700 text-[12.5px] flex items-center gap-2">
+          <AlertCircle className="w-4 h-4 text-[#FF3B30] shrink-0" />
           <span className="flex-1">{errorMessage}</span>
         </div>
       )}
 
-      {/* Ephemeral Media Save Tip */}
       <FirstUseMediaSaveTip />
 
-      {/* Message Area */}
       {isLoading ? (
         <div className="flex-1 flex items-center justify-center">
-          <div className="w-5 h-5 border-2 border-stone-600 border-t-stone-200 rounded-full animate-spin" />
+          <div className="w-5 h-5 border-2 border-neutral-300 border-t-neutral-700 rounded-full animate-spin" />
         </div>
       ) : (
         <MessageList
@@ -458,18 +420,19 @@ export const ConversationView: React.FC<ConversationViewProps> = ({
           conversationId={conversationId}
           onRetryMessage={handleRetryMessage}
           onMediaSaved={handleMediaSaved}
+          onReplyMessage={setReplyingTo}
         />
       )}
 
-      {/* Message Composer */}
       <MessageComposer
         conversationId={conversationId}
         onSend={handleSendMessage}
         isSending={isSending}
         disabled={isSchemaPending}
+        replyingTo={replyingTo}
+        onCancelReply={() => setReplyingTo(null)}
       />
 
-      {/* Streaks Modal / Drawer */}
       <StreaksModal
         isOpen={isStreaksModalOpen}
         onClose={() => setIsStreaksModalOpen(false)}
@@ -480,7 +443,6 @@ export const ConversationView: React.FC<ConversationViewProps> = ({
         onStreakUpdated={loadStreaks}
       />
 
-      {/* Call Request Modal */}
       <CallRequestModal
         isOpen={isCallModalOpen}
         onClose={() => setIsCallModalOpen(false)}
@@ -489,7 +451,6 @@ export const ConversationView: React.FC<ConversationViewProps> = ({
         onCallRequested={loadActiveCall}
       />
 
-      {/* Other User Profile Modal */}
       <OtherUserProfileModal
         targetUserId={partner.id}
         currentUserId={currentUserId}

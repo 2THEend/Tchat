@@ -1,10 +1,10 @@
 import React, { useState, useEffect } from 'react';
 import { Phone, Check, X, Clock, AlertCircle } from 'lucide-react';
 import { TchatCall } from '../../../domains/calls/types';
-import { 
-  formatCallReason, 
-  getRemainingCallRequestSeconds, 
-  isCallRequestExpired 
+import {
+  formatCallReason,
+  getRemainingCallRequestSeconds,
+  isCallRequestExpired,
 } from '../../../domains/calls/validation';
 import { respondToCall, cancelCall } from '../../../domains/calls/callsService';
 
@@ -30,7 +30,6 @@ export const PendingCallBanner: React.FC<PendingCallBannerProps> = ({
   const isRecipient = call.recipient_id === currentUserId;
   const isInitiator = call.initiator_id === currentUserId;
 
-  // Countdown timer for pending immediate call request
   useEffect(() => {
     if (call.status !== 'pending') return;
 
@@ -46,9 +45,7 @@ export const PendingCallBanner: React.FC<PendingCallBannerProps> = ({
     return () => clearInterval(interval);
   }, [call.request_expires_at, call.status, onCallUpdated]);
 
-  if (call.status !== 'pending') {
-    return null;
-  }
+  if (call.status !== 'pending') return null;
 
   const isExpired = call.status === 'pending' && isCallRequestExpired(call);
   if (isExpired) return null;
@@ -109,89 +106,79 @@ export const PendingCallBanner: React.FC<PendingCallBannerProps> = ({
   return (
     <div
       id={`pending-call-banner-${call.id}`}
-      className="px-4 py-2.5 bg-stone-900/95 border-b border-stone-800/90 backdrop-blur-sm z-10 animate-in fade-in duration-150"
+      className="mx-3.5 mt-2 p-3 rounded-2xl bg-white ring-[0.5px] ring-black/[0.07] shadow-[0_2px_10px_rgba(0,0,0,0.05)] z-10 animate-in fade-in duration-150 shrink-0"
     >
-      <div className="flex items-start justify-between gap-3">
-        <div className="flex items-start gap-2.5 min-w-0 flex-1">
-          <div className="w-8 h-8 rounded-lg bg-stone-800 border border-stone-700/60 flex items-center justify-center text-emerald-400 shrink-0 mt-0.5">
+      <div className="flex items-center justify-between gap-3">
+        <div className="flex items-center gap-2.5 min-w-0 flex-1">
+          <div className="w-9 h-9 rounded-xl bg-[#007AFF]/10 flex items-center justify-center text-[#007AFF] shrink-0">
             <Phone className="w-4 h-4" />
           </div>
 
           <div className="min-w-0 flex-1">
-            <div className="flex items-center gap-1.5 flex-wrap">
-              <span className="text-xs font-semibold text-stone-200">
-                Immediate Call Request
+            <div className="flex items-center gap-2">
+              <span className="text-[13.5px] font-semibold text-neutral-900 truncate">
+                Call request
               </span>
-              {call.status === 'pending' ? (
-                <span className="text-[11px] font-mono text-amber-400 bg-amber-950/40 border border-amber-800/40 px-1.5 py-0.5 rounded flex items-center gap-1">
-                  <Clock className="w-3 h-3" />
-                  {remainingSeconds}s
-                </span>
-              ) : (
-                <span className="text-[11px] font-mono text-emerald-400 bg-emerald-950/40 border border-emerald-800/40 px-1.5 py-0.5 rounded">
-                  Accepted
-                </span>
-              )}
+              <span className="inline-flex items-center gap-1 text-[11px] font-medium text-amber-700 bg-amber-50 px-1.5 py-0.5 rounded-full tabular-nums shrink-0">
+                <Clock className="w-2.5 h-2.5" />
+                {remainingSeconds}s
+              </span>
             </div>
 
-            <p className="text-xs text-stone-300 mt-0.5 truncate">
+            <p className="text-[12.5px] text-neutral-500 truncate mt-0.5">
               {isRecipient
-                ? `${partnerName}: ${formattedReason}`
-                : `Sent to ${partnerName}: ${formattedReason}`}
+                ? `${partnerName} · ${formattedReason}`
+                : `Waiting on ${partnerName} · ${formattedReason}`}
             </p>
-
-            {actionError && (
-              <p className="text-[11px] text-rose-400 flex items-center gap-1 mt-1 font-mono">
-                <AlertCircle className="w-3 h-3 shrink-0" />
-                {actionError}
-              </p>
-            )}
           </div>
         </div>
 
-        {call.status === 'pending' && (
-          <div className="flex items-center gap-1.5 shrink-0 mt-0.5">
-            {isRecipient ? (
-              <>
-                <button
-                  id="btn-accept-call-request"
-                  type="button"
-                  onClick={handleAccept}
-                  disabled={isSubmitting}
-                  aria-label="Accept call request"
-                  className="px-2.5 py-1.5 rounded-lg bg-emerald-900/60 hover:bg-emerald-800/80 border border-emerald-700/60 text-emerald-200 text-xs font-medium flex items-center gap-1 transition-colors disabled:opacity-50 cursor-pointer"
-                >
-                  <Check className="w-3.5 h-3.5" />
-                  Accept
-                </button>
-                <button
-                  id="btn-decline-call-request"
-                  type="button"
-                  onClick={handleDecline}
-                  disabled={isSubmitting}
-                  aria-label="Decline call request"
-                  className="px-2.5 py-1.5 rounded-lg bg-stone-800 hover:bg-stone-700 border border-stone-700 text-stone-300 text-xs font-medium flex items-center gap-1 transition-colors disabled:opacity-50 cursor-pointer"
-                >
-                  <X className="w-3.5 h-3.5" />
-                  Decline
-                </button>
-              </>
-            ) : isInitiator ? (
+        <div className="flex items-center gap-1.5 shrink-0">
+          {isRecipient ? (
+            <>
               <button
-                id="btn-cancel-call-request"
+                id="btn-decline-call-request"
                 type="button"
-                onClick={handleCancel}
+                onClick={handleDecline}
                 disabled={isSubmitting}
-                aria-label="Cancel call request"
-                className="px-2.5 py-1.5 rounded-lg bg-stone-800 hover:bg-stone-700 border border-stone-700 text-stone-300 text-xs font-medium flex items-center gap-1 transition-colors disabled:opacity-50 cursor-pointer"
+                aria-label="Decline call request"
+                className="w-9 h-9 rounded-full bg-neutral-100 hover:bg-neutral-200/80 text-neutral-700 flex items-center justify-center transition-colors disabled:opacity-50 cursor-pointer"
               >
-                <X className="w-3.5 h-3.5" />
-                Cancel
+                <X className="w-4 h-4" />
               </button>
-            ) : null}
-          </div>
-        )}
+              <button
+                id="btn-accept-call-request"
+                type="button"
+                onClick={handleAccept}
+                disabled={isSubmitting}
+                aria-label="Accept call request"
+                className="h-9 px-3.5 rounded-full bg-[#007AFF] hover:bg-[#0066D6] text-white text-[13px] font-semibold flex items-center gap-1 transition-colors disabled:opacity-50 cursor-pointer active:scale-95"
+              >
+                <Check className="w-3.5 h-3.5 stroke-[2.5]" />
+                <span>Accept</span>
+              </button>
+            </>
+          ) : isInitiator ? (
+            <button
+              id="btn-cancel-call-request"
+              type="button"
+              onClick={handleCancel}
+              disabled={isSubmitting}
+              aria-label="Cancel call request"
+              className="h-8 px-3 rounded-full bg-neutral-100 hover:bg-neutral-200/80 text-neutral-700 text-[12.5px] font-medium transition-colors disabled:opacity-50 cursor-pointer"
+            >
+              Cancel
+            </button>
+          ) : null}
+        </div>
       </div>
+
+      {actionError && (
+        <p className="text-[12px] text-[#FF3B30] flex items-center gap-1.5 mt-2">
+          <AlertCircle className="w-3.5 h-3.5 shrink-0" />
+          <span>{actionError}</span>
+        </p>
+      )}
     </div>
   );
 };

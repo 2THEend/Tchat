@@ -1,14 +1,22 @@
-import React, { useEffect, useRef } from 'react';
-import { 
-  Check, 
-  CheckCheck, 
-  Clock, 
-  AlertCircle, 
-  MessageSquare, 
-  RotateCcw 
+import React, { useEffect, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
+import {
+  Check,
+  CheckCheck,
+  Clock,
+  AlertCircle,
+  MessageSquare,
+  RotateCcw,
+  Reply,
+  Copy,
 } from 'lucide-react';
 import { TchatMessage, TchatParticipantProfile } from '../../domains/conversations/types';
 import { TchatMediaAsset } from '../../domains/media/types';
+import {
+  ReplyTarget,
+  getReplyPreviewText,
+  parseReplyMessage,
+} from '../../domains/groups/replyFormat';
 import { MediaBubble } from './MediaBubble';
 
 interface MessageListProps {
@@ -18,7 +26,10 @@ interface MessageListProps {
   conversationId: string;
   onRetryMessage?: (tempId: string, content: string) => void;
   onMediaSaved?: (updatedAsset: TchatMediaAsset) => void;
+  onReplyMessage?: (target: ReplyTarget) => void;
 }
+
+const FIVE_MINUTES_MS = 5 * 60 * 1000;
 
 function formatMessageTime(dateString: string): string {
   try {
@@ -36,30 +47,63 @@ export const MessageList: React.FC<MessageListProps> = ({
   conversationId,
   onRetryMessage,
   onMediaSaved,
+  onReplyMessage,
 }) => {
   const scrollEndRef = useRef<HTMLDivElement>(null);
   const containerRef = useRef<HTMLDivElement>(null);
+
+  // Swipe-right to reply + long-press/right-click context menu
+  const [swipeOffsets, setSwipeOffsets] = useState<Record<string, number>>({});
+  const touchRef = useRef<{ id: string; startX: number; startY: number; triggered: boolean } | null>(null);
+  const longPressRef = useRef<number | null>(null);
+  const [contextMenu, setContextMenu] = useState<{
+    message: TchatMessage;
+    top: number;
+    left: number;
+  } | null>(null);
+
+  const partnerDisplayName = partner.display_name || partner.username;
 
   // Auto-scroll to bottom on message list changes
   useEffect(() => {
     scrollEndRef.current?.scrollIntoView({ behavior: 'smooth' });
   }, [messages.length, messages[messages.length - 1]?.id, messages[messages.length - 1]?.status]);
 
+  const clearLongPress = () => {
+    if (longPressRef.current !== null) {
+      window.clearTimeout(longPressRef.current);
+      longPressRef.current = null;
+    }
+  };
+
+  const buildReplyTarget = (msg: TchatMessage): ReplyTarget => ({
+    id: msg.id,
+    senderName: msg.sender_id === currentUserId ? 'You' : partnerDisplayName,
+    preview: getReplyPreviewText(msg),
+  });
+
+  const openMenu = (msg: TchatMessage, clientX: number, clientY: number) => {
+    setContextMenu({
+      message: msg,
+      top: Math.min(window.innerHeight - 140, Math.max(72, clientY - 12)),
+      left: Math.min(window.innerWidth - 180, Math.max(12, clientX - 80)),
+    });
+  };
+
   if (messages.length === 0) {
     return (
-      <div 
+      <div
         id="conversation-empty-state"
         className="flex-1 flex flex-col items-center justify-center p-6 text-center"
       >
-        <div className="w-12 h-12 rounded-2xl bg-stone-900 border border-stone-800 flex items-center justify-center text-stone-500 mb-3">
+        <div className="w-12 h-12 rounded-2xl bg-white ring-[0.5px] ring-black/[0.06] shadow-[0_1px_6px_rgba(0,0,0,0.04)] flex items-center justify-center text-neutral-400 mb-3">
           <MessageSquare className="w-5 h-5" />
         </div>
-        <h3 className="text-sm font-semibold text-stone-200 mb-1">
-          Conversation Ready
+        <h3 className="text-[16px] font-semibold text-neutral-900 mb-1 tracking-tight">
+          Say hello to {partnerDisplayName}
         </h3>
-        <p className="text-xs text-stone-400 max-w-xs leading-relaxed">
-          You are connected with <span className="text-stone-300 font-medium">@{partner.username}</span>.
-          Send a message to begin. Active communication will appear in Home during your local day.
+        <p className="text-[13px] text-neutral-500 max-w-xs leading-relaxed">
+          Send a message, photo, or voice note to start talking.
         </p>
       </div>
     );
@@ -69,25 +113,104 @@ export const MessageList: React.FC<MessageListProps> = ({
     <div
       ref={containerRef}
       id="conversation-message-list"
-      className="flex-1 overflow-y-auto px-4 py-4 space-y-3"
+      className="flex-1 overflow-y-auto px-3.5 py-4 space-y-1.5"
     >
       {messages.map((msg, index) => {
+        const key = msg.client_temp_id || msg.id;
         const isMine = msg.sender_id === currentUserId;
-        const formattedTime = formatMessageTime(msg.created_at);
         const isFailed = msg.status === 'failed';
         const hasMedia = Boolean(msg.media || msg.media_asset_id);
-        const hasText = Boolean(msg.content && msg.content.trim().length > 0);
+        const rawText = msg.content || '';
+        const parsedReply = parseReplyMessage(rawText);
+        const bodyText = parsedReply ? parsedReply.body : rawText;
+        const hasText = Boolean(bodyText && bodyText.trim().length > 0);
+
+        const prevMsg = index > 0 ? messages[index - 1] : null;
+        const nextMsg = index < messages.length - 1 ? messages[index + 1] : null;
+
+        const currTime = new Date(msg.created_at).getTime();
+        const prevTime = prevMsg ? new Date(prevMsg.created_at).getTime() : 0;
+        const nextTime = nextMsg ? new Date(nextMsg.created_at).getTime() : 0;
+
+        const isNewGroup = !prevMsg || prevMsg.sender_id !== msg.sender_id || currTime - prevTime > FIVE_MINUTES_MS;
+        const isEndOfGroup =
+          !nextMsg ||
+          nextMsg.sender_id !== msg.sender_id ||
+          nextTime - currTime > FIVE_MINUTES_MS ||
+          isFailed;
+        const isLastMessage = index === messages.length - 1;
+        const showMeta = isEndOfGroup || isLastMessage || msg.status === 'sending';
+        const showGap = isNewGroup && index > 0;
+
+        const offset = swipeOffsets[key] || 0;
 
         return (
           <div
-            key={msg.client_temp_id || msg.id}
-            id={`message-item-${msg.client_temp_id || msg.id}`}
-            className={`flex flex-col ${isMine ? 'items-end' : 'items-start'}`}
+            key={key}
+            id={`message-item-${key}`}
+            className={`relative flex flex-col ${isMine ? 'items-end' : 'items-start'} ${
+              showGap ? 'pt-2.5' : ''
+            } touch-pan-y select-none`}
+            onTouchStart={(e) => {
+              const t = e.touches[0];
+              touchRef.current = { id: key, startX: t.clientX, startY: t.clientY, triggered: false };
+              longPressRef.current = window.setTimeout(() => {
+                openMenu(msg, t.clientX, t.clientY);
+              }, 460);
+            }}
+            onTouchMove={(e) => {
+              const st = touchRef.current;
+              if (!st || st.id !== key) return;
+              const t = e.touches[0];
+              const dx = t.clientX - st.startX;
+              const dy = Math.abs(t.clientY - st.startY);
+              if (Math.abs(dx) > 10 || dy > 10) clearLongPress();
+              if (onReplyMessage && dx > 6 && dy < 26) {
+                const clamped = Math.min(56, dx);
+                setSwipeOffsets((prev) => ({ ...prev, [key]: clamped }));
+                if (clamped >= 44 && !st.triggered) {
+                  st.triggered = true;
+                }
+              }
+            }}
+            onTouchEnd={() => {
+              clearLongPress();
+              const st = touchRef.current;
+              touchRef.current = null;
+              if (st?.id === key && st.triggered && onReplyMessage) {
+                onReplyMessage(buildReplyTarget(msg));
+              }
+              setSwipeOffsets((prev) => {
+                if (!(key in prev)) return prev;
+                const next = { ...prev };
+                delete next[key];
+                return next;
+              });
+            }}
+            onContextMenu={(e) => {
+              e.preventDefault();
+              openMenu(msg, e.clientX, e.clientY);
+            }}
           >
-            <div className={`max-w-[85%] sm:max-w-[72%] ${isMine ? 'items-end' : 'items-start'}`}>
+            {/* Subtle reply icon appearing when swiping right */}
+            {offset > 12 && (
+              <div
+                className="pointer-events-none absolute left-1 top-1/2 -translate-y-1/2 w-7 h-7 rounded-full bg-white ring-[0.5px] ring-black/[0.08] flex items-center justify-center text-[#007AFF] shadow-sm"
+                style={{ opacity: Math.min(1, offset / 40) }}
+              >
+                <Reply className="w-3.5 h-3.5" />
+              </div>
+            )}
+
+            <div
+              className={`max-w-[82%] sm:max-w-[72%] flex flex-col ${
+                isMine ? 'items-end' : 'items-start'
+              } transition-transform duration-150`}
+              style={offset ? { transform: `translateX(${offset}px)` } : undefined}
+            >
               {/* Ephemeral Media Attachment Bubble */}
               {hasMedia && (
-                <div className="mb-1">
+                <div className={hasText ? 'mb-1' : ''}>
                   {msg.media ? (
                     <MediaBubble
                       media={msg.media}
@@ -122,79 +245,138 @@ export const MessageList: React.FC<MessageListProps> = ({
                 </div>
               )}
 
-              {/* Text / Caption Content */}
-              {hasText && (
+              {/* Text / Quoted Reply Bubble */}
+              {(hasText || parsedReply) && (
                 <div
-                  className={`px-3.5 py-2.5 rounded-2xl text-xs sm:text-sm leading-relaxed break-words ${
+                  className={`px-3.5 py-2 rounded-[20px] text-[15px] leading-[1.35] break-words shadow-[0_1px_2px_rgba(0,0,0,0.04)] ${
                     isMine
                       ? isFailed
-                        ? 'bg-rose-950/40 text-stone-200 border border-rose-900/60 rounded-br-sm'
-                        : 'bg-stone-800 text-stone-100 border border-stone-700/60 rounded-br-sm'
-                      : 'bg-stone-900/90 text-stone-200 border border-stone-800/80 rounded-bl-sm'
+                        ? 'bg-red-50 text-red-900 ring-[0.5px] ring-red-200 rounded-br-md'
+                        : 'bg-[#007AFF] text-white rounded-br-md'
+                      : 'bg-white text-neutral-900 ring-[0.5px] ring-black/[0.06] rounded-bl-md'
                   }`}
                 >
-                  {msg.content}
+                  {parsedReply && (
+                    <div
+                      className={`mb-1.5 pl-2.5 pr-2 py-1 rounded-lg border-l-2 text-[12px] leading-snug ${
+                        isMine
+                          ? 'border-white/70 bg-white/15 text-white/90'
+                          : 'border-[#007AFF] bg-black/[0.04] text-neutral-600'
+                      }`}
+                    >
+                      <span
+                        className={`block font-semibold text-[11px] ${
+                          isMine ? 'text-white' : 'text-[#007AFF]'
+                        }`}
+                      >
+                        {parsedReply.senderName}
+                      </span>
+                      <span className="line-clamp-2">{parsedReply.preview}</span>
+                    </div>
+                  )}
+                  {hasText && <span className="whitespace-pre-wrap">{bodyText}</span>}
                 </div>
               )}
             </div>
 
-            {/* Message Metadata / Status */}
-            <div
-              className={`flex items-center gap-1.5 mt-1 px-1 text-[10px] text-stone-400 ${
-                isMine ? 'justify-end' : 'justify-start'
-              }`}
-            >
-              <span className="font-mono">{formattedTime}</span>
+            {/* Calmer grouped timestamp + status ticks */}
+            {showMeta && (
+              <div
+                className={`flex items-center gap-1 mt-1 px-1 text-[10.5px] text-neutral-400 tabular-nums ${
+                  isMine ? 'justify-end' : 'justify-start'
+                }`}
+              >
+                <span>{formatMessageTime(msg.created_at)}</span>
 
-              {isMine && (
-                <span className="inline-flex items-center">
-                  {msg.status === 'sending' && (
-                    <Clock 
-                      className="w-3 h-3 text-stone-400 animate-pulse" 
-                      aria-label="Sending" 
-                    />
-                  )}
-                  {msg.status === 'sent' && (
-                    <Check 
-                      className="w-3 h-3 text-stone-400" 
-                      aria-label="Sent" 
-                    />
-                  )}
-                  {msg.status === 'delivered' && (
-                    <CheckCheck 
-                      className="w-3.5 h-3.5 text-stone-400" 
-                      aria-label="Delivered" 
-                    />
-                  )}
-                  {msg.status === 'read' && (
-                    <CheckCheck 
-                      className="w-3.5 h-3.5 text-emerald-400" 
-                      aria-label="Read" 
-                    />
-                  )}
-                  {isFailed && (
-                    <div className="flex items-center gap-1 text-rose-400">
-                      <AlertCircle className="w-3 h-3" />
-                      <span>Failed</span>
-                      {onRetryMessage && msg.content && (
-                        <button
-                          type="button"
-                          onClick={() => onRetryMessage(msg.client_temp_id || msg.id, msg.content!)}
-                          className="ml-1 underline flex items-center gap-0.5 hover:text-rose-300 cursor-pointer"
-                        >
-                          <RotateCcw className="w-2.5 h-2.5" />
-                          Retry
-                        </button>
-                      )}
-                    </div>
-                  )}
-                </span>
-              )}
-            </div>
+                {isMine && (
+                  <span className="inline-flex items-center">
+                    {msg.status === 'sending' && (
+                      <Clock className="w-3 h-3 text-neutral-400 animate-pulse" aria-label="Sending" />
+                    )}
+                    {msg.status === 'sent' && (
+                      <Check className="w-3 h-3 text-neutral-400" aria-label="Sent" />
+                    )}
+                    {msg.status === 'delivered' && (
+                      <CheckCheck className="w-3.5 h-3.5 text-neutral-400" aria-label="Delivered" />
+                    )}
+                    {msg.status === 'read' && (
+                      <CheckCheck className="w-3.5 h-3.5 text-[#007AFF]" aria-label="Read" />
+                    )}
+                    {isFailed && (
+                      <span className="inline-flex items-center gap-1 text-[#FF3B30] ml-0.5">
+                        <AlertCircle className="w-3 h-3" />
+                        <span>Failed</span>
+                        {onRetryMessage && msg.content && (
+                          <button
+                            type="button"
+                            onClick={() => onRetryMessage(key, msg.content!)}
+                            className="ml-0.5 underline inline-flex items-center gap-0.5 hover:opacity-80 cursor-pointer"
+                          >
+                            <RotateCcw className="w-2.5 h-2.5" />
+                            Retry
+                          </button>
+                        )}
+                      </span>
+                    )}
+                  </span>
+                )}
+              </div>
+            )}
           </div>
         );
       })}
       <div ref={scrollEndRef} />
+
+      {/* Portaled long-press / right-click context menu */}
+      {contextMenu &&
+        typeof document !== 'undefined' &&
+        createPortal(
+          <>
+            <div
+              className="fixed inset-0 z-[105]"
+              onClick={() => setContextMenu(null)}
+            />
+            <div
+              role="menu"
+              style={{ top: `${contextMenu.top}px`, left: `${contextMenu.left}px` }}
+              className="fixed z-[106] w-44 rounded-2xl bg-white/95 backdrop-blur-xl ring-[0.5px] ring-black/[0.08] shadow-xl overflow-hidden divide-y divide-black/[0.05]"
+            >
+              {onReplyMessage && (
+                <button
+                  type="button"
+                  role="menuitem"
+                  onClick={() => {
+                    const target = buildReplyTarget(contextMenu.message);
+                    setContextMenu(null);
+                    onReplyMessage(target);
+                  }}
+                  className="w-full px-3.5 py-2.5 text-[14px] text-neutral-900 hover:bg-black/[0.04] flex items-center gap-2.5 cursor-pointer"
+                >
+                  <Reply className="w-4 h-4 text-[#007AFF]" />
+                  <span>Reply</span>
+                </button>
+              )}
+
+              {contextMenu.message.content && (
+                <button
+                  type="button"
+                  role="menuitem"
+                  onClick={() => {
+                    const parsed = parseReplyMessage(contextMenu.message.content || '');
+                    const textToCopy = parsed ? parsed.body : contextMenu.message.content || '';
+                    navigator.clipboard?.writeText(textToCopy).catch(() => {});
+                    setContextMenu(null);
+                  }}
+                  className="w-full px-3.5 py-2.5 text-[14px] text-neutral-900 hover:bg-black/[0.04] flex items-center gap-2.5 cursor-pointer"
+                >
+                  <Copy className="w-4 h-4 text-neutral-500" />
+                  <span>Copy</span>
+                </button>
+              )}
+            </div>
+          </>,
+          document.body
+        )}
     </div>
   );
 };

@@ -18,7 +18,15 @@ function sanitizeSingleLine(text: string): string {
   return text.replace(/\s+/g, ' ').trim();
 }
 
-export function getReplyPreviewText(message: GroupMessage): string {
+export interface ReplyPreviewMessageLike {
+  content?: string | null;
+  media?: {
+    media_type?: string | null;
+    original_filename?: string | null;
+  } | null;
+}
+
+export function getReplyPreviewText(message: GroupMessage | ReplyPreviewMessageLike): string {
   const parsed = parseReplyMessage(message.content || '');
   const rawBody = parsed ? parsed.body : (message.content || '');
   const clean = sanitizeSingleLine(rawBody);

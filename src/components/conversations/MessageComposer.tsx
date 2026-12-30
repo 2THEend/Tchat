@@ -1,13 +1,16 @@
 import React, { useState, useRef, useEffect, KeyboardEvent } from 'react';
-import { Send, AlertCircle, Paperclip } from 'lucide-react';
+import { ArrowUp, AlertCircle, Plus, Mic, X } from 'lucide-react';
 import { MAX_MESSAGE_LENGTH, validateTextMessageContent } from '../../domains/conversations/validation';
 import { validateMediaFile } from '../../domains/media/validation';
 import { uploadMediaFile } from '../../domains/media/mediaService';
-import { 
-  getConversationDraft, 
-  storeConversationDraft, 
-  clearConversationDraft 
+import {
+  getConversationDraft,
+  storeConversationDraft,
+  clearConversationDraft,
 } from '../../domains/conversations/conversationState';
+import { ReplyTarget } from '../../domains/groups/replyFormat';
+import { FeedMediaDraft } from '../../domains/feed/types';
+import { FeedVoiceRecorder } from '../feed/FeedVoiceRecorder';
 import { MediaAttachmentPreview } from './MediaAttachmentPreview';
 import { MediaCategory, TchatMediaAsset } from '../../domains/media/types';
 
@@ -16,6 +19,8 @@ interface MessageComposerProps {
   onSend: (content: string, mediaAssetId?: string, mediaAsset?: TchatMediaAsset) => Promise<void>;
   isSending: boolean;
   disabled?: boolean;
+  replyingTo?: ReplyTarget | null;
+  onCancelReply?: () => void;
 }
 
 export const MessageComposer: React.FC<MessageComposerProps> = ({
@@ -23,22 +28,31 @@ export const MessageComposer: React.FC<MessageComposerProps> = ({
   onSend,
   isSending,
   disabled = false,
+  replyingTo = null,
+  onCancelReply,
 }) => {
   // Restore any unsent text draft for this conversation (string-only, never files)
   const [text, setText] = useState<string>(() => getConversationDraft(conversationId));
   const [validationError, setValidationError] = useState<string | null>(null);
-  
-  // Update draft if conversationId changes
+
   useEffect(() => {
     setText(getConversationDraft(conversationId));
   }, [conversationId]);
-  
+
+  // Focus textarea when entering reply mode
+  useEffect(() => {
+    if (replyingTo) {
+      textareaRef.current?.focus();
+    }
+  }, [replyingTo]);
+
   // Media Attachment State
   const [selectedFile, setSelectedFile] = useState<File | null>(null);
   const [selectedMediaType, setSelectedMediaType] = useState<MediaCategory | null>(null);
   const [thumbnailUrl, setThumbnailUrl] = useState<string | null>(null);
   const [allowRecipientSave, setAllowRecipientSave] = useState<boolean>(true);
   const [isUploadingMedia, setIsUploadingMedia] = useState<boolean>(false);
+  const [isRecordingVoice, setIsRecordingVoice] = useState<boolean>(false);
 
   const textareaRef = useRef<HTMLTextAreaElement>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
@@ -48,7 +62,6 @@ export const MessageComposer: React.FC<MessageComposerProps> = ({
     if (textareaRef.current) {
       textareaRef.current.style.height = 'auto';
       const scrollHeight = textareaRef.current.scrollHeight;
-      // Cap at ~120px (about 4-5 lines)
       textareaRef.current.style.height = `${Math.min(scrollHeight, 120)}px`;
     }
   }, [text]);
@@ -64,7 +77,6 @@ export const MessageComposer: React.FC<MessageComposerProps> = ({
 
   const handleFileSelect = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
-    // Reset file input value so selecting same file triggers change
     e.target.value = '';
 
     if (!file) return;
@@ -87,6 +99,17 @@ export const MessageComposer: React.FC<MessageComposerProps> = ({
     }
   };
 
+  const handleVoiceRecorded = (draft: FeedMediaDraft) => {
+    setIsRecordingVoice(false);
+    if (draft.previewUrl) {
+      URL.revokeObjectURL(draft.previewUrl);
+    }
+    setValidationError(null);
+    setSelectedFile(draft.file);
+    setSelectedMediaType('audio');
+    setThumbnailUrl(null);
+  };
+
   const handleRemoveAttachment = () => {
     if (thumbnailUrl) {
       URL.revokeObjectURL(thumbnailUrl);
@@ -107,7 +130,6 @@ export const MessageComposer: React.FC<MessageComposerProps> = ({
   const handleSubmit = async () => {
     if (isSending || isUploadingMedia || disabled) return;
 
-    // If there is text, validate text length/content
     let contentToSend = text.trim();
     if (contentToSend.length > 0) {
       const validation = validateTextMessageContent(contentToSend);
@@ -118,7 +140,6 @@ export const MessageComposer: React.FC<MessageComposerProps> = ({
       contentToSend = validation.cleanContent;
     }
 
-    // Must have either text or a media file
     if (!contentToSend && !selectedFile) {
       return;
     }
@@ -127,7 +148,6 @@ export const MessageComposer: React.FC<MessageComposerProps> = ({
 
     let uploadedAsset: TchatMediaAsset | undefined = undefined;
 
-    // 1. If media is attached, upload file first
     if (selectedFile) {
       setIsUploadingMedia(true);
       try {
@@ -136,7 +156,7 @@ export const MessageComposer: React.FC<MessageComposerProps> = ({
         });
 
         if (uploadRes.isSchemaPending) {
-          setValidationError('Database migration pending: please apply 20260914030000_create_tchat_media_assets.sql in Supabase SQL editor.');
+          setValidationError('Media uploads are temporarily unavailable. Please try again later.');
           setIsUploadingMedia(false);
           return;
         }
@@ -168,7 +188,6 @@ export const MessageComposer: React.FC<MessageComposerProps> = ({
     try {
       await onSend(contentToSend, uploadedAsset?.id, uploadedAsset);
     } catch (err: any) {
-      // Restore text if send completely failed before optimistic handling
       setText(contentToSend);
       storeConversationDraft(conversationId, contentToSend);
       setValidationError(err?.message || 'Failed to send message');
@@ -182,11 +201,10 @@ export const MessageComposer: React.FC<MessageComposerProps> = ({
   const canSend = hasContent && !isOverLimit && !isSending && !isUploadingMedia && !disabled;
 
   return (
-    <footer 
+    <footer
       id="conversation-composer"
-      className="shrink-0 pt-2 pb-3 bg-stone-950/95 border-t border-stone-800/80 backdrop-blur-md"
+      className="shrink-0 px-3 pt-2 pb-[max(0.75rem,env(safe-area-inset-bottom,0px))] bg-[#F2F2F5]/95 border-t border-black/[0.06] backdrop-blur-xl"
     >
-      {/* Hidden file input supporting photos, videos, audio, documents */}
       <input
         type="file"
         ref={fileInputRef}
@@ -197,16 +215,42 @@ export const MessageComposer: React.FC<MessageComposerProps> = ({
       />
 
       {validationError && (
-        <div 
+        <div
           id="composer-validation-error"
-          className="mx-3 mb-2 px-3 py-1.5 rounded-lg bg-rose-950/50 border border-rose-900/60 flex items-center gap-1.5 text-xs text-rose-300"
+          className="mb-2 px-3 py-2 rounded-2xl bg-red-50 ring-[0.5px] ring-red-200 flex items-center gap-2 text-[12.5px] text-red-700"
         >
-          <AlertCircle className="w-3.5 h-3.5 shrink-0" />
-          <span>{validationError}</span>
+          <AlertCircle className="w-4 h-4 shrink-0 text-[#FF3B30]" />
+          <span className="flex-1">{validationError}</span>
         </div>
       )}
 
-      {/* Selected Media Attachment Preview */}
+      {/* Reply Preview Banner */}
+      {replyingTo && (
+        <div
+          id="composer-reply-banner"
+          className="mb-2 px-3 py-2 rounded-2xl bg-white ring-[0.5px] ring-black/[0.07] shadow-xs flex items-center gap-2.5 animate-in fade-in slide-in-from-bottom-1"
+        >
+          <div className="w-0.5 self-stretch rounded-full bg-[#007AFF] shrink-0" />
+          <div className="flex-1 min-w-0">
+            <p className="text-[11.5px] font-semibold text-[#007AFF] leading-tight">
+              Replying to {replyingTo.senderName}
+            </p>
+            <p className="text-[12.5px] text-neutral-500 truncate mt-0.5">
+              {replyingTo.preview}
+            </p>
+          </div>
+          <button
+            type="button"
+            onClick={onCancelReply}
+            aria-label="Cancel reply"
+            className="w-7 h-7 rounded-full hover:bg-black/[0.06] text-neutral-400 hover:text-neutral-700 flex items-center justify-center shrink-0 cursor-pointer"
+          >
+            <X className="w-4 h-4" />
+          </button>
+        </div>
+      )}
+
+      {/* Selected Media Attachment Preview (light iOS variant) */}
       {selectedFile && selectedMediaType && (
         <MediaAttachmentPreview
           file={selectedFile}
@@ -216,68 +260,93 @@ export const MessageComposer: React.FC<MessageComposerProps> = ({
           onToggleAllowSave={setAllowRecipientSave}
           onRemove={handleRemoveAttachment}
           disabled={isSending || isUploadingMedia}
+          variant="light"
         />
       )}
 
-      <div className="flex items-end gap-2 px-3">
-        {/* Attachment Button */}
-        <button
-          id="btn-attach-media"
-          type="button"
-          onClick={() => fileInputRef.current?.click()}
-          disabled={disabled || isSending || isUploadingMedia || selectedFile !== null}
-          aria-label="Attach media"
-          className="w-10 h-10 rounded-xl bg-stone-900 hover:bg-stone-800 text-stone-400 hover:text-stone-200 flex items-center justify-center transition-colors disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer shrink-0 border border-stone-800"
-        >
-          <Paperclip className="w-4 h-4" />
-        </button>
+      {isRecordingVoice ? (
+        <FeedVoiceRecorder
+          onRecorded={handleVoiceRecorded}
+          onCancel={() => setIsRecordingVoice(false)}
+          onError={(msg) => setValidationError(msg)}
+        />
+      ) : (
+        <div className="flex items-end gap-2">
+          {/* Attachment Button */}
+          <button
+            id="btn-attach-media"
+            type="button"
+            onClick={() => fileInputRef.current?.click()}
+            disabled={disabled || isSending || isUploadingMedia || selectedFile !== null}
+            aria-label="Attach media"
+            className="w-9 h-9 rounded-full bg-white ring-[0.5px] ring-black/[0.08] shadow-[0_1px_3px_rgba(0,0,0,0.04)] hover:bg-neutral-50 text-neutral-700 flex items-center justify-center transition-all disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer shrink-0 active:scale-95"
+          >
+            <Plus className="w-5 h-5 stroke-[2]" />
+          </button>
 
-        {/* Text Area Input */}
-        <div className="flex-1 min-w-0 relative rounded-2xl bg-stone-900 border border-stone-800 focus-within:border-stone-700 transition-colors">
-          <textarea
-            ref={textareaRef}
-            id="message-input-textarea"
-            rows={1}
-            value={text}
-            onChange={(e) => {
-              const val = e.target.value;
-              setText(val);
-              storeConversationDraft(conversationId, val);
-              if (validationError) setValidationError(null);
-            }}
-            onKeyDown={handleKeyDown}
-            disabled={disabled || isSending || isUploadingMedia}
-            placeholder={selectedFile ? 'Add a caption (optional)...' : 'Write a message...'}
-            className="w-full px-3.5 py-2.5 bg-transparent text-xs sm:text-sm text-stone-100 placeholder:text-stone-500 focus:outline-none resize-none max-h-32 disabled:opacity-50"
-          />
+          {/* Rounded iOS Input Field */}
+          <div className="flex-1 min-w-0 relative rounded-[20px] bg-white ring-[0.5px] ring-black/[0.08] shadow-[0_1px_3px_rgba(0,0,0,0.04)] focus-within:ring-[#007AFF]/45 transition-all">
+            <textarea
+              ref={textareaRef}
+              id="message-input-textarea"
+              rows={1}
+              value={text}
+              onChange={(e) => {
+                const val = e.target.value;
+                setText(val);
+                storeConversationDraft(conversationId, val);
+                if (validationError) setValidationError(null);
+              }}
+              onKeyDown={handleKeyDown}
+              disabled={disabled || isSending || isUploadingMedia}
+              placeholder={selectedFile ? 'Add a caption...' : 'Message'}
+              className="w-full px-3.5 py-2 bg-transparent text-[15px] text-neutral-900 placeholder:text-neutral-400 focus:outline-none resize-none max-h-32 leading-snug disabled:opacity-50"
+            />
 
-          {isNearLimit && (
-            <div
-              className={`absolute right-3 bottom-1.5 text-[10px] font-mono ${
-                isOverLimit ? 'text-rose-400 font-bold' : 'text-stone-400'
-              }`}
+            {isNearLimit && (
+              <div
+                className={`absolute right-3 bottom-1.5 text-[10px] tabular-nums ${
+                  isOverLimit ? 'text-[#FF3B30] font-semibold' : 'text-neutral-400'
+                }`}
+              >
+                {remainingChars}
+              </div>
+            )}
+          </div>
+
+          {/* Right Action: Mic when empty & no attachment, Send (#007AFF) otherwise */}
+          {hasContent ? (
+            <button
+              id="btn-send-message"
+              type="button"
+              onClick={handleSubmit}
+              disabled={!canSend}
+              aria-label="Send message"
+              className="w-9 h-9 rounded-full bg-[#007AFF] hover:bg-[#0066D6] text-white flex items-center justify-center transition-all disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer shrink-0 shadow-sm active:scale-95"
             >
-              {remainingChars}
-            </div>
+              {isUploadingMedia ? (
+                <div className="w-4 h-4 border-2 border-white/40 border-t-white rounded-full animate-spin" />
+              ) : (
+                <ArrowUp className="w-5 h-5 stroke-[2.3]" />
+              )}
+            </button>
+          ) : (
+            <button
+              id="btn-record-voice-note"
+              type="button"
+              onClick={() => {
+                setValidationError(null);
+                setIsRecordingVoice(true);
+              }}
+              disabled={disabled || isSending || isUploadingMedia}
+              aria-label="Record voice note"
+              className="w-9 h-9 rounded-full bg-white ring-[0.5px] ring-black/[0.08] shadow-[0_1px_3px_rgba(0,0,0,0.04)] hover:bg-neutral-50 text-neutral-700 hover:text-[#007AFF] flex items-center justify-center transition-all disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer shrink-0 active:scale-95"
+            >
+              <Mic className="w-[18px] h-[18px] stroke-[2]" />
+            </button>
           )}
         </div>
-
-        {/* Send Button */}
-        <button
-          id="btn-send-message"
-          type="button"
-          onClick={handleSubmit}
-          disabled={!canSend}
-          aria-label="Send message"
-          className="w-10 h-10 rounded-xl bg-stone-100 hover:bg-white text-stone-950 flex items-center justify-center transition-all disabled:opacity-30 disabled:cursor-not-allowed cursor-pointer shrink-0 shadow-sm active:scale-95"
-        >
-          {isUploadingMedia ? (
-            <div className="w-4 h-4 border-2 border-stone-950 border-t-transparent rounded-full animate-spin" />
-          ) : (
-            <Send className="w-4 h-4 translate-x-[1px]" />
-          )}
-        </button>
-      </div>
+      )}
     </footer>
   );
 };
