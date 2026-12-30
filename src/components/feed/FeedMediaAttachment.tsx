@@ -181,6 +181,80 @@ export const FeedMediaAttachment: React.FC<FeedMediaAttachmentProps> = ({
     );
   }
 
+  if (mediaType === 'video') {
+    return (
+      <>
+        <button
+          type="button"
+          onClick={(e) => {
+            e.stopPropagation();
+            setLightboxOpen(true);
+          }}
+          className={`relative block overflow-hidden rounded-2xl border border-black/[0.06] bg-neutral-900 cursor-pointer text-left focus:outline-none focus:ring-2 focus:ring-[#007AFF]/40 ${
+            compact ? 'w-[168px] h-28' : 'w-full max-h-80 aspect-video'
+          }`}
+          aria-label="Play video"
+        >
+          <video
+            src={url}
+            preload="metadata"
+            muted
+            playsInline
+            className="w-full h-full object-cover"
+          />
+          <span className="absolute inset-0 bg-black/20 flex items-center justify-center">
+            <span className="w-11 h-11 rounded-full bg-white/90 text-neutral-900 flex items-center justify-center shadow-lg">
+              <Play className="w-5 h-5 fill-current ml-0.5" />
+            </span>
+          </span>
+          {durationSeconds ? (
+            <span className="absolute bottom-2 right-2 px-1.5 py-0.5 rounded-md bg-black/60 backdrop-blur-sm text-[10px] font-semibold text-white tabular-nums">
+              {formatFeedDuration(durationSeconds)}
+            </span>
+          ) : null}
+        </button>
+
+        {lightboxOpen &&
+          typeof document !== 'undefined' &&
+          createPortal(
+            <div
+              role="dialog"
+              aria-modal="true"
+              onClick={(e) => {
+                e.stopPropagation();
+                setLightboxOpen(false);
+              }}
+              onPointerDown={(e) => e.stopPropagation()}
+              onPointerUp={(e) => e.stopPropagation()}
+              onContextMenu={(e) => e.stopPropagation()}
+              className="fixed inset-0 z-[120] bg-black/92 backdrop-blur-md flex flex-col items-center justify-center p-4"
+            >
+              <button
+                type="button"
+                onClick={(e) => {
+                  e.stopPropagation();
+                  setLightboxOpen(false);
+                }}
+                aria-label="Close video"
+                className="absolute top-[max(1rem,env(safe-area-inset-top,0px))] right-4 w-10 h-10 rounded-full bg-white/15 hover:bg-white/25 text-white flex items-center justify-center backdrop-blur-md cursor-pointer transition-colors"
+              >
+                <X className="w-5 h-5" />
+              </button>
+              <video
+                src={url}
+                controls
+                autoPlay
+                playsInline
+                onClick={(e) => e.stopPropagation()}
+                className="max-w-full max-h-[82vh] rounded-2xl shadow-2xl bg-black"
+              />
+            </div>,
+            document.body
+          )}
+      </>
+    );
+  }
+
   return (
     <>
       <button

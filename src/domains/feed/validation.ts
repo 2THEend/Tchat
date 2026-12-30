@@ -7,11 +7,13 @@ import { FeedMediaType, FeedReportReason } from './types';
 export const MIN_FEED_POST_LENGTH = 1;
 export const MAX_FEED_POST_LENGTH = 500;
 export const MAX_FEED_REPLY_LENGTH = 500;
+export const MAX_FEED_YOURS_POSTS_PER_DAY = 5;
 export const MAX_FEED_DISCOVER_POSTS_PER_DAY = 2;
 export const MAX_FEED_AUDIO_SECONDS = 60;
-export const MAX_FEED_MEDIA_BYTES = 15 * 1024 * 1024; // 15 MB
+export const MAX_FEED_VIDEO_SECONDS = 60;
+export const MAX_FEED_MEDIA_BYTES = 25 * 1024 * 1024; // 25 MB
 
-export const FEED_QUICK_REACTIONS = ['❤️', '👍', '😂', '😮', '👏', '✨'] as const;
+export const FEED_QUICK_REACTIONS = ['❤️', '😂', '😭', '👍', '🔥', '😮'] as const;
 
 export const FEED_REPORT_REASONS: Array<{ value: FeedReportReason; label: string }> = [
   { value: 'harassment', label: 'Harassment or personal attack' },
@@ -26,6 +28,12 @@ export const FEED_IMAGE_MIME_TYPES = new Set([
   'image/png',
   'image/webp',
   'image/gif',
+]);
+
+export const FEED_VIDEO_MIME_TYPES = new Set([
+  'video/mp4',
+  'video/webm',
+  'video/quicktime',
 ]);
 
 export const FEED_AUDIO_MIME_TYPES = new Set([
@@ -77,6 +85,7 @@ export function detectFeedMediaType(file: File): FeedMediaType | null {
   const mime = (file.type || '').toLowerCase();
   if (mime === 'image/gif') return 'gif';
   if (FEED_IMAGE_MIME_TYPES.has(mime)) return 'image';
+  if (FEED_VIDEO_MIME_TYPES.has(mime)) return 'video';
   if (FEED_AUDIO_MIME_TYPES.has(mime)) return 'audio';
   return null;
 }
@@ -90,14 +99,14 @@ export function validateFeedMediaFile(file: File): {
   if (!mediaType) {
     return {
       isValid: false,
-      error: 'Choose a JPG, PNG, WebP, GIF, or audio clip.',
+      error: 'Choose a photo, GIF, short video, or voice note.',
     };
   }
 
   if (file.size > MAX_FEED_MEDIA_BYTES) {
     return {
       isValid: false,
-      error: 'Attachments must be 15 MB or smaller.',
+      error: 'Attachments must be 25 MB or smaller.',
     };
   }
 

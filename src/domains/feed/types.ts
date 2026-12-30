@@ -5,7 +5,7 @@
 
 export type FeedAudience = 'yours' | 'discover';
 
-export type FeedMediaType = 'image' | 'gif' | 'audio';
+export type FeedMediaType = 'image' | 'gif' | 'video' | 'audio';
 
 export type FeedReportReason =
   | 'harassment'
@@ -75,6 +75,15 @@ export interface FeedDiscoverQuota {
   used_today: number;
   max_per_day: number;
   remaining: number;
+}
+
+export interface FeedQuotas {
+  yours_used: number;
+  yours_max: number;
+  yours_remaining: number;
+  discover_used: number;
+  discover_max: number;
+  discover_remaining: number;
 }
 
 export interface FeedServiceResult<T> {

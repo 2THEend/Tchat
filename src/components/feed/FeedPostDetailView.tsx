@@ -29,6 +29,7 @@ import {
   formatFeedTime,
   getFeedInitials,
   MAX_FEED_REPLY_LENGTH,
+  MAX_FEED_VIDEO_SECONDS,
   validateFeedMediaFile,
 } from '../../domains/feed/validation';
 import { FeedPostCard } from './FeedPostCard';
@@ -186,6 +187,40 @@ export const FeedPostDetailView: React.FC<FeedPostDetailViewProps> = ({
       return;
     }
 
+    if (check.mediaType === 'video') {
+      const previewUrl = URL.createObjectURL(file);
+      const tempVideo = document.createElement('video');
+      tempVideo.preload = 'metadata';
+      tempVideo.src = previewUrl;
+      tempVideo.onloadedmetadata = () => {
+        if (Number.isFinite(tempVideo.duration) && tempVideo.duration > MAX_FEED_VIDEO_SECONDS) {
+          URL.revokeObjectURL(previewUrl);
+          setComposerError(`Videos must be ${MAX_FEED_VIDEO_SECONDS} seconds or shorter.`);
+          return;
+        }
+        clearMedia();
+        setMedia({
+          file,
+          mediaType: 'video',
+          mimeType: file.type || 'video/mp4',
+          previewUrl,
+          durationSeconds: Math.max(1, Math.round(tempVideo.duration || 1)),
+          sizeBytes: file.size,
+        });
+      };
+      tempVideo.onerror = () => {
+        clearMedia();
+        setMedia({
+          file,
+          mediaType: 'video',
+          mimeType: file.type || 'video/mp4',
+          previewUrl,
+          sizeBytes: file.size,
+        });
+      };
+      return;
+    }
+
     clearMedia();
     setMedia({
       file,
@@ -332,7 +367,7 @@ export const FeedPostDetailView: React.FC<FeedPostDetailViewProps> = ({
           <>
             <div className="fixed inset-0 z-[105]" onClick={() => setHeaderMenuOpen(false)} />
             <div className="fixed top-[max(3.75rem,calc(env(safe-area-inset-top,0px)+3rem))] right-4 z-[106] w-48 rounded-2xl bg-white/95 backdrop-blur-xl border border-black/[0.08] shadow-xl overflow-hidden divide-y divide-black/[0.05]">
-              {!isPostMine && onMessageAuthor && (
+              {!isPostMine && post.audience === 'yours' && onMessageAuthor && (
                 <button
                   type="button"
                   onClick={() => {
@@ -342,7 +377,7 @@ export const FeedPostDetailView: React.FC<FeedPostDetailViewProps> = ({
                   className="w-full px-3.5 py-2.5 text-[14px] text-neutral-900 hover:bg-neutral-100 flex items-center gap-2.5 cursor-pointer"
                 >
                   <Send className="w-4 h-4 text-[#007AFF]" />
-                  <span>Message privately</span>
+                  <span>Reply privately</span>
                 </button>
               )}
               {!isPostMine && (
@@ -421,7 +456,7 @@ export const FeedPostDetailView: React.FC<FeedPostDetailViewProps> = ({
               </p>
               {post.allow_replies && (
                 <p className="text-[12px] text-neutral-500">
-                  Start the conversation below. You can add one photo, GIF, or voice note.
+                  Start the conversation below. You can share one photo, video, GIF, or voice note.
                 </p>
               )}
             </div>
@@ -661,7 +696,7 @@ export const FeedPostDetailView: React.FC<FeedPostDetailViewProps> = ({
             <input
               ref={fileInputRef}
               type="file"
-              accept="image/jpeg,image/png,image/webp,image/gif"
+              accept="image/jpeg,image/png,image/webp,image/gif,video/mp4,video/webm,video/quicktime"
               onChange={handleFileChange}
               className="hidden"
             />
@@ -669,7 +704,7 @@ export const FeedPostDetailView: React.FC<FeedPostDetailViewProps> = ({
               type="button"
               disabled={hasUsedMediaReply || Boolean(media) || isRecording}
               onClick={() => fileInputRef.current?.click()}
-              aria-label="Attach photo or GIF"
+              aria-label="Attach photo, video, or GIF"
               className="w-9 h-9 rounded-full ios-glass flex items-center justify-center text-neutral-700 disabled:opacity-35 shrink-0 cursor-pointer active:scale-95"
             >
               <ImageIcon className="w-4 h-4" />

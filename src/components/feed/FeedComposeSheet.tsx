@@ -1,15 +1,17 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { Image as ImageIcon, Mic, X, Sparkles } from 'lucide-react';
+import { Image as ImageIcon, Mic, X } from 'lucide-react';
 import {
   FeedAudience,
-  FeedDiscoverQuota,
   FeedMediaDraft,
+  FeedQuotas,
 } from '../../domains/feed/types';
-import { createFeedPost, getFeedDiscoverQuota } from '../../domains/feed/feedService';
+import { createFeedPost, getFeedQuotas } from '../../domains/feed/feedService';
 import {
   MAX_FEED_DISCOVER_POSTS_PER_DAY,
   MAX_FEED_POST_LENGTH,
+  MAX_FEED_VIDEO_SECONDS,
+  MAX_FEED_YOURS_POSTS_PER_DAY,
   validateFeedMediaFile,
 } from '../../domains/feed/validation';
 import { FeedMediaAttachment } from './FeedMediaAttachment';
@@ -33,14 +35,18 @@ export const FeedComposeSheet: React.FC<FeedComposeSheetProps> = ({
   const [audience, setAudience] = useState<FeedAudience>(initialAudience);
   const [content, setContent] = useState<string>('');
   const [allowReplies, setAllowReplies] = useState<boolean>(true);
+  const [alsoShareToDiscover, setAlsoShareToDiscover] = useState<boolean>(false);
   const [media, setMedia] = useState<FeedMediaDraft | null>(null);
   const [isRecording, setIsRecording] = useState<boolean>(false);
   const [isPublishing, setIsPublishing] = useState<boolean>(false);
   const [error, setError] = useState<string | null>(null);
-  const [quota, setQuota] = useState<FeedDiscoverQuota>({
-    used_today: 0,
-    max_per_day: MAX_FEED_DISCOVER_POSTS_PER_DAY,
-    remaining: MAX_FEED_DISCOVER_POSTS_PER_DAY,
+  const [quotas, setQuotas] = useState<FeedQuotas>({
+    yours_used: 0,
+    yours_max: MAX_FEED_YOURS_POSTS_PER_DAY,
+    yours_remaining: MAX_FEED_YOURS_POSTS_PER_DAY,
+    discover_used: 0,
+    discover_max: MAX_FEED_DISCOVER_POSTS_PER_DAY,
+    discover_remaining: MAX_FEED_DISCOVER_POSTS_PER_DAY,
   });
 
   const fileInputRef = useRef<HTMLInputElement | null>(null);
@@ -51,6 +57,7 @@ export const FeedComposeSheet: React.FC<FeedComposeSheetProps> = ({
     setAudience(initialAudience);
     setContent('');
     setAllowReplies(true);
+    setAlsoShareToDiscover(false);
     setIsRecording(false);
     setError(null);
     setMedia((prev) => {
@@ -58,8 +65,8 @@ export const FeedComposeSheet: React.FC<FeedComposeSheetProps> = ({
       return null;
     });
 
-    getFeedDiscoverQuota().then((res) => {
-      if (res.data) setQuota(res.data);
+    getFeedQuotas().then((res) => {
+      if (res.data) setQuotas(res.data);
     });
 
     const t = window.setTimeout(() => textareaRef.current?.focus(), 120);
@@ -94,8 +101,41 @@ export const FeedComposeSheet: React.FC<FeedComposeSheetProps> = ({
       return;
     }
 
+    if (check.mediaType === 'video') {
+      const previewUrl = URL.createObjectURL(file);
+      const tempVideo = document.createElement('video');
+      tempVideo.preload = 'metadata';
+      tempVideo.src = previewUrl;
+      tempVideo.onloadedmetadata = () => {
+        if (Number.isFinite(tempVideo.duration) && tempVideo.duration > MAX_FEED_VIDEO_SECONDS) {
+          URL.revokeObjectURL(previewUrl);
+          setError(`Videos must be ${MAX_FEED_VIDEO_SECONDS} seconds or shorter.`);
+          return;
+        }
+        clearMedia();
+        setMedia({
+          file,
+          mediaType: 'video',
+          mimeType: file.type || 'video/mp4',
+          previewUrl,
+          durationSeconds: Math.max(1, Math.round(tempVideo.duration || 1)),
+          sizeBytes: file.size,
+        });
+      };
+      tempVideo.onerror = () => {
+        clearMedia();
+        setMedia({
+          file,
+          mediaType: 'video',
+          mimeType: file.type || 'video/mp4',
+          previewUrl,
+          sizeBytes: file.size,
+        });
+      };
+      return;
+    }
+
     if (check.mediaType === 'audio') {
-      // Allow uploaded short audio clips too
       const previewUrl = URL.createObjectURL(file);
       const tempAudio = new Audio(previewUrl);
       tempAudio.onloadedmetadata = () => {
@@ -137,11 +177,23 @@ export const FeedComposeSheet: React.FC<FeedComposeSheetProps> = ({
     });
   };
 
-  const discoverLimitReached = audience === 'discover' && quota.remaining <= 0;
+  const limitReached =
+    audience === 'discover' ? quotas.discover_remaining <= 0 : quotas.yours_remaining <= 0;
+  const remainingText =
+    audience === 'discover'
+      ? quotas.discover_remaining > 0
+        ? `${quotas.discover_remaining} left today`
+        : `${quotas.discover_used}/${quotas.discover_max} used`
+      : quotas.yours_remaining > 0
+      ? `${quotas.yours_remaining} left today`
+      : `${quotas.yours_used}/${quotas.yours_max} used`;
+
+  const canAlsoDiscover = audience === 'yours' && quotas.discover_remaining > 0;
+
   const canPost =
     !isPublishing &&
     !isRecording &&
-    !discoverLimitReached &&
+    !limitReached &&
     content.length <= MAX_FEED_POST_LENGTH &&
     (content.trim().length > 0 || Boolean(media));
 
@@ -162,6 +214,22 @@ export const FeedComposeSheet: React.FC<FeedComposeSheetProps> = ({
       if (res.error) {
         setError(res.error);
         return;
+      }
+
+      // If user opted in on Yours, post a separate independent copy to Discover
+      if (audience === 'yours' && alsoShareToDiscover && quotas.discover_remaining > 0) {
+        const discoverRes = await createFeedPost({
+          userId,
+          content,
+          audience: 'discover',
+          allowReplies,
+          media,
+        });
+        if (discoverRes.error) {
+          setError(`Posted to Yours, but couldn't share to Discover: ${discoverRes.error}`);
+          onPublished('yours');
+          return;
+        }
       }
 
       clearMedia();
@@ -241,6 +309,7 @@ export const FeedComposeSheet: React.FC<FeedComposeSheetProps> = ({
                 type="button"
                 onClick={() => {
                   setAudience('discover');
+                  setAlsoShareToDiscover(false);
                   setError(null);
                 }}
                 className={`h-8 rounded-full text-[13px] font-semibold transition-all cursor-pointer ${
@@ -255,20 +324,16 @@ export const FeedComposeSheet: React.FC<FeedComposeSheetProps> = ({
             <p className="text-[12px] text-neutral-500 px-2 flex items-center justify-between gap-2">
               <span>
                 {audience === 'yours'
-                  ? 'Visible only to you and your connections · 24h'
-                  : 'Open to everyone · Disappears in 24h'}
+                  ? 'Connections only · No view counts'
+                  : 'Public · Disappears in 24h'}
               </span>
-              {audience === 'discover' && (
-                <span
-                  className={`tabular-nums shrink-0 font-medium ${
-                    discoverLimitReached ? 'text-[#FF3B30]' : 'text-neutral-500'
-                  }`}
-                >
-                  {quota.remaining > 0
-                    ? `${quota.remaining} left today`
-                    : `${quota.used_today}/${quota.max_per_day} used`}
-                </span>
-              )}
+              <span
+                className={`tabular-nums shrink-0 font-medium ${
+                  limitReached ? 'text-[#FF3B30]' : 'text-neutral-500'
+                }`}
+              >
+                {remainingText}
+              </span>
             </p>
           </div>
 
@@ -286,8 +351,8 @@ export const FeedComposeSheet: React.FC<FeedComposeSheetProps> = ({
               }}
               placeholder={
                 audience === 'yours'
-                  ? 'Share a moment with your people...'
-                  : 'Start a calm thought, question, or spark...'
+                  ? 'Share something with your connections...'
+                  : 'Start a conversation or share a thought...'
               }
               className="w-full bg-transparent text-[15px] text-neutral-900 placeholder:text-neutral-400 leading-relaxed focus:outline-none resize-none"
             />
@@ -328,7 +393,7 @@ export const FeedComposeSheet: React.FC<FeedComposeSheetProps> = ({
                 <input
                   ref={fileInputRef}
                   type="file"
-                  accept="image/jpeg,image/png,image/webp,image/gif"
+                  accept="image/jpeg,image/png,image/webp,image/gif,video/mp4,video/webm,video/quicktime"
                   onChange={handleFileChange}
                   className="hidden"
                 />
@@ -339,7 +404,7 @@ export const FeedComposeSheet: React.FC<FeedComposeSheetProps> = ({
                   className="h-8 px-3 rounded-full bg-neutral-100 hover:bg-neutral-200/80 text-neutral-700 text-xs font-medium inline-flex items-center gap-1.5 disabled:opacity-40 cursor-pointer transition-colors"
                 >
                   <ImageIcon className="w-3.5 h-3.5" />
-                  <span>Photo / GIF</span>
+                  <span>Photo / Video</span>
                 </button>
                 <button
                   type="button"
@@ -367,36 +432,68 @@ export const FeedComposeSheet: React.FC<FeedComposeSheetProps> = ({
             </div>
           </div>
 
-          <p className="text-[12px] text-neutral-500 px-2 flex items-center gap-1.5">
-            <Sparkles className="w-3.5 h-3.5 text-neutral-400 shrink-0" />
-            <span>Up to 1 photo, GIF, or 60s voice note per post.</span>
+          <p className="text-[12px] text-neutral-500 px-2">
+            One photo, GIF, short video, or voice note per post (up to 60s).
           </p>
 
-          {/* Allow Replies Toggle */}
-          <div className="rounded-2xl bg-white border border-black/[0.05] shadow-[0_1px_6px_rgba(0,0,0,0.03)] px-4 py-3 flex items-center justify-between gap-3">
-            <div>
-              <div className="text-[14px] font-medium text-neutral-900">
-                Allow replies
+          {/* Grouped Settings Tile */}
+          <div className="rounded-2xl bg-white border border-black/[0.05] shadow-[0_1px_6px_rgba(0,0,0,0.03)] divide-y divide-black/[0.05] overflow-hidden">
+            <div className="px-4 py-3 flex items-center justify-between gap-3">
+              <div>
+                <div className="text-[14px] font-medium text-neutral-900">
+                  Allow replies
+                </div>
+                <div className="text-[12px] text-neutral-500">
+                  Turn off to share without replies.
+                </div>
               </div>
-              <div className="text-[12px] text-neutral-500">
-                Turn off to share without starting a chat.
-              </div>
-            </div>
-            <button
-              type="button"
-              role="switch"
-              aria-checked={allowReplies}
-              onClick={() => setAllowReplies((v) => !v)}
-              className={`w-[51px] h-[31px] rounded-full p-0.5 transition-colors shrink-0 cursor-pointer ${
-                allowReplies ? 'bg-[#34C759]' : 'bg-black/[0.14]'
-              }`}
-            >
-              <span
-                className={`block w-[27px] h-[27px] rounded-full bg-white shadow-sm transition-transform ${
-                  allowReplies ? 'translate-x-5' : 'translate-x-0'
+              <button
+                type="button"
+                role="switch"
+                aria-checked={allowReplies}
+                onClick={() => setAllowReplies((v) => !v)}
+                className={`w-[51px] h-[31px] rounded-full p-0.5 transition-colors shrink-0 cursor-pointer ${
+                  allowReplies ? 'bg-[#34C759]' : 'bg-black/[0.14]'
                 }`}
-              />
-            </button>
+              >
+                <span
+                  className={`block w-[27px] h-[27px] rounded-full bg-white shadow-sm transition-transform ${
+                    allowReplies ? 'translate-x-5' : 'translate-x-0'
+                  }`}
+                />
+              </button>
+            </div>
+
+            {audience === 'yours' && (
+              <div className="px-4 py-3 flex items-center justify-between gap-3">
+                <div>
+                  <div className="text-[14px] font-medium text-neutral-900">
+                    Also share to Discover
+                  </div>
+                  <div className="text-[12px] text-neutral-500">
+                    {canAlsoDiscover
+                      ? `Posts a separate public copy (${quotas.discover_remaining} left today).`
+                      : 'Daily Discover limit reached (2/2).'}
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  role="switch"
+                  disabled={!canAlsoDiscover}
+                  aria-checked={alsoShareToDiscover && canAlsoDiscover}
+                  onClick={() => setAlsoShareToDiscover((v) => !v)}
+                  className={`w-[51px] h-[31px] rounded-full p-0.5 transition-colors shrink-0 cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed ${
+                    alsoShareToDiscover && canAlsoDiscover ? 'bg-[#007AFF]' : 'bg-black/[0.14]'
+                  }`}
+                >
+                  <span
+                    className={`block w-[27px] h-[27px] rounded-full bg-white shadow-sm transition-transform ${
+                      alsoShareToDiscover && canAlsoDiscover ? 'translate-x-5' : 'translate-x-0'
+                    }`}
+                  />
+                </button>
+              </div>
+            )}
           </div>
 
           {error && (

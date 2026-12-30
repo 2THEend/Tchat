@@ -10,6 +10,7 @@ import {
   FeedAudience,
   FeedDiscoverQuota,
   FeedMediaDraft,
+  FeedQuotas,
   FeedReactionSummary,
   FeedReportReason,
   FeedServiceResult,
@@ -18,6 +19,7 @@ import {
 } from './types';
 import {
   MAX_FEED_DISCOVER_POSTS_PER_DAY,
+  MAX_FEED_YOURS_POSTS_PER_DAY,
   validateFeedMediaFile,
   validateFeedPostContent,
 } from './validation';
@@ -107,6 +109,9 @@ function extensionForMime(mime: string): string {
   if (lower.includes('png')) return 'png';
   if (lower.includes('webp')) return 'webp';
   if (lower.includes('jpeg') || lower.includes('jpg')) return 'jpg';
+  if (lower.includes('quicktime')) return 'mov';
+  if (lower.includes('video/mp4')) return 'mp4';
+  if (lower.includes('video/webm')) return 'webm';
   if (lower.includes('webm')) return 'webm';
   if (lower.includes('ogg')) return 'ogg';
   if (lower.includes('wav')) return 'wav';
@@ -246,6 +251,53 @@ export async function getFeedDiscoverQuota(): Promise<FeedServiceResult<FeedDisc
   }
 }
 
+export async function getFeedQuotas(): Promise<FeedServiceResult<FeedQuotas>> {
+  const fallback: FeedQuotas = {
+    yours_used: 0,
+    yours_max: MAX_FEED_YOURS_POSTS_PER_DAY,
+    yours_remaining: MAX_FEED_YOURS_POSTS_PER_DAY,
+    discover_used: 0,
+    discover_max: MAX_FEED_DISCOVER_POSTS_PER_DAY,
+    discover_remaining: MAX_FEED_DISCOVER_POSTS_PER_DAY,
+  };
+
+  if (!supabase) return { data: fallback };
+
+  try {
+    const { data, error } = await supabase.rpc('get_feed_quotas');
+    if (error) {
+      if (isV2SignatureMissing(error)) {
+        const legacyDiscover = await getFeedDiscoverQuota();
+        return {
+          data: {
+            ...fallback,
+            discover_used: legacyDiscover.data?.used_today ?? 0,
+            discover_remaining: legacyDiscover.data?.remaining ?? MAX_FEED_DISCOVER_POSTS_PER_DAY,
+          },
+          isV2Pending: true,
+        };
+      }
+      return { data: fallback, error: error.message };
+    }
+
+    const row = Array.isArray(data) ? data[0] : data;
+    if (!row) return { data: fallback };
+
+    return {
+      data: {
+        yours_used: Number(row.yours_used) || 0,
+        yours_max: Number(row.yours_max) || MAX_FEED_YOURS_POSTS_PER_DAY,
+        yours_remaining: Number(row.yours_remaining) ?? MAX_FEED_YOURS_POSTS_PER_DAY,
+        discover_used: Number(row.discover_used) || 0,
+        discover_max: Number(row.discover_max) || MAX_FEED_DISCOVER_POSTS_PER_DAY,
+        discover_remaining: Number(row.discover_remaining) ?? MAX_FEED_DISCOVER_POSTS_PER_DAY,
+      },
+    };
+  } catch (err: any) {
+    return { data: fallback, error: err?.message };
+  }
+}
+
 export async function getActiveFeedPosts(
   audience: FeedAudience
 ): Promise<FeedServiceResult<TchatFeedPost[]>> {
@@ -260,18 +312,23 @@ export async function getActiveFeedPosts(
 
     if (error) {
       if (isV2SignatureMissing(error)) {
-        // Graceful fallback to legacy 0-arg RPC so existing posts stay visible
         const legacy = await supabase.rpc('get_active_feed_posts');
         if (legacy.error) {
           return { data: [], error: legacy.error.message, isV2Pending: true };
         }
-        const mapped = (legacy.data || []).map(mapPostRow);
+        const mapped = (legacy.data || [])
+          .map(mapPostRow)
+          .filter((p: TchatFeedPost) => p.audience === audience);
         return { data: mapped, isV2Pending: true };
       }
       return { data: [], error: error.message };
     }
 
-    return { data: (data || []).map(mapPostRow) };
+    // Strict audience separation guard (matches v2.1 SQL contract)
+    const mapped = (data || [])
+      .map(mapPostRow)
+      .filter((p: TchatFeedPost) => p.audience === audience);
+    return { data: mapped };
   } catch (err: any) {
     return { data: [], error: err?.message || 'Failed to load feed.' };
   }

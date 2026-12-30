@@ -1,5 +1,5 @@
 import { useState, useEffect, useCallback, useRef } from 'react';
-import { Loader2, Database, RotateCcw, RotateCw, ShieldAlert, LogOut, Search, CircleDot, Settings, ChevronLeft } from 'lucide-react';
+import { Loader2, Database, RotateCcw, ShieldAlert, LogOut, Search, CircleDot, Settings, ChevronLeft } from 'lucide-react';
 import { User, Session } from '@supabase/supabase-js';
 import { supabase } from '../../lib/supabase';
 import { NavigationPlace } from '../../types/navigation';
@@ -94,8 +94,7 @@ export function AppShell() {
   const [historyDrawerSearchFocused, setHistoryDrawerSearchFocused] = useState<boolean>(false);
   const [feedAudience, setFeedAudience] = useState<FeedAudience>('yours');
   const [isFeedComposeOpen, setIsFeedComposeOpen] = useState<boolean>(false);
-  const [feedRefreshSignal, setFeedRefreshSignal] = useState<number>(0);
-  const [isFeedRefreshing, setIsFeedRefreshing] = useState<boolean>(false);
+  const [isFeedSearchOpen, setIsFeedSearchOpen] = useState<boolean>(false);
   const [activeFeedPost, setActiveFeedPost] = useState<TchatFeedPost | null>(null);
 
   const openHistoryDrawer = useCallback((tab: HistoryDrawerTab = 'chats', focusSearch = false) => {
@@ -1099,15 +1098,14 @@ export function AppShell() {
               )}
               {currentPlace === 'feed' && (
                 <button
-                  id="btn-refresh-feed"
+                  id="btn-feed-search"
                   type="button"
-                  onClick={() => setFeedRefreshSignal((n) => n + 1)}
-                  disabled={isFeedRefreshing}
-                  aria-label="Refresh feed"
-                  title="Refresh"
-                  className="w-10 h-10 rounded-full ios-glass flex items-center justify-center text-neutral-900 transition-transform cursor-pointer active:scale-95 disabled:opacity-50"
+                  onClick={() => setIsFeedSearchOpen((v) => !v)}
+                  aria-label="Search feed"
+                  title="Search feed"
+                  className="w-10 h-10 rounded-full ios-glass flex items-center justify-center text-neutral-900 transition-transform cursor-pointer active:scale-95"
                 >
-                  <RotateCw className={`w-[17px] h-[17px] stroke-[2] ${isFeedRefreshing ? 'animate-spin' : ''}`} />
+                  <Search className="w-[17px] h-[17px] stroke-[2]" />
                 </button>
               )}
               {currentPlace === 'profile' && (
@@ -1275,19 +1273,22 @@ export function AppShell() {
               post={activeFeedPost}
               currentUserId={user.id}
               onBack={() => setActiveFeedPost(null)}
-              onMessageAuthor={(post) => {
-                setActiveFeedPost(null);
-                handleOpenConversationFromConnection(post.author_id, {
-                  id: post.author_id,
-                  username: post.author_username,
-                  display_name: post.author_display_name,
-                  avatar_url: post.author_avatar_url,
-                });
-              }}
+              onMessageAuthor={
+                activeFeedPost.audience === 'yours'
+                  ? (post) => {
+                      setActiveFeedPost(null);
+                      handleOpenConversationFromConnection(post.author_id, {
+                        id: post.author_id,
+                        username: post.author_username,
+                        display_name: post.author_display_name,
+                        avatar_url: post.author_avatar_url,
+                      });
+                    }
+                  : undefined
+              }
               onPostUpdated={(updated) => setActiveFeedPost(updated)}
               onPostDeleted={() => {
                 setActiveFeedPost(null);
-                setFeedRefreshSignal((n) => n + 1);
               }}
             />
           )}
@@ -1300,8 +1301,8 @@ export function AppShell() {
               isComposeOpen={isFeedComposeOpen}
               onCloseCompose={() => setIsFeedComposeOpen(false)}
               onOpenCompose={() => setIsFeedComposeOpen(true)}
-              refreshSignal={feedRefreshSignal}
-              onRefreshingChange={setIsFeedRefreshing}
+              isSearchOpen={isFeedSearchOpen}
+              onCloseSearch={() => setIsFeedSearchOpen(false)}
               onSelectPost={(post) => setActiveFeedPost(post)}
               onMessageAuthor={(post) => {
                 handleOpenConversationFromConnection(post.author_id, {
@@ -1470,6 +1471,7 @@ export function AppShell() {
             onSelectPlace={(place) => {
               handleCloseConversation();
               setActiveFeedPost(null);
+              setIsFeedSearchOpen(false);
               setIsViewingConnections(false);
               setIsCreatingGroup(false);
               setViewingGroup(null);

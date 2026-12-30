@@ -29,21 +29,24 @@ function HomeGlyph({ active }: { active: boolean }) {
 }
 
 function FeedGlyph({ active }: { active: boolean }) {
+  // Stacked cards / timeline silhouette — clearly reads as a Feed of posts
   if (active) {
     return (
       <svg width="22" height="22" viewBox="0 0 24 24" fill="none" aria-hidden="true">
-        <circle cx="12" cy="12" r="9.5" fill="currentColor" />
-        <path
-          d="m15.7 8.3-2.1 5.3-5.3 2.1 2.1-5.3 5.3-2.1Z"
-          fill="#F2F2F5"
-        />
+        <rect x="4" y="4" width="16" height="10.5" rx="3" fill="currentColor" />
+        <rect x="6.5" y="17" width="11" height="2.4" rx="1.2" fill="currentColor" opacity="0.48" />
+        <circle cx="8.2" cy="8.2" r="1.25" fill="#F2F2F5" />
+        <rect x="10.8" y="7.35" width="5.8" height="1.7" rx="0.85" fill="#F2F2F5" />
+        <rect x="7" y="10.7" width="9.6" height="1.6" rx="0.8" fill="#F2F2F5" opacity="0.85" />
       </svg>
     );
   }
   return (
-    <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-      <circle cx="12" cy="12" r="9" />
-      <polygon points="15.8 8.2 13.5 13.5 8.2 15.8 10.5 10.5 15.8 8.2" />
+    <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+      <rect x="4" y="4" width="16" height="10.5" rx="3" />
+      <path d="M7.5 18h9" />
+      <path d="M8 8.4h8" />
+      <path d="M8 11.4h5" />
     </svg>
   );
 }
@@ -116,7 +119,9 @@ export function Navigation({
   incomingRequestsCount = 0,
   variant = 'light',
 }: NavigationProps) {
-  const showPrimaryAction = Boolean(onPrimaryAction) && (currentPlace === 'home' || currentPlace === 'groups');
+  const showPrimaryAction =
+    Boolean(onPrimaryAction) &&
+    (currentPlace === 'home' || currentPlace === 'feed' || currentPlace === 'groups');
   const isOverDark = variant === 'dark-backdrop';
 
   // Highlight "More" when viewing Profile (reached via More / Settings)

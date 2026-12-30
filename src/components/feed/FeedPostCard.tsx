@@ -4,6 +4,7 @@ import {
   Flag,
   MessageCircle,
   MoreHorizontal,
+  Plus,
   Send,
   SmilePlus,
   Trash2,
@@ -44,7 +45,12 @@ export const FeedPostCard: React.FC<FeedPostCardProps> = ({
   const [menuOpen, setMenuOpen] = useState(false);
   const [menuPos, setMenuPos] = useState<{ top: number; right: number }>({ top: 0, right: 16 });
   const [pickerOpen, setPickerOpen] = useState(false);
+  const [customEmojiOpen, setCustomEmojiOpen] = useState(false);
+  const [customEmojiValue, setCustomEmojiValue] = useState('');
   const menuBtnRef = useRef<HTMLButtonElement | null>(null);
+  const emojiInputRef = useRef<HTMLInputElement | null>(null);
+
+  const canMessagePrivately = !Boolean(currentUserId && post.author_id === currentUserId) && post.audience === 'yours' && Boolean(onMessageAuthor);
 
   const isMine = Boolean(currentUserId && post.author_id === currentUserId);
   const { timeAgo, timeLeft } = formatFeedTime(post.created_at, post.expires_at);
@@ -185,22 +191,75 @@ export const FeedPostCard: React.FC<FeedPostCardProps> = ({
             <>
               <div
                 className="fixed inset-0 z-[90]"
-                onClick={() => setPickerOpen(false)}
+                onClick={() => {
+                  setPickerOpen(false);
+                  setCustomEmojiOpen(false);
+                  setCustomEmojiValue('');
+                }}
               />
-              <div className="absolute left-0 bottom-9 z-[95] flex items-center gap-0.5 px-1.5 py-1 rounded-full bg-white/95 backdrop-blur-xl border border-black/[0.08] shadow-lg">
-                {FEED_QUICK_REACTIONS.map((emoji) => (
-                  <button
-                    key={emoji}
-                    type="button"
-                    onClick={() => {
+              <div className="absolute left-0 bottom-9 z-[95] px-1.5 py-1 rounded-full bg-white/95 backdrop-blur-xl border border-black/[0.08] shadow-lg flex items-center gap-0.5">
+                {customEmojiOpen ? (
+                  <form
+                    className="flex items-center gap-1 pl-2 pr-1"
+                    onSubmit={(e) => {
+                      e.preventDefault();
+                      const trimmed = customEmojiValue.trim();
+                      if (!trimmed) return;
+                      // Take first grapheme/emoji cluster cleanly
+                      const chars = Array.from(trimmed);
+                      const picked = chars.slice(0, 4).join('');
                       setPickerOpen(false);
-                      onToggleReaction(post.id, emoji);
+                      setCustomEmojiOpen(false);
+                      setCustomEmojiValue('');
+                      onToggleReaction(post.id, picked);
                     }}
-                    className="w-8 h-8 rounded-full hover:bg-neutral-100 text-[16px] flex items-center justify-center cursor-pointer active:scale-90 transition-transform"
                   >
-                    {emoji}
-                  </button>
-                ))}
+                    <input
+                      ref={emojiInputRef}
+                      type="text"
+                      value={customEmojiValue}
+                      onChange={(e) => setCustomEmojiValue(e.target.value)}
+                      placeholder="Emoji..."
+                      maxLength={8}
+                      aria-label="Choose custom emoji reaction"
+                      className="w-20 h-7 text-[15px] bg-transparent text-neutral-900 placeholder:text-neutral-400 focus:outline-none"
+                    />
+                    <button
+                      type="submit"
+                      disabled={!customEmojiValue.trim()}
+                      className="h-7 px-2.5 rounded-full bg-[#007AFF] text-white text-[12px] font-semibold disabled:opacity-40 cursor-pointer"
+                    >
+                      Add
+                    </button>
+                  </form>
+                ) : (
+                  <>
+                    {FEED_QUICK_REACTIONS.map((emoji) => (
+                      <button
+                        key={emoji}
+                        type="button"
+                        onClick={() => {
+                          setPickerOpen(false);
+                          onToggleReaction(post.id, emoji);
+                        }}
+                        className="w-8 h-8 rounded-full hover:bg-neutral-100 text-[16px] flex items-center justify-center cursor-pointer active:scale-90 transition-transform"
+                      >
+                        {emoji}
+                      </button>
+                    ))}
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setCustomEmojiOpen(true);
+                        window.setTimeout(() => emojiInputRef.current?.focus(), 40);
+                      }}
+                      aria-label="More reactions from emoji keyboard"
+                      className="w-8 h-8 rounded-full bg-neutral-100 hover:bg-neutral-200 text-neutral-700 flex items-center justify-center cursor-pointer active:scale-90 transition-colors"
+                    >
+                      <Plus className="w-4 h-4 stroke-[2.2]" />
+                    </button>
+                  </>
+                )}
               </div>
             </>
           )}
@@ -243,7 +302,7 @@ export const FeedPostCard: React.FC<FeedPostCardProps> = ({
               style={{ top: `${menuPos.top}px`, right: `${menuPos.right}px` }}
               className="fixed z-[106] w-48 rounded-2xl bg-white/95 backdrop-blur-xl border border-black/[0.08] shadow-xl overflow-hidden divide-y divide-black/[0.05]"
             >
-              {!isMine && onMessageAuthor && (
+              {canMessagePrivately && onMessageAuthor && (
                 <button
                   type="button"
                   role="menuitem"
@@ -254,7 +313,7 @@ export const FeedPostCard: React.FC<FeedPostCardProps> = ({
                   className="w-full px-3.5 py-2.5 text-[14px] text-neutral-900 hover:bg-neutral-100/80 flex items-center gap-2.5 cursor-pointer"
                 >
                   <Send className="w-4 h-4 text-[#007AFF]" />
-                  <span>Message privately</span>
+                  <span>Reply privately</span>
                 </button>
               )}
 

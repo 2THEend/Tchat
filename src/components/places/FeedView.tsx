@@ -1,10 +1,12 @@
-import React, { useState, useEffect, useCallback } from 'react';
+import React, { useState, useEffect, useCallback, useMemo, useRef } from 'react';
 import {
-  Compass,
   Users,
   Plus,
   CheckCircle2,
   AlertCircle,
+  Search,
+  X,
+  Newspaper,
 } from 'lucide-react';
 import {
   FeedAudience,
@@ -29,8 +31,8 @@ interface FeedViewProps {
   isComposeOpen: boolean;
   onCloseCompose: () => void;
   onOpenCompose: () => void;
-  refreshSignal?: number;
-  onRefreshingChange?: (refreshing: boolean) => void;
+  isSearchOpen: boolean;
+  onCloseSearch: () => void;
   onSelectPost: (post: TchatFeedPost) => void;
   onMessageAuthor?: (post: TchatFeedPost) => void;
   onOpenProfile?: (userId: string) => void;
@@ -43,8 +45,8 @@ export const FeedView: React.FC<FeedViewProps> = ({
   isComposeOpen,
   onCloseCompose,
   onOpenCompose,
-  refreshSignal = 0,
-  onRefreshingChange,
+  isSearchOpen,
+  onCloseSearch,
   onSelectPost,
   onMessageAuthor,
   onOpenProfile,
@@ -53,6 +55,8 @@ export const FeedView: React.FC<FeedViewProps> = ({
   const [isLoading, setIsLoading] = useState<boolean>(true);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [toast, setToast] = useState<string | null>(null);
+  const [searchQuery, setSearchQuery] = useState<string>('');
+  const searchInputRef = useRef<HTMLInputElement | null>(null);
 
   // Profile / Delete / Report modals
   const [viewingProfileUserId, setViewingProfileUserId] = useState<string | null>(null);
@@ -70,11 +74,7 @@ export const FeedView: React.FC<FeedViewProps> = ({
 
   const loadFeed = useCallback(
     async (showSpinner = false) => {
-      if (showSpinner) {
-        setIsLoading(true);
-      } else {
-        onRefreshingChange?.(true);
-      }
+      if (showSpinner) setIsLoading(true);
       setErrorMessage(null);
 
       try {
@@ -89,10 +89,9 @@ export const FeedView: React.FC<FeedViewProps> = ({
         setErrorMessage(err?.message || 'Could not load feed.');
       } finally {
         setIsLoading(false);
-        onRefreshingChange?.(false);
       }
     },
-    [audience, onRefreshingChange]
+    [audience]
   );
 
   useEffect(() => {
@@ -100,10 +99,23 @@ export const FeedView: React.FC<FeedViewProps> = ({
   }, [audience]);
 
   useEffect(() => {
-    if (refreshSignal > 0) {
-      loadFeed(false);
+    if (isSearchOpen) {
+      window.setTimeout(() => searchInputRef.current?.focus(), 40);
+    } else {
+      setSearchQuery('');
     }
-  }, [refreshSignal]);
+  }, [isSearchOpen]);
+
+  const filteredPosts = useMemo(() => {
+    const q = searchQuery.trim().toLowerCase();
+    if (!q) return posts;
+    return posts.filter(
+      (p) =>
+        p.content.toLowerCase().includes(q) ||
+        p.author_username.toLowerCase().includes(q) ||
+        (p.author_display_name || '').toLowerCase().includes(q)
+    );
+  }, [posts, searchQuery]);
 
   const handleAuthorClick = (authorId: string) => {
     if (onOpenProfile) {
@@ -185,12 +197,48 @@ export const FeedView: React.FC<FeedViewProps> = ({
         </div>
       )}
 
+      {/* Search Bar (shown when top-right search button is active) */}
+      {isSearchOpen && (
+        <div className="flex items-center gap-2">
+          <div className="flex-1 flex items-center gap-2 h-10 px-3.5 rounded-full bg-white border border-black/[0.06] shadow-[0_1px_6px_rgba(0,0,0,0.03)]">
+            <Search className="w-4 h-4 text-neutral-400 shrink-0" />
+            <input
+              ref={searchInputRef}
+              type="text"
+              value={searchQuery}
+              onChange={(e) => setSearchQuery(e.target.value)}
+              placeholder={
+                audience === 'yours' ? 'Search Yours...' : 'Search Discover...'
+              }
+              className="flex-1 min-w-0 bg-transparent text-[14px] text-neutral-900 placeholder:text-neutral-400 focus:outline-none"
+            />
+            {searchQuery && (
+              <button
+                type="button"
+                onClick={() => setSearchQuery('')}
+                aria-label="Clear search"
+                className="w-5 h-5 rounded-full bg-neutral-200/80 text-neutral-600 flex items-center justify-center cursor-pointer"
+              >
+                <X className="w-3 h-3" />
+              </button>
+            )}
+          </div>
+          <button
+            type="button"
+            onClick={onCloseSearch}
+            className="text-[14px] font-medium text-[#007AFF] px-1 cursor-pointer shrink-0"
+          >
+            Cancel
+          </button>
+        </div>
+      )}
+
       {/* Calm sub-heading context */}
-      <div className="px-1 pt-0.5 space-y-0.5">
+      <div className="px-1 pt-0.5">
         <p className="text-[13px] text-neutral-500 leading-snug">
           {audience === 'yours'
-            ? 'Moments from you and your connections · 24 hours'
-            : 'Open prompts and thoughts from everyone · 24 hours'}
+            ? 'From you and your connections · 24h'
+            : 'Public posts from everyone · 24h'}
         </p>
       </div>
 
@@ -217,49 +265,57 @@ export const FeedView: React.FC<FeedViewProps> = ({
           <div className="p-10 rounded-3xl bg-white border border-black/[0.05] shadow-[0_1px_8px_rgba(0,0,0,0.03)] flex items-center justify-center">
             <div className="w-5 h-5 border-2 border-neutral-200 border-t-neutral-700 rounded-full animate-spin" />
           </div>
-        ) : posts.length === 0 ? (
+        ) : filteredPosts.length === 0 ? (
           <div
             id="feed-empty-state"
             className="p-7 rounded-3xl bg-white border border-black/[0.05] shadow-[0_1px_8px_rgba(0,0,0,0.03)] text-center space-y-3"
           >
             <div className="w-12 h-12 rounded-2xl bg-neutral-100 border border-black/[0.04] flex items-center justify-center mx-auto text-neutral-500">
-              {audience === 'yours' ? (
+              {isSearchOpen && searchQuery.trim() ? (
+                <Search className="w-5 h-5" />
+              ) : audience === 'yours' ? (
                 <Users className="w-5 h-5" />
               ) : (
-                <Compass className="w-5 h-5" />
+                <Newspaper className="w-5 h-5" />
               )}
             </div>
             <div className="space-y-1">
               <p className="text-[16px] font-semibold tracking-tight text-neutral-900">
-                {audience === 'yours'
-                  ? 'Quiet in your circle'
-                  : 'Nothing open right now'}
+                {isSearchOpen && searchQuery.trim()
+                  ? 'No matching posts'
+                  : audience === 'yours'
+                  ? 'Nothing from your connections yet'
+                  : 'Nothing posted yet'}
               </p>
               <p className="text-[13px] text-neutral-500 max-w-xs mx-auto leading-relaxed">
-                {audience === 'yours'
-                  ? 'Share a quick note, photo, or voice note with your connections. Posts disappear after 24 hours.'
-                  : 'Start a calm prompt or thought for others to jump into. Up to 2 Discover posts a day.'}
+                {isSearchOpen && searchQuery.trim()
+                  ? 'Try another word or name.'
+                  : audience === 'yours'
+                  ? 'Post a note, photo, video, GIF, or voice note for your connections. No view counts, gone in 24 hours.'
+                  : 'Share a thought, photo, video, or voice note to start a public conversation. Up to 2 Discover posts a day.'}
               </p>
             </div>
-            <button
-              type="button"
-              onClick={onOpenCompose}
-              className="inline-flex items-center gap-1.5 h-10 px-5 rounded-full bg-[#007AFF] hover:bg-[#0066D6] text-white text-[14px] font-semibold transition-colors cursor-pointer active:scale-95"
-            >
-              <Plus className="w-4 h-4 stroke-[2.4]" />
-              <span>New Post</span>
-            </button>
+            {!(isSearchOpen && searchQuery.trim()) && (
+              <button
+                type="button"
+                onClick={onOpenCompose}
+                className="inline-flex items-center gap-1.5 h-10 px-5 rounded-full bg-[#007AFF] hover:bg-[#0066D6] text-white text-[14px] font-semibold transition-colors cursor-pointer active:scale-95"
+              >
+                <Plus className="w-4 h-4 stroke-[2.4]" />
+                <span>New Post</span>
+              </button>
+            )}
           </div>
         ) : (
           <>
-            {posts.map((post) => (
+            {filteredPosts.map((post) => (
               <FeedPostCard
                 key={post.id}
                 post={post}
                 currentUserId={currentUserId}
                 onOpenPost={onSelectPost}
                 onOpenProfile={handleAuthorClick}
-                onMessageAuthor={onMessageAuthor}
+                onMessageAuthor={post.audience === 'yours' ? onMessageAuthor : undefined}
                 onToggleReaction={handleToggleReaction}
                 onRequestDelete={(target) => setDeleteTarget(target)}
                 onRequestReport={(target) => setReportTarget(target)}
