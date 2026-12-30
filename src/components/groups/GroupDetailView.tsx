@@ -1,39 +1,38 @@
 import React, { useState, useEffect } from 'react';
-import { 
-  ArrowLeft, 
-  Users, 
-  Clock, 
-  Lock, 
-  Globe, 
-  HelpCircle, 
-  ShieldCheck, 
-  Shield,
-  Star,
-  User as UserIcon,
-  CheckCircle2, 
+import {
+  ChevronLeft,
+  Users,
+  Clock,
+  Lock,
+  Globe,
+  HelpCircle,
   LogOut,
   Inbox,
   AlertCircle,
   Loader2,
   Send,
   AlertTriangle,
-  RotateCcw
+  RotateCcw,
+  ChevronRight,
 } from 'lucide-react';
-import { 
-  GroupDetails, 
-  GroupRole, 
-  TchatGroupJoinRequest 
+import {
+  GroupDetails,
+  GroupRole,
+  TchatGroupJoinRequest,
 } from '../../domains/groups/types';
-import { 
+import {
   getGroupDetails,
-  joinGroup, 
-  requestToJoinGroup, 
+  joinGroup,
+  requestToJoinGroup,
   cancelGroupJoinRequest,
   getMyPendingJoinRequest,
   checkGroupBanStatus,
-  getGroupJoinRequests
+  getGroupJoinRequests,
 } from '../../domains/groups/groupsService';
-import { formatGroupError, validateJoinQuestionAnswer } from '../../domains/groups/validation';
+import {
+  formatGroupError,
+  validateJoinQuestionAnswer,
+} from '../../domains/groups/validation';
 import { GroupMembersModal } from './GroupMembersModal';
 import { GroupJoinRequestsModal } from './GroupJoinRequestsModal';
 import { GroupLeaveModal } from './GroupLeaveModal';
@@ -45,6 +44,14 @@ interface GroupDetailViewProps {
   onBack: () => void;
   onEnterGroup: (group: GroupDetails) => void;
   onLeaveSuccess: () => void;
+}
+
+function humanizeGroupLoadError(rawError: string): string {
+  const lower = rawError.toLowerCase();
+  if (lower.includes('invalid input syntax for type uuid') || lower.includes('uuid')) {
+    return "We couldn't find that group. Check the name or invite ID and try again.";
+  }
+  return formatGroupError(rawError);
 }
 
 export function GroupDetailView({
@@ -78,7 +85,6 @@ export function GroupDetailView({
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [actionError, setActionError] = useState<string | null>(null);
 
-  // Load group details and auxiliary states
   const loadGroupData = async () => {
     setError(null);
     setActionError(null);
@@ -86,16 +92,18 @@ export function GroupDetailView({
     try {
       const detailsRes = await getGroupDetails(groupId);
       if (detailsRes.error) {
-        // Check if user was banned
-        const banCheck = await checkGroupBanStatus(groupId);
-        if (banCheck.data?.isBanned) {
-          setIsBanned(true);
-          setBanReason(banCheck.data.reason || null);
-          setIsLoading(false);
-          return;
+        const isInvalidUuid = detailsRes.error.toLowerCase().includes('uuid');
+        if (!isInvalidUuid) {
+          const banCheck = await checkGroupBanStatus(groupId);
+          if (banCheck.data?.isBanned) {
+            setIsBanned(true);
+            setBanReason(banCheck.data.reason || null);
+            setIsLoading(false);
+            return;
+          }
         }
 
-        setError(formatGroupError(detailsRes.error));
+        setError(humanizeGroupLoadError(detailsRes.error));
         setIsLoading(false);
         return;
       }
@@ -103,19 +111,13 @@ export function GroupDetailView({
       if (detailsRes.data) {
         setGroup(detailsRes.data);
 
-        // Check pending join request if user is not an active member
         if (!detailsRes.data.membership || detailsRes.data.membership.status !== 'active') {
           const reqRes = await getMyPendingJoinRequest(groupId);
-          if (reqRes.data) {
-            setPendingRequest(reqRes.data);
-          } else {
-            setPendingRequest(null);
-          }
+          setPendingRequest(reqRes.data || null);
         } else {
           setPendingRequest(null);
         }
 
-        // If user is Admin or Mod, check join requests count
         const role = detailsRes.data.membership?.role;
         if (role === 'admin' || role === 'mod') {
           const requestsRes = await getGroupJoinRequests(groupId);
@@ -125,7 +127,7 @@ export function GroupDetailView({
         }
       }
     } catch (err: any) {
-      setError(formatGroupError(err?.message));
+      setError(humanizeGroupLoadError(err?.message || 'Unable to load group.'));
     } finally {
       setIsLoading(false);
     }
@@ -135,42 +137,35 @@ export function GroupDetailView({
     loadGroupData();
   }, [groupId]);
 
-  // Direct Join (Open mode)
   const handleDirectJoin = async () => {
     setIsSubmitting(true);
     setActionError(null);
-
     const res = await joinGroup(groupId);
     if (res.error) {
       setActionError(formatGroupError(res.error));
-      setIsSubmitting(false);
     } else {
       await loadGroupData();
-      setIsSubmitting(false);
     }
+    setIsSubmitting(false);
   };
 
-  // Submit Request (Request mode or dynamic surge mode)
   const handleRequestToJoin = async () => {
     setIsSubmitting(true);
     setActionError(null);
-
     const res = await requestToJoinGroup(groupId);
     if (res.error) {
       setActionError(formatGroupError(res.error));
-      setIsSubmitting(false);
     } else {
       await loadGroupData();
-      setIsSubmitting(false);
     }
+    setIsSubmitting(false);
   };
 
-  // Submit Question Answer
   const handleQuestionSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     const val = validateJoinQuestionAnswer(questionAnswer);
     if (!val.isValid) {
-      setAnswerError(val.error || 'Please enter a valid answer (2-500 characters).');
+      setAnswerError(val.error || 'Please enter a valid answer (2–500 characters).');
       return;
     }
 
@@ -181,15 +176,13 @@ export function GroupDetailView({
     const res = await requestToJoinGroup(groupId, questionAnswer.trim());
     if (res.error) {
       setActionError(formatGroupError(res.error));
-      setIsSubmitting(false);
     } else {
       setQuestionAnswer('');
       await loadGroupData();
-      setIsSubmitting(false);
     }
+    setIsSubmitting(false);
   };
 
-  // Cancel Request
   const handleCancelRequest = async () => {
     if (!pendingRequest) return;
     setIsSubmitting(true);
@@ -198,19 +191,40 @@ export function GroupDetailView({
     const res = await cancelGroupJoinRequest(pendingRequest.id, groupId);
     if (res.error) {
       setActionError(formatGroupError(res.error));
-      setIsSubmitting(false);
     } else {
       setPendingRequest(null);
       await loadGroupData();
-      setIsSubmitting(false);
     }
+    setIsSubmitting(false);
   };
 
+  const BackHeader = (
+    <header className="px-4 pt-[max(0.75rem,env(safe-area-inset-top,0px))] pb-2.5 flex items-center justify-between shrink-0">
+      <button
+        id="btn-back-from-group-detail"
+        type="button"
+        onClick={onBack}
+        aria-label="Go back"
+        className="w-10 h-10 rounded-full ios-glass flex items-center justify-center text-neutral-900 transition-transform duration-[120ms] cursor-pointer active:scale-95"
+      >
+        <ChevronLeft className="w-5 h-5 stroke-[2] -ml-0.5" />
+      </button>
+      <div className="w-10 shrink-0" aria-hidden="true" />
+    </header>
+  );
+
+  // Loading State
   if (isLoading) {
     return (
-      <div id="group-detail-loading" className="flex-1 flex flex-col items-center justify-center p-6 bg-stone-950 text-stone-300">
-        <Loader2 className="w-8 h-8 animate-spin text-stone-400 mb-3" />
-        <span className="text-xs">Loading group details...</span>
+      <div
+        id="group-detail-loading"
+        className="flex-1 flex flex-col bg-[#F2F2F5] text-neutral-900"
+      >
+        {BackHeader}
+        <div className="flex-1 flex flex-col items-center justify-center p-6 gap-2.5 text-neutral-500">
+          <Loader2 className="w-5 h-5 animate-spin text-neutral-400" />
+          <span className="text-[13.5px]">Loading group...</span>
+        </div>
       </div>
     );
   }
@@ -218,39 +232,32 @@ export function GroupDetailView({
   // Banned State
   if (isBanned) {
     return (
-      <div id="group-banned-view" className="flex-1 flex flex-col bg-stone-950 text-stone-100">
-        <header className="px-5 py-3.5 border-b border-stone-900/60 flex items-center">
-          <button
-            type="button"
-            onClick={onBack}
-            className="flex items-center gap-2 p-1.5 -ml-1.5 rounded-xl hover:bg-stone-900 text-stone-400 hover:text-stone-200 transition-colors cursor-pointer text-xs"
-          >
-            <ArrowLeft className="w-4 h-4" />
-            <span>Back</span>
-          </button>
-        </header>
-
+      <div
+        id="group-banned-view"
+        className="flex-1 flex flex-col bg-[#F2F2F5] text-neutral-900"
+      >
+        {BackHeader}
         <div className="flex-1 flex flex-col items-center justify-center p-6 text-center space-y-3">
-          <div className="w-12 h-12 rounded-2xl bg-rose-950/50 border border-rose-800/50 flex items-center justify-center text-rose-400">
-            <AlertTriangle className="w-6 h-6" />
+          <div className="w-12 h-12 rounded-[16px] bg-rose-50 text-[#FF3B30] flex items-center justify-center">
+            <AlertTriangle className="w-6 h-6 stroke-[1.9]" />
           </div>
-          <h1 className="text-base font-semibold text-stone-100">
+          <h1 className="text-[17px] font-semibold text-neutral-900">
             Access Restricted
           </h1>
-          <p className="text-xs text-stone-400 max-w-xs leading-relaxed">
-            You are restricted from participating in this group.
+          <p className="text-[13.5px] text-neutral-500 max-w-[260px] leading-relaxed">
+            You can&apos;t access this group right now.
           </p>
           {banReason && (
-            <p className="text-[11px] text-rose-400/80 italic">
-              "{banReason}"
+            <p className="text-[13px] text-rose-700 bg-rose-50 px-3.5 py-2 rounded-[14px]">
+              {banReason}
             </p>
           )}
           <button
             type="button"
             onClick={onBack}
-            className="mt-4 px-4 py-2 rounded-xl bg-stone-900 hover:bg-stone-800 text-stone-300 text-xs font-medium transition-colors cursor-pointer"
+            className="mt-2 h-10 px-5 rounded-full bg-black/[0.07] hover:bg-black/[0.11] text-neutral-900 text-[14px] font-semibold transition-colors cursor-pointer"
           >
-            Return to Home
+            Go Back
           </button>
         </div>
       </div>
@@ -260,43 +267,36 @@ export function GroupDetailView({
   // Unavailable / Error State
   if (error || !group) {
     return (
-      <div id="group-unavailable-view" className="flex-1 flex flex-col bg-stone-950 text-stone-100">
-        <header className="px-5 py-3.5 border-b border-stone-900/60 flex items-center">
-          <button
-            type="button"
-            onClick={onBack}
-            className="flex items-center gap-2 p-1.5 -ml-1.5 rounded-xl hover:bg-stone-900 text-stone-400 hover:text-stone-200 transition-colors cursor-pointer text-xs"
-          >
-            <ArrowLeft className="w-4 h-4" />
-            <span>Back</span>
-          </button>
-        </header>
-
+      <div
+        id="group-unavailable-view"
+        className="flex-1 flex flex-col bg-[#F2F2F5] text-neutral-900"
+      >
+        {BackHeader}
         <div className="flex-1 flex flex-col items-center justify-center p-6 text-center space-y-3">
-          <div className="w-12 h-12 rounded-2xl bg-stone-900 border border-stone-800 flex items-center justify-center text-stone-400">
-            <AlertCircle className="w-6 h-6" />
+          <div className="w-12 h-12 rounded-[16px] bg-black/[0.05] text-neutral-500 flex items-center justify-center">
+            <AlertCircle className="w-6 h-6 stroke-[1.9]" />
           </div>
-          <h1 className="text-base font-semibold text-stone-100">
+          <h1 className="text-[17px] font-semibold text-neutral-900">
             Group Unavailable
           </h1>
-          <p className="text-xs text-stone-400 max-w-xs leading-relaxed">
-            {error || 'This group could not be found or is private and inaccessible.'}
+          <p className="text-[13.5px] text-neutral-500 max-w-[280px] leading-relaxed">
+            {error || "This group couldn't be found or isn't accessible."}
           </p>
-          <div className="flex items-center gap-2 pt-2">
+          <div className="flex items-center gap-2.5 pt-2">
             <button
               type="button"
               onClick={loadGroupData}
-              className="px-3.5 py-2 rounded-xl bg-stone-900 hover:bg-stone-800 text-stone-300 text-xs font-medium transition-colors cursor-pointer flex items-center gap-1.5"
+              className="h-10 px-4 rounded-full bg-black/[0.06] hover:bg-black/[0.1] text-neutral-800 text-[14px] font-medium transition-colors cursor-pointer flex items-center gap-1.5"
             >
-              <RotateCcw className="w-3.5 h-3.5" />
+              <RotateCcw className="w-4 h-4" />
               <span>Retry</span>
             </button>
             <button
               type="button"
               onClick={onBack}
-              className="px-3.5 py-2 rounded-xl bg-stone-100 hover:bg-white text-stone-950 text-xs font-semibold tracking-tight transition-colors cursor-pointer"
+              className="h-10 px-5 rounded-full bg-[#007AFF] hover:bg-[#006DE6] text-white text-[14px] font-semibold transition-colors cursor-pointer"
             >
-              Return Home
+              Go Back
             </button>
           </div>
         </div>
@@ -304,14 +304,14 @@ export function GroupDetailView({
     );
   }
 
-  // Active group membership checks
   const isMember = group.membership?.status === 'active';
   const isRemoved = group.membership?.status === 'removed';
-  const isLeft = group.membership?.status === 'left';
   const userRole: GroupRole = group.membership?.role || 'member';
   const isAdminOrMod = userRole === 'admin' || userRole === 'mod';
   const isFull = group.member_count >= group.max_size;
-  const isExpired = new Date(group.expires_at).getTime() <= Date.now() || group.lifecycle_status !== 'active';
+  const isExpired =
+    new Date(group.expires_at).getTime() <= Date.now() ||
+    group.lifecycle_status !== 'active';
 
   const expiresFormatted = new Date(group.expires_at).toLocaleDateString(undefined, {
     weekday: 'short',
@@ -321,242 +321,162 @@ export function GroupDetailView({
     minute: '2-digit',
   });
 
-  const lifetimeLabel = group.lifetime === '1_day' 
-    ? '1 Day' 
-    : group.lifetime === '3_days' 
-    ? '3 Days' 
-    : '1 Week';
+  const lifetimeLabel =
+    group.lifetime === '1_day'
+      ? '1 day'
+      : group.lifetime === '3_days'
+      ? '3 days'
+      : '1 week';
 
   const effectiveMode = group.effective_access_mode || group.access_mode;
   const isSurged = group.access_mode === 'open' && effectiveMode === 'request';
+  const roleLabel =
+    userRole === 'admin' ? 'Admin' : userRole === 'mod' ? 'Mod' : null;
+  const joinMethodLabel = isSurged
+    ? 'Request (surge)'
+    : group.access_mode.charAt(0).toUpperCase() + group.access_mode.slice(1);
 
   return (
-    <div 
-      id="group-detail-view" 
-      className="flex-1 overflow-y-auto flex flex-col bg-stone-950 text-stone-100 selection:bg-stone-800"
+    <div
+      id="group-detail-view"
+      className="flex-1 flex flex-col min-h-0 overflow-hidden bg-[#F2F2F5] text-neutral-900"
     >
-      {/* Top Header */}
-      <header className="sticky top-0 z-20 bg-stone-950/90 backdrop-blur-md px-5 py-3.5 border-b border-stone-900/60 flex items-center justify-between">
+      {/* Clean Floating Glass Back Header */}
+      <header className="px-4 pt-[max(0.75rem,env(safe-area-inset-top,0px))] pb-2 flex items-center justify-between shrink-0">
         <button
           id="btn-back-from-group-detail"
           type="button"
           onClick={onBack}
-          className="flex items-center gap-2 p-1.5 -ml-1.5 rounded-xl hover:bg-stone-900 text-stone-400 hover:text-stone-200 transition-colors cursor-pointer text-xs"
+          aria-label="Go back"
+          className="w-10 h-10 rounded-full ios-glass flex items-center justify-center text-neutral-900 transition-transform duration-[120ms] cursor-pointer active:scale-95"
         >
-          <ArrowLeft className="w-4 h-4" />
-          <span>Home</span>
+          <ChevronLeft className="w-5 h-5 stroke-[2] -ml-0.5" />
         </button>
 
-        <div className="flex items-center gap-2">
-          {isMember && (
-            <button
-              id="btn-open-members-from-detail"
-              type="button"
-              onClick={() => setIsMembersModalOpen(true)}
-              className="flex items-center gap-1 px-2.5 py-1 rounded-xl bg-stone-900 hover:bg-stone-800 text-stone-300 text-xs font-medium transition-colors cursor-pointer"
-            >
-              <Users className="w-3.5 h-3.5 text-stone-400" />
-              <span>{group.member_count}</span>
-            </button>
-          )}
-
-          <span className="text-[10px] font-semibold tracking-wider uppercase text-amber-400 font-mono">
-            {lifetimeLabel}
-          </span>
-        </div>
+        {isMember && (
+          <button
+            id="btn-open-members-from-detail"
+            type="button"
+            onClick={() => setIsMembersModalOpen(true)}
+            aria-label={`${group.member_count} members`}
+            className="h-10 px-3.5 rounded-full ios-glass flex items-center gap-1.5 text-[13.5px] font-semibold text-neutral-800 transition-transform cursor-pointer active:scale-95 tabular-nums"
+          >
+            <Users className="w-4 h-4 stroke-[2]" />
+            <span>{group.member_count}</span>
+          </button>
+        )}
       </header>
 
-      {/* Action Error Banner */}
-      {actionError && (
-        <div className="mx-5 mt-4 p-3.5 rounded-2xl bg-rose-950/60 border border-rose-800/70 text-xs text-rose-200 flex items-center justify-between gap-2">
-          <span>{actionError}</span>
-          <button
-            type="button"
-            onClick={() => setActionError(null)}
-            className="text-rose-400 hover:text-rose-100 text-[10px] cursor-pointer"
-          >
-            Dismiss
-          </button>
-        </div>
-      )}
-
-      {/* Main Content */}
-      <div className="px-5 py-6 space-y-6 flex-1">
-        {/* Cover Preview / Banner */}
-        <div className="relative w-full h-40 rounded-3xl bg-stone-900/80 border border-stone-800/80 overflow-hidden flex items-center justify-center">
-          {group.cover_url ? (
-            <img 
-              src={group.cover_url} 
-              alt={group.name} 
-              className="w-full h-full object-cover"
-            />
-          ) : (
-            <div className="w-16 h-16 rounded-2xl bg-stone-800/80 border border-stone-700/60 flex items-center justify-center text-stone-400">
-              <Users className="w-8 h-8 stroke-[1.5]" />
-            </div>
-          )}
-
-          {/* Badges */}
-          <div className="absolute top-3 right-3 flex items-center gap-1.5">
-            <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-stone-950/80 backdrop-blur-md border border-stone-700/50 text-[10px] font-mono text-stone-300">
-              {group.visibility === 'private' ? <Lock className="w-3 h-3" /> : <Globe className="w-3 h-3" />}
-              <span className="capitalize">{group.visibility}</span>
-            </span>
-            <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-stone-950/80 backdrop-blur-md border border-stone-700/50 text-[10px] font-mono text-stone-300">
-              <Clock className="w-3 h-3 text-amber-400" />
-              <span>{lifetimeLabel}</span>
-            </span>
-          </div>
-        </div>
-
-        {/* Identity & Purpose */}
-        <div className="space-y-2">
-          <div className="flex items-center justify-between gap-2">
-            <h1 className="text-2xl font-bold tracking-tight text-stone-100">
-              {group.name}
-            </h1>
-            {isMember && (
-              <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-emerald-950/80 border border-emerald-700/60 text-[11px] font-semibold text-emerald-300 font-mono">
-                <ShieldCheck className="w-3.5 h-3.5 text-emerald-400" />
-                <span className="capitalize">{userRole}</span>
-              </span>
-            )}
-          </div>
-          <p className="text-xs text-stone-300 leading-relaxed bg-stone-900/50 p-3.5 rounded-2xl border border-stone-800/70">
-            {group.reason}
-          </p>
-        </div>
-
-        {/* Configuration & State Grid */}
-        <div className="p-4 rounded-2xl bg-stone-900/40 border border-stone-800/70 space-y-3">
-          <h2 className="text-[11px] font-semibold text-stone-400 uppercase tracking-wider font-mono">
-            Group Details
-          </h2>
-
-          <div className="grid grid-cols-2 gap-3 text-xs">
-            {/* Administrator */}
-            <div className="p-3 rounded-xl bg-stone-900/60 border border-stone-800/60 space-y-1">
-              <span className="text-[10px] text-stone-400 uppercase tracking-wide">Administrator</span>
-              <p className="font-semibold text-stone-200 truncate">
-                {group.admin?.display_name || group.admin?.username || 'Admin'}
-              </p>
-            </div>
-
-            {/* Capacity */}
-            <div className="p-3 rounded-xl bg-stone-900/60 border border-stone-800/60 space-y-1">
-              <span className="text-[10px] text-stone-400 uppercase tracking-wide">Capacity</span>
-              <p className="font-semibold text-stone-200">
-                {group.member_count} of {group.max_size} members
-              </p>
-            </div>
-
-            {/* Joining Method */}
-            <div className="p-3 rounded-xl bg-stone-900/60 border border-stone-800/60 space-y-1">
-              <span className="text-[10px] text-stone-400 uppercase tracking-wide">Joining Method</span>
-              <p className="font-semibold text-stone-200 capitalize">
-                {isSurged ? 'Request (Surge)' : group.access_mode}
-              </p>
-            </div>
-
-            {/* Expiration */}
-            <div className="p-3 rounded-xl bg-stone-900/60 border border-stone-800/60 space-y-1">
-              <span className="text-[10px] text-stone-400 uppercase tracking-wide">Expires</span>
-              <p className="font-semibold text-amber-300/90 text-[11px] truncate">
-                {expiresFormatted}
-              </p>
-            </div>
-          </div>
-
-          {/* Capacity Surge Note */}
-          {isSurged && !isMember && (
-            <div className="pt-2 border-t border-stone-800/60 text-[11px] text-amber-300/90 flex items-start gap-1.5">
-              <AlertTriangle className="w-3.5 h-3.5 text-amber-400 shrink-0 mt-0.5" />
-              <span>
-                Capacity surge protection: Group has reached 50% capacity, so new joins require admin/mod request review.
-              </span>
-            </div>
-          )}
-        </div>
-
-        {/* Admin/Mod Review Notification Bar */}
-        {isAdminOrMod && adminRequestsCount > 0 && (
-          <div
-            id="btn-open-join-requests-banner"
-            onClick={() => setIsRequestsModalOpen(true)}
-            className="p-3.5 rounded-2xl bg-amber-950/30 border border-amber-800/50 flex items-center justify-between gap-3 cursor-pointer hover:bg-amber-950/40 transition-colors"
-          >
-            <div className="flex items-center gap-2.5 min-w-0">
-              <div className="w-8 h-8 rounded-xl bg-amber-900/60 border border-amber-700/60 flex items-center justify-center text-amber-300 shrink-0">
-                <Inbox className="w-4 h-4" />
-              </div>
-              <div className="min-w-0">
-                <p className="text-xs font-semibold text-amber-200">
-                  {adminRequestsCount} Join {adminRequestsCount === 1 ? 'Request' : 'Requests'}
-                </p>
-                <p className="text-[11px] text-amber-300/70">
-                  Review applicant answers and approve members
-                </p>
-              </div>
-            </div>
-
-            <span className="px-2.5 py-1 rounded-xl bg-amber-900/70 text-amber-200 text-xs font-medium font-mono shrink-0">
-              Review
-            </span>
+      {/* Scrollable Content */}
+      <div className="flex-1 overflow-y-auto px-4 pt-2 pb-[max(2rem,env(safe-area-inset-bottom,0px))] space-y-4">
+        {/* Action Error Notice */}
+        {actionError && (
+          <div className="px-3.5 py-2.5 rounded-[16px] bg-rose-50 border border-rose-200/80 text-[13px] text-rose-700 flex items-center justify-between gap-2">
+            <span>{actionError}</span>
+            <button
+              type="button"
+              onClick={() => setActionError(null)}
+              className="text-rose-500 hover:text-rose-800 text-[12px] font-medium cursor-pointer shrink-0"
+            >
+              Dismiss
+            </button>
           </div>
         )}
 
-        {/* Membership Actions Area */}
-        <div className="space-y-4 pt-2 pb-8">
-          {/* STATE 1: ACTIVE MEMBER */}
-          {isMember ? (
-            <div className="space-y-3">
-              <button
-                id="btn-enter-group-space"
-                type="button"
-                onClick={() => onEnterGroup(group)}
-                className="w-full py-3.5 px-4 rounded-xl bg-stone-100 hover:bg-white text-stone-950 text-xs font-bold tracking-tight transition-colors cursor-pointer text-center flex items-center justify-center gap-2 shadow-sm"
-              >
-                <span>Enter Group</span>
-              </button>
+        {/* Group Identity Card */}
+        <div className="rounded-[24px] ios-tile overflow-hidden">
+          <div className="relative w-full h-44 bg-neutral-100 flex items-center justify-center">
+            {group.cover_url ? (
+              <img
+                src={group.cover_url}
+                alt={group.name}
+                referrerPolicy="no-referrer"
+                className="w-full h-full object-cover"
+              />
+            ) : (
+              <Users className="w-10 h-10 text-neutral-400 stroke-[1.5]" />
+            )}
 
-              <div className="grid grid-cols-2 gap-2 text-xs">
-                <button
-                  id="btn-open-members-modal"
-                  type="button"
-                  onClick={() => setIsMembersModalOpen(true)}
-                  className="py-2.5 px-3 rounded-xl bg-stone-900 hover:bg-stone-800 text-stone-200 text-xs font-medium transition-colors cursor-pointer flex items-center justify-center gap-1.5 border border-stone-800"
-                >
-                  <Users className="w-3.5 h-3.5 text-stone-400" />
-                  <span>Members ({group.member_count})</span>
-                </button>
+            <span className="absolute top-3 right-3 inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-white/85 backdrop-blur-md ring-[0.5px] ring-black/10 text-[12px] font-medium text-neutral-800">
+              {group.visibility === 'private' ? (
+                <Lock className="w-3 h-3 stroke-[2]" />
+              ) : (
+                <Globe className="w-3 h-3 stroke-[2]" />
+              )}
+              <span className="capitalize">{group.visibility}</span>
+            </span>
+          </div>
 
-                <button
-                  id="btn-open-leave-modal"
-                  type="button"
-                  onClick={() => setIsLeaveModalOpen(true)}
-                  className="py-2.5 px-3 rounded-xl bg-stone-900/60 hover:bg-rose-950/40 text-stone-400 hover:text-rose-300 border border-stone-800/60 hover:border-rose-900/40 text-xs font-medium transition-colors cursor-pointer flex items-center justify-center gap-1.5"
-                >
-                  <LogOut className="w-3.5 h-3.5" />
-                  <span>Leave Group</span>
-                </button>
+          <div className="px-4 py-4 space-y-1.5">
+            <div className="flex items-center justify-between gap-2">
+              <h1 className="text-[22px] font-bold tracking-[-0.025em] text-neutral-900 truncate">
+                {group.name}
+              </h1>
+              {isMember && roleLabel && (
+                <span className="px-2.5 py-0.5 rounded-full bg-black/[0.06] text-neutral-700 text-[12px] font-semibold shrink-0">
+                  {roleLabel}
+                </span>
+              )}
+            </div>
+
+            {group.reason && (
+              <p className="text-[14.5px] text-neutral-600 leading-relaxed">
+                {group.reason}
+              </p>
+            )}
+          </div>
+        </div>
+
+        {/* Admin / Mod Pending Join Requests Bar */}
+        {isAdminOrMod && adminRequestsCount > 0 && (
+          <button
+            id="btn-open-join-requests-banner"
+            type="button"
+            onClick={() => setIsRequestsModalOpen(true)}
+            className="w-full px-4 py-3.5 rounded-[22px] ios-tile hover:bg-[#FAFAFC] flex items-center justify-between gap-3 text-left transition-colors cursor-pointer active:scale-[0.99]"
+          >
+            <div className="flex items-center gap-3 min-w-0">
+              <div className="w-9 h-9 rounded-[10px] bg-orange-50 text-orange-600 flex items-center justify-center shrink-0">
+                <Inbox className="w-[18px] h-[18px] stroke-[2]" />
+              </div>
+              <div className="min-w-0">
+                <p className="text-[15px] font-semibold text-neutral-900">
+                  {adminRequestsCount} join {adminRequestsCount === 1 ? 'request' : 'requests'}
+                </p>
+                <p className="text-[12.5px] text-neutral-500">
+                  Tap to review
+                </p>
               </div>
             </div>
+            <ChevronRight className="w-4 h-4 text-neutral-400 shrink-0" />
+          </button>
+        )}
+
+        {/* Primary Membership Action Area */}
+        <div className="space-y-2.5">
+          {isMember ? (
+            <button
+              id="btn-enter-group-space"
+              type="button"
+              onClick={() => onEnterGroup(group)}
+              className="w-full h-12 rounded-full bg-[#007AFF] hover:bg-[#006DE6] text-white text-[15.5px] font-semibold transition-colors cursor-pointer flex items-center justify-center gap-2 active:scale-[0.99]"
+            >
+              <span>Enter Group</span>
+            </button>
           ) : pendingRequest ? (
-            /* STATE 2: PENDING JOIN REQUEST */
-            <div className="p-4 rounded-2xl bg-amber-950/20 border border-amber-800/40 space-y-3">
-              <div className="flex items-center gap-2 text-amber-300 font-semibold text-xs">
-                <Clock className="w-4 h-4 text-amber-400" />
-                <span>Join Request Pending</span>
+            <div className="p-4 rounded-[22px] ios-tile space-y-3">
+              <div className="flex items-center gap-2 text-[14.5px] font-semibold text-neutral-900">
+                <Clock className="w-4 h-4 text-neutral-500" />
+                <span>Request pending</span>
               </div>
-              <p className="text-[11px] text-stone-300 leading-relaxed">
-                Your request to join this group is currently being reviewed by the group administrator.
+              <p className="text-[13.5px] text-neutral-500 leading-relaxed">
+                Waiting for the admin to review your request.
               </p>
 
               {pendingRequest.question_answer && (
-                <div className="p-3 rounded-xl bg-stone-900/60 border border-stone-800 text-xs space-y-1">
-                  <span className="text-[10px] text-amber-400 font-mono uppercase">Your Submitted Answer:</span>
-                  <p className="text-stone-200 italic">"{pendingRequest.question_answer}"</p>
-                </div>
+                <p className="text-[13.5px] text-neutral-700 bg-black/[0.04] px-3 py-2.5 rounded-[14px] leading-relaxed">
+                  &ldquo;{pendingRequest.question_answer}&rdquo;
+                </p>
               )}
 
               <button
@@ -564,119 +484,183 @@ export function GroupDetailView({
                 type="button"
                 disabled={isSubmitting}
                 onClick={handleCancelRequest}
-                className="w-full py-2.5 px-3 rounded-xl bg-stone-900 hover:bg-stone-800 text-stone-300 hover:text-rose-300 text-xs font-medium transition-colors cursor-pointer border border-stone-800 disabled:opacity-50 flex items-center justify-center gap-1.5"
+                className="w-full h-10 rounded-full bg-black/[0.06] hover:bg-black/[0.1] text-neutral-800 text-[14px] font-medium transition-colors cursor-pointer disabled:opacity-50 flex items-center justify-center gap-1.5"
               >
-                {isSubmitting ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : null}
-                <span>Cancel Join Request</span>
+                {isSubmitting && <Loader2 className="w-4 h-4 animate-spin" />}
+                <span>Cancel Request</span>
               </button>
             </div>
           ) : isRemoved ? (
-            /* STATE 3: REMOVED USER */
-            <div className="p-4 rounded-2xl bg-stone-900/40 border border-stone-800 text-xs text-stone-400 space-y-1 text-center">
-              <p className="font-semibold text-stone-300">You were removed from this group</p>
-              <p className="text-[11px]">
-                Under Tchat rules, members removed from an intentional temporary group cannot rejoin.
+            <div className="p-4 rounded-[22px] ios-tile text-center space-y-1">
+              <p className="text-[15px] font-semibold text-neutral-900">
+                Removed from group
+              </p>
+              <p className="text-[13px] text-neutral-500">
+                Removed members can&apos;t rejoin this group.
               </p>
             </div>
           ) : isExpired ? (
-            /* STATE 4: EXPIRED GROUP */
-            <div className="p-4 rounded-2xl bg-stone-900/40 border border-stone-800 text-xs text-stone-400 space-y-1 text-center">
-              <p className="font-semibold text-stone-300">This group has expired</p>
-              <p className="text-[11px]">Temporary groups dissolve when their configured lifetime ends.</p>
-            </div>
-          ) : isFull ? (
-            /* STATE 5: GROUP CAPACITY REACHED */
-            <div className="p-4 rounded-2xl bg-stone-900/40 border border-stone-800 text-xs text-stone-400 space-y-1 text-center">
-              <p className="font-semibold text-stone-300">Group at Maximum Capacity</p>
-              <p className="text-[11px]">This group has reached its maximum size of {group.max_size} members.</p>
-            </div>
-          ) : effectiveMode === 'open' ? (
-            /* STATE 6A: OPEN ACCESS DIRECT JOIN */
-            <div className="space-y-2">
-              <button
-                id="btn-join-group-direct"
-                type="button"
-                disabled={isSubmitting}
-                onClick={handleDirectJoin}
-                className="w-full py-3.5 px-4 rounded-xl bg-stone-100 hover:bg-white text-stone-950 text-xs font-bold tracking-tight transition-colors cursor-pointer text-center flex items-center justify-center gap-2 shadow-sm disabled:opacity-50"
-              >
-                {isSubmitting ? <Loader2 className="w-4 h-4 animate-spin" /> : null}
-                <span>Join Group</span>
-              </button>
-              <p className="text-[11px] text-stone-400 text-center">
-                This group allows direct entry.
+            <div className="p-4 rounded-[22px] ios-tile text-center space-y-1">
+              <p className="text-[15px] font-semibold text-neutral-900">
+                This group has ended
+              </p>
+              <p className="text-[13px] text-neutral-500">
+                Its lifetime has expired.
               </p>
             </div>
+          ) : isFull ? (
+            <div className="p-4 rounded-[22px] ios-tile text-center space-y-1">
+              <p className="text-[15px] font-semibold text-neutral-900">
+                Group is full
+              </p>
+              <p className="text-[13px] text-neutral-500">
+                All {group.max_size} spots are taken.
+              </p>
+            </div>
+          ) : effectiveMode === 'open' ? (
+            <button
+              id="btn-join-group-direct"
+              type="button"
+              disabled={isSubmitting}
+              onClick={handleDirectJoin}
+              className="w-full h-12 rounded-full bg-[#007AFF] hover:bg-[#006DE6] text-white text-[15.5px] font-semibold transition-colors cursor-pointer flex items-center justify-center gap-2 disabled:opacity-50 active:scale-[0.99]"
+            >
+              {isSubmitting && <Loader2 className="w-4 h-4 animate-spin" />}
+              <span>Join Group</span>
+            </button>
           ) : effectiveMode === 'request' ? (
-            /* STATE 6B: REQUEST ACCESS MODE */
             <div className="space-y-2">
               <button
                 id="btn-request-to-join"
                 type="button"
                 disabled={isSubmitting}
                 onClick={handleRequestToJoin}
-                className="w-full py-3.5 px-4 rounded-xl bg-stone-100 hover:bg-white text-stone-950 text-xs font-bold tracking-tight transition-colors cursor-pointer text-center flex items-center justify-center gap-2 shadow-sm disabled:opacity-50"
+                className="w-full h-12 rounded-full bg-[#007AFF] hover:bg-[#006DE6] text-white text-[15.5px] font-semibold transition-colors cursor-pointer flex items-center justify-center gap-2 disabled:opacity-50 active:scale-[0.99]"
               >
-                {isSubmitting ? <Loader2 className="w-4 h-4 animate-spin" /> : null}
+                {isSubmitting && <Loader2 className="w-4 h-4 animate-spin" />}
                 <span>Request to Join</span>
               </button>
-              <p className="text-[11px] text-stone-400 text-center">
-                The group administrator will review your request.
-              </p>
+              {isSurged && (
+                <p className="px-2 text-[12.5px] text-neutral-500 text-center leading-snug">
+                  Over half full, so new joins are reviewed by an admin.
+                </p>
+              )}
             </div>
           ) : (
-            /* STATE 6C: QUESTION ACCESS MODE */
-            <form onSubmit={handleQuestionSubmit} className="space-y-3">
-              <div className="p-4 rounded-2xl bg-amber-950/20 border border-amber-800/40 space-y-2">
-                <div className="flex items-center gap-2 text-amber-300 font-semibold text-xs">
-                  <HelpCircle className="w-4 h-4 text-amber-400 shrink-0" />
+            <form onSubmit={handleQuestionSubmit} className="p-4 rounded-[22px] ios-tile space-y-3">
+              <div className="space-y-1">
+                <div className="flex items-center gap-1.5 text-[13px] font-semibold text-neutral-500 uppercase tracking-[0.04em]">
+                  <HelpCircle className="w-3.5 h-3.5" />
                   <span>Joining Question</span>
                 </div>
-                <p className="text-xs text-amber-100 italic">
-                  "{group.joining_question || 'Why do you want to join this group?'}"
+                <p className="text-[15px] text-neutral-900 leading-relaxed">
+                  {group.joining_question || 'Why do you want to join this group?'}
                 </p>
               </div>
 
-              <div className="space-y-1.5">
-                <label 
-                  htmlFor="input-join-question-answer" 
-                  className="text-[11px] font-semibold text-stone-300 uppercase tracking-wider font-mono flex items-center justify-between"
-                >
-                  <span>Your Answer</span>
-                  <span className="text-[10px] text-stone-400">
-                    {questionAnswer.length} / 500
-                  </span>
-                </label>
+              <div className="space-y-1">
                 <textarea
                   id="input-join-question-answer"
                   value={questionAnswer}
-                  onChange={(e) => setQuestionAnswer(e.target.value)}
-                  placeholder="Type your response to the joining question..."
+                  onChange={(e) => {
+                    setQuestionAnswer(e.target.value);
+                    if (answerError) setAnswerError(null);
+                  }}
+                  placeholder="Write your answer"
                   rows={3}
                   maxLength={500}
-                  className="w-full px-3.5 py-2.5 rounded-xl bg-stone-900 border border-stone-800 text-stone-100 placeholder:text-stone-400 text-xs focus:outline-none focus:border-stone-600 resize-none transition-colors"
+                  className="w-full px-3.5 py-2.5 rounded-[16px] bg-black/[0.04] text-[15px] text-neutral-900 placeholder:text-neutral-400 focus:outline-none focus:ring-2 focus:ring-black/[0.14] resize-none"
                 />
-                {answerError && (
-                  <p className="text-[11px] text-rose-400">{answerError}</p>
-                )}
+                <div className="flex items-center justify-between px-1 text-[12px]">
+                  <span className="text-[#FF3B30]">{answerError || ''}</span>
+                  <span className="text-neutral-400 tabular-nums">
+                    {questionAnswer.length}/500
+                  </span>
+                </div>
               </div>
 
               <button
                 id="btn-submit-question-answer"
                 type="submit"
                 disabled={isSubmitting || questionAnswer.trim().length < 2}
-                className="w-full py-3.5 px-4 rounded-xl bg-stone-100 hover:bg-white text-stone-950 text-xs font-bold tracking-tight transition-colors cursor-pointer text-center flex items-center justify-center gap-2 shadow-sm disabled:opacity-50"
+                className="w-full h-11 rounded-full bg-[#007AFF] hover:bg-[#006DE6] text-white text-[15px] font-semibold transition-colors cursor-pointer flex items-center justify-center gap-2 disabled:bg-black/[0.07] disabled:text-neutral-400"
               >
                 {isSubmitting ? (
                   <Loader2 className="w-4 h-4 animate-spin" />
                 ) : (
-                  <Send className="w-3.5 h-3.5" />
+                  <Send className="w-4 h-4" />
                 )}
-                <span>Submit Answer to Join</span>
+                <span>Send Answer</span>
               </button>
             </form>
           )}
         </div>
+
+        {/* Clean Grouped Details */}
+        <section className="space-y-1.5">
+          <h2 className="px-2 text-[12px] font-medium uppercase tracking-[0.04em] text-neutral-500">
+            Details
+          </h2>
+          <div className="rounded-[22px] ios-tile overflow-hidden divide-y divide-black/[0.06] text-[15px]">
+            <div className="px-4 py-3 flex items-center justify-between gap-3">
+              <span className="text-neutral-500">Admin</span>
+              <span className="font-medium text-neutral-900 truncate">
+                {group.admin?.display_name || group.admin?.username || 'Admin'}
+              </span>
+            </div>
+            <div className="px-4 py-3 flex items-center justify-between gap-3">
+              <span className="text-neutral-500">Members</span>
+              <span className="font-medium text-neutral-900 tabular-nums">
+                {group.member_count} / {group.max_size}
+              </span>
+            </div>
+            <div className="px-4 py-3 flex items-center justify-between gap-3">
+              <span className="text-neutral-500">Joining</span>
+              <span className="font-medium text-neutral-900">{joinMethodLabel}</span>
+            </div>
+            <div className="px-4 py-3 flex items-center justify-between gap-3">
+              <span className="text-neutral-500">Lifetime</span>
+              <span className="font-medium text-neutral-900">{lifetimeLabel}</span>
+            </div>
+            <div className="px-4 py-3 flex items-center justify-between gap-3">
+              <span className="text-neutral-500">Ends</span>
+              <span className="font-medium text-neutral-900 tabular-nums">
+                {expiresFormatted}
+              </span>
+            </div>
+          </div>
+        </section>
+
+        {/* Member Actions List */}
+        {isMember && (
+          <div className="rounded-[22px] ios-tile overflow-hidden divide-y divide-black/[0.06]">
+            <button
+              id="btn-open-members-modal"
+              type="button"
+              onClick={() => setIsMembersModalOpen(true)}
+              className="w-full h-12 px-4 flex items-center justify-between text-[15px] font-medium text-neutral-900 hover:bg-black/[0.02] transition-colors cursor-pointer"
+            >
+              <div className="flex items-center gap-3">
+                <Users className="w-[17px] h-[17px] text-neutral-500 stroke-[2]" />
+                <span>Members</span>
+              </div>
+              <div className="flex items-center gap-1.5 text-neutral-400">
+                <span className="text-[14px] tabular-nums">{group.member_count}</span>
+                <ChevronRight className="w-4 h-4" />
+              </div>
+            </button>
+
+            <button
+              id="btn-open-leave-modal"
+              type="button"
+              onClick={() => setIsLeaveModalOpen(true)}
+              className="w-full h-12 px-4 flex items-center gap-3 text-[15px] font-medium text-[#FF3B30] hover:bg-rose-50/60 transition-colors cursor-pointer text-left"
+            >
+              <LogOut className="w-[17px] h-[17px] stroke-[2]" />
+              <span>Leave Group</span>
+            </button>
+          </div>
+        )}
       </div>
 
       {/* Modals */}

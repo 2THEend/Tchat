@@ -1,15 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { 
-  X, 
-  Compass, 
-  Search, 
-  Users, 
-  Clock, 
-  ArrowRight, 
-  Loader2, 
-  Lock, 
-  Globe 
-} from 'lucide-react';
+import { X, Search, Users, ChevronRight, Loader2, KeyRound } from 'lucide-react';
 import { TchatGroup } from '../../domains/groups/types';
 import { getDiscoverableGroups } from '../../domains/groups/groupsService';
 import { formatGroupError } from '../../domains/groups/validation';
@@ -20,6 +10,14 @@ interface DiscoverGroupsModalProps {
   onSelectGroup: (groupId: string) => void;
 }
 
+const UUID_REGEX = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+function formatShortLifetime(lifetime: TchatGroup['lifetime']): string {
+  if (lifetime === '1_day') return '1d';
+  if (lifetime === '3_days') return '3d';
+  return '1w';
+}
+
 export function DiscoverGroupsModal({
   isOpen,
   onClose,
@@ -28,7 +26,7 @@ export function DiscoverGroupsModal({
   const [groups, setGroups] = useState<TchatGroup[]>([]);
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
-  const [manualGroupId, setManualGroupId] = useState('');
+  const [searchQuery, setSearchQuery] = useState('');
 
   useEffect(() => {
     if (!isOpen) return;
@@ -36,20 +34,23 @@ export function DiscoverGroupsModal({
     let isMounted = true;
     setIsLoading(true);
     setError(null);
+    setSearchQuery('');
 
-    getDiscoverableGroups(20).then((res) => {
-      if (!isMounted) return;
-      if (res.error) {
-        setError(formatGroupError(res.error));
-      } else {
-        setGroups(res.data || []);
-      }
-      setIsLoading(false);
-    }).catch((err) => {
-      if (!isMounted) return;
-      setError(formatGroupError(err?.message));
-      setIsLoading(false);
-    });
+    getDiscoverableGroups(50)
+      .then((res) => {
+        if (!isMounted) return;
+        if (res.error) {
+          setError(formatGroupError(res.error));
+        } else {
+          setGroups(res.data || []);
+        }
+        setIsLoading(false);
+      })
+      .catch((err) => {
+        if (!isMounted) return;
+        setError(formatGroupError(err?.message));
+        setIsLoading(false);
+      });
 
     return () => {
       isMounted = false;
@@ -58,177 +59,201 @@ export function DiscoverGroupsModal({
 
   if (!isOpen) return null;
 
-  const handleManualSubmit = (e: React.FormEvent) => {
+  const trimmedQuery = searchQuery.trim();
+  const isUuidQuery = UUID_REGEX.test(trimmedQuery);
+  const normalizedQuery = trimmedQuery.toLowerCase();
+
+  const filteredGroups = normalizedQuery
+    ? groups.filter(
+        (grp) =>
+          grp.name.toLowerCase().includes(normalizedQuery) ||
+          (grp.reason && grp.reason.toLowerCase().includes(normalizedQuery))
+      )
+    : groups;
+
+  const handleOpenById = () => {
+    if (!isUuidQuery) return;
+    onSelectGroup(trimmedQuery);
+    onClose();
+  };
+
+  const handleFormSubmit = (e: React.FormEvent) => {
     e.preventDefault();
-    const cleanId = manualGroupId.trim();
-    if (cleanId) {
-      onSelectGroup(cleanId);
+    if (isUuidQuery) {
+      handleOpenById();
+    } else if (filteredGroups.length === 1) {
+      onSelectGroup(filteredGroups[0].id);
       onClose();
     }
   };
 
   return (
-    <div 
+    <div
       id="discover-groups-modal-backdrop"
-      className="fixed inset-0 z-50 bg-black/80 backdrop-blur-sm flex items-end sm:items-center justify-center p-0 sm:p-4 animate-in fade-in duration-200"
+      className="fixed inset-0 z-[60] bg-black/35 backdrop-blur-[3px] flex items-end sm:items-center justify-center sm:p-4"
       onClick={onClose}
     >
-      <div 
+      <div
         id="discover-groups-modal-container"
-        className="w-full max-w-md bg-stone-950 border border-stone-800/80 rounded-t-3xl sm:rounded-3xl max-h-[85vh] flex flex-col overflow-hidden text-stone-100 shadow-2xl shadow-black animate-in slide-in-from-bottom-4 sm:slide-in-from-bottom-0 duration-200"
+        className="w-full sm:max-w-md h-[84vh] sm:h-[680px] bg-[#F2F2F5] text-neutral-900 rounded-t-[28px] sm:rounded-[28px] flex flex-col overflow-hidden shadow-[0_24px_60px_rgba(0,0,0,0.22)] ring-[0.5px] ring-black/10"
         onClick={(e) => e.stopPropagation()}
       >
         {/* Header */}
-        <header className="px-5 py-4 border-b border-stone-900/80 flex items-center justify-between bg-stone-950/90 backdrop-blur-md">
-          <div className="flex items-center gap-2 min-w-0">
-            <div className="w-8 h-8 rounded-xl bg-stone-900 border border-stone-800 flex items-center justify-center text-amber-400 shrink-0">
-              <Compass className="w-4 h-4" />
-            </div>
-            <div className="min-w-0">
-              <h2 className="text-sm font-semibold text-stone-100 truncate">
-                Find Groups
-              </h2>
-              <p className="text-[11px] text-stone-400">
-                Browse discoverable groups or enter an ID
-              </p>
-            </div>
-          </div>
-
+        <header className="relative px-4 pt-3 pb-2.5 flex items-center justify-between shrink-0">
+          <div
+            className="sm:hidden w-9 h-1 rounded-full bg-black/[0.14] absolute left-1/2 -translate-x-1/2 top-2"
+            aria-hidden="true"
+          />
+          <div className="w-8 shrink-0" aria-hidden="true" />
+          <h2 className="text-[17px] font-semibold tracking-[-0.02em] text-neutral-900 pt-1 sm:pt-0">
+            Find Groups
+          </h2>
           <button
             id="btn-close-discover-modal"
             type="button"
             onClick={onClose}
-            className="p-1.5 rounded-xl hover:bg-stone-900 text-stone-400 hover:text-stone-200 transition-colors cursor-pointer"
             aria-label="Close find groups"
+            className="w-8 h-8 rounded-full bg-black/[0.06] hover:bg-black/[0.1] flex items-center justify-center text-neutral-600 hover:text-neutral-900 transition-colors cursor-pointer"
           >
-            <X className="w-4 h-4" />
+            <X className="w-4 h-4 stroke-[2]" />
           </button>
         </header>
 
-        {/* Content */}
-        <div className="flex-1 overflow-y-auto p-5 space-y-4">
-          {/* Direct ID Lookup Form */}
-          <form onSubmit={handleManualSubmit} className="space-y-1.5">
-            <label 
-              htmlFor="input-direct-group-id" 
-              className="text-[11px] font-semibold text-stone-300 uppercase tracking-wider font-mono"
-            >
-              Enter Group ID
-            </label>
-            <div className="flex items-center gap-2">
+        {/* Scrollable Content */}
+        <div className="flex-1 overflow-y-auto px-4 pt-2 pb-[max(1.5rem,env(safe-area-inset-bottom,0px))] space-y-4">
+          {/* Frosted Search / Invite ID Pill */}
+          <form onSubmit={handleFormSubmit}>
+            <div className="relative flex items-center gap-2.5 h-12 px-4 rounded-full ios-glass">
+              <Search className="w-[18px] h-[18px] text-neutral-500 shrink-0 stroke-[2]" />
               <input
                 id="input-direct-group-id"
                 type="text"
-                value={manualGroupId}
-                onChange={(e) => setManualGroupId(e.target.value)}
-                placeholder="Paste group UUID..."
-                className="flex-1 px-3.5 py-2 rounded-xl bg-stone-900 border border-stone-800 text-stone-100 placeholder:text-stone-400 text-xs focus:outline-none focus:border-stone-600 transition-colors font-mono"
+                value={searchQuery}
+                onChange={(e) => setSearchQuery(e.target.value)}
+                placeholder="Search by name or invite ID"
+                aria-label="Search groups by name or invite ID"
+                autoComplete="off"
+                autoCorrect="off"
+                autoCapitalize="none"
+                spellCheck={false}
+                className="flex-1 bg-transparent text-[15px] text-neutral-900 placeholder:text-neutral-500 focus:outline-none min-w-0"
               />
-              <button
-                id="btn-submit-direct-group-id"
-                type="submit"
-                disabled={!manualGroupId.trim()}
-                className="px-3 py-2 rounded-xl bg-stone-100 hover:bg-white text-stone-950 text-xs font-semibold tracking-tight transition-colors cursor-pointer disabled:opacity-40 shrink-0"
-              >
-                Open
-              </button>
+              {searchQuery && (
+                <button
+                  type="button"
+                  onClick={() => setSearchQuery('')}
+                  aria-label="Clear search"
+                  className="w-6 h-6 rounded-full flex items-center justify-center text-neutral-500 hover:text-neutral-900 hover:bg-black/[0.06] cursor-pointer"
+                >
+                  <X className="w-3.5 h-3.5" />
+                </button>
+              )}
             </div>
           </form>
 
-          {/* Discoverable Section Header */}
-          <div className="pt-2 border-t border-stone-900 flex items-center justify-between">
-            <span className="text-[11px] font-semibold text-stone-400 uppercase tracking-wider font-mono">
-              Discoverable Groups
-            </span>
-            <span className="text-[10px] text-stone-400 font-mono">
-              {groups.length} available
-            </span>
-          </div>
+          {/* Valid UUID Invite Shortcut */}
+          {isUuidQuery && (
+            <button
+              id="btn-submit-direct-group-id"
+              type="button"
+              onClick={handleOpenById}
+              className="w-full p-3.5 rounded-[20px] ios-tile hover:bg-[#FAFAFC] flex items-center justify-between gap-3 text-left transition-colors cursor-pointer active:scale-[0.99]"
+            >
+              <div className="flex items-center gap-3 min-w-0">
+                <div className="w-10 h-10 rounded-[11px] bg-[#007AFF]/[0.1] flex items-center justify-center text-[#007AFF] shrink-0">
+                  <KeyRound className="w-[18px] h-[18px] stroke-[2]" />
+                </div>
+                <div className="min-w-0">
+                  <div className="text-[15px] font-semibold text-neutral-900">
+                    Open group by invite ID
+                  </div>
+                  <div className="text-[12.5px] text-neutral-500 truncate">
+                    {trimmedQuery}
+                  </div>
+                </div>
+              </div>
+              <ChevronRight className="w-4 h-4 text-neutral-400 shrink-0" />
+            </button>
+          )}
 
+          {/* Discoverable Groups List */}
           {isLoading ? (
-            <div className="py-10 flex flex-col items-center justify-center gap-2 text-stone-400">
-              <Loader2 className="w-6 h-6 animate-spin text-stone-300" />
-              <span className="text-xs">Finding active groups...</span>
+            <div className="py-14 flex flex-col items-center justify-center gap-2 text-neutral-400">
+              <Loader2 className="w-5 h-5 animate-spin" />
+              <span className="text-[13px]">Loading groups...</span>
             </div>
           ) : error ? (
-            <div className="p-4 rounded-2xl bg-rose-950/30 border border-rose-800/50 text-xs text-rose-300 space-y-1">
-              <p className="font-semibold">Unable to load groups</p>
-              <p className="text-[11px] text-rose-400/90">{error}</p>
+            <div className="px-4 py-3 rounded-[18px] bg-rose-50 border border-rose-200/80 text-[13.5px] text-rose-700">
+              {error}
             </div>
-          ) : groups.length === 0 ? (
-            <div className="py-10 text-center text-stone-400 text-xs space-y-1">
-              <p>No discoverable groups currently active.</p>
-              <p className="text-[11px] text-stone-400">Create one from Home to get started.</p>
+          ) : filteredGroups.length === 0 ? (
+            <div className="py-14 px-6 text-center space-y-1">
+              <p className="text-[15.5px] font-semibold text-neutral-900">
+                {normalizedQuery ? 'No matches' : 'No open groups'}
+              </p>
+              <p className="text-[13.5px] text-neutral-500 leading-relaxed max-w-[260px] mx-auto">
+                {normalizedQuery
+                  ? `No discoverable groups found for "${trimmedQuery}". Paste a full invite ID to open a private group.`
+                  : 'Create a group from the Groups tab to get started.'}
+              </p>
             </div>
           ) : (
-            <div className="space-y-2.5">
-              {groups.map((grp) => {
-                const lifetimeLabel = grp.lifetime === '1_day' 
-                  ? '1d' 
-                  : grp.lifetime === '3_days' 
-                  ? '3d' 
-                  : '1w';
+            <section className="space-y-1.5">
+              <div className="flex items-center justify-between px-2">
+                <h3 className="text-[12px] font-medium uppercase tracking-[0.04em] text-neutral-500">
+                  Open Groups
+                </h3>
+                <span className="text-[12px] font-medium text-neutral-400 tabular-nums">
+                  {filteredGroups.length}
+                </span>
+              </div>
 
-                return (
-                  <div
+              <div className="rounded-[22px] ios-tile overflow-hidden divide-y divide-black/[0.06]">
+                {filteredGroups.map((grp) => (
+                  <button
                     key={grp.id}
                     id={`discover-group-${grp.id}`}
+                    type="button"
                     onClick={() => {
                       onSelectGroup(grp.id);
                       onClose();
                     }}
-                    className="p-3.5 rounded-2xl bg-stone-900/50 border border-stone-800/70 hover:bg-stone-900/80 hover:border-stone-700/80 transition-all cursor-pointer space-y-2"
+                    className="w-full px-4 py-3.5 hover:bg-black/[0.015] flex items-center gap-3 text-left transition-colors cursor-pointer active:bg-black/[0.03]"
                   >
-                    <div className="flex items-center justify-between gap-2">
-                      <div className="flex items-center gap-2.5 min-w-0">
-                        {grp.cover_url ? (
-                          <img 
-                            src={grp.cover_url} 
-                            alt={grp.name} 
-                            className="w-9 h-9 rounded-xl object-cover shrink-0 border border-stone-800"
-                          />
-                        ) : (
-                          <div className="w-9 h-9 rounded-xl bg-stone-800 border border-stone-700/60 flex items-center justify-center text-stone-400 shrink-0">
-                            <Users className="w-4 h-4" />
-                          </div>
-                        )}
-
-                        <div className="min-w-0">
-                          <h3 className="text-xs font-semibold text-stone-100 truncate">
-                            {grp.name}
-                          </h3>
-                          <p className="text-[11px] text-stone-400 truncate">
-                            {grp.reason}
-                          </p>
-                        </div>
-                      </div>
-
-                      <div className="flex items-center gap-1 shrink-0">
-                        <span className="text-[10px] font-mono text-amber-400 bg-amber-950/60 border border-amber-800/60 px-2 py-0.5 rounded-full flex items-center gap-1">
-                          <Clock className="w-2.5 h-2.5" />
-                          <span>{lifetimeLabel}</span>
-                        </span>
-                        <ArrowRight className="w-3.5 h-3.5 text-stone-500 ml-1" />
-                      </div>
+                    <div className="w-[46px] h-[46px] rounded-[12px] bg-neutral-100 ring-[0.5px] ring-black/10 overflow-hidden shrink-0 flex items-center justify-center text-neutral-500">
+                      {grp.cover_url ? (
+                        <img
+                          src={grp.cover_url}
+                          alt={grp.name}
+                          referrerPolicy="no-referrer"
+                          className="w-full h-full object-cover"
+                        />
+                      ) : (
+                        <Users className="w-5 h-5 stroke-[1.8]" />
+                      )}
                     </div>
-                  </div>
-                );
-              })}
-            </div>
+
+                    <div className="flex-1 min-w-0">
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="text-[15.5px] font-semibold tracking-[-0.015em] text-neutral-900 truncate">
+                          {grp.name}
+                        </span>
+                        <span className="text-[12px] text-neutral-400 tabular-nums shrink-0">
+                          {formatShortLifetime(grp.lifetime)}
+                        </span>
+                      </div>
+                      <p className="text-[13px] text-neutral-500 truncate mt-0.5 leading-snug">
+                        {grp.reason}
+                      </p>
+                    </div>
+
+                    <ChevronRight className="w-4 h-4 text-neutral-400 shrink-0" />
+                  </button>
+                ))}
+              </div>
+            </section>
           )}
         </div>
-
-        {/* Footer */}
-        <footer className="p-4 border-t border-stone-900/80 bg-stone-950/80">
-          <button
-            id="btn-dismiss-discover-modal"
-            type="button"
-            onClick={onClose}
-            className="w-full py-2.5 rounded-xl bg-stone-900 hover:bg-stone-800 text-stone-300 hover:text-stone-100 text-xs font-medium transition-colors cursor-pointer text-center"
-          >
-            Close
-          </button>
-        </footer>
       </div>
     </div>
   );
