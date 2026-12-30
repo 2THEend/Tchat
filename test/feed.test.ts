@@ -35,8 +35,38 @@ function assert(condition: boolean, message: string) {
   }
 }
 
+function makePost(
+  overrides: Partial<TchatFeedPost> &
+    Pick<
+      TchatFeedPost,
+      | 'id'
+      | 'author_id'
+      | 'content'
+      | 'created_at'
+      | 'expires_at'
+      | 'author_username'
+      | 'author_display_name'
+      | 'author_avatar_url'
+    >
+): TchatFeedPost {
+  return {
+    audience: 'discover',
+    allow_replies: true,
+    media_storage_path: null,
+    media_type: null,
+    media_mime_type: null,
+    media_duration_seconds: null,
+    media_size_bytes: null,
+    is_connected: false,
+    reply_count: 0,
+    has_my_media_reply: false,
+    reactions: [],
+    ...overrides,
+  };
+}
+
 async function runFeedTests() {
-  console.log('=== Running Tchat Feed Phase 1 Automated Tests ===\n');
+  console.log('=== Running Tchat Feed Automated Tests ===\n');
   let passed = 0;
 
   // -------------------------------------------------------------
@@ -49,7 +79,8 @@ async function runFeedTests() {
   assert(validateFeedPostContent(undefined).isValid === false, 'Rejects undefined content');
   assert(validateFeedPostContent('').isValid === false, 'Rejects empty string');
   assert(validateFeedPostContent('   \n  \t  ').isValid === false, 'Rejects whitespace-only string');
-  passed += 4;
+  assert(validateFeedPostContent('', true).isValid === true, 'Allows empty text when media is attached');
+  passed += 5;
 
   // Valid content trimming
   const validResult = validateFeedPostContent('   Hello, Tchat ephemeral discovery!   ');
@@ -77,7 +108,7 @@ async function runFeedTests() {
   // -------------------------------------------------------------
   console.log('2. Testing Public Feed Post Data Contract & Privacy Isolation:');
 
-  const mockFeedPost: TchatFeedPost = {
+  const mockFeedPost: TchatFeedPost = makePost({
     id: 'post-uuid-1',
     author_id: 'user-author-1',
     content: 'Observing the sunset quietly.',
@@ -86,7 +117,7 @@ async function runFeedTests() {
     author_username: 'elena_sky',
     author_display_name: 'Elena',
     author_avatar_url: 'https://example.com/elena.jpg',
-  };
+  });
 
   assert(mockFeedPost.id === 'post-uuid-1', 'Post has id');
   assert(mockFeedPost.author_id === 'user-author-1', 'Post has author_id');
@@ -112,7 +143,7 @@ async function runFeedTests() {
 
   const nowMs = new Date('2026-10-03T12:00:00Z').getTime();
 
-  const activePost: TchatFeedPost = {
+  const activePost: TchatFeedPost = makePost({
     id: 'post-active',
     author_id: 'user-1',
     content: 'Active post',
@@ -121,9 +152,9 @@ async function runFeedTests() {
     author_username: 'user_1',
     author_display_name: 'User One',
     author_avatar_url: null,
-  };
+  });
 
-  const expiredPost: TchatFeedPost = {
+  const expiredPost: TchatFeedPost = makePost({
     id: 'post-expired',
     author_id: 'user-2',
     content: 'Old post from yesterday morning',
@@ -132,7 +163,7 @@ async function runFeedTests() {
     author_username: 'user_2',
     author_display_name: 'User Two',
     author_avatar_url: null,
-  };
+  });
 
   const isPostActive = (p: TchatFeedPost, atTimeMs: number) => new Date(p.expires_at).getTime() > atTimeMs;
 
@@ -171,7 +202,7 @@ async function runFeedTests() {
   };
 
   const feedCollection: TchatFeedPost[] = [
-    {
+    makePost({
       id: 'post-clean-newest',
       author_id: cleanAuthorId,
       content: 'Fresh perspective from friendly user',
@@ -180,8 +211,8 @@ async function runFeedTests() {
       author_username: 'friendly',
       author_display_name: 'Friendly',
       author_avatar_url: null,
-    },
-    {
+    }),
+    makePost({
       id: 'post-blocked-by-viewer',
       author_id: blockedByViewerAuthorId,
       content: 'Should never be seen by viewer',
@@ -190,8 +221,8 @@ async function runFeedTests() {
       author_username: 'blocked_user',
       author_display_name: 'Blocked User',
       author_avatar_url: null,
-    },
-    {
+    }),
+    makePost({
       id: 'post-author-blocked-viewer',
       author_id: authorWhoBlockedViewerId,
       content: 'Should also never be seen by viewer',
@@ -200,8 +231,8 @@ async function runFeedTests() {
       author_username: 'other_blocker',
       author_display_name: 'Other Blocker',
       author_avatar_url: null,
-    },
-    {
+    }),
+    makePost({
       id: 'post-clean-older',
       author_id: cleanAuthorId,
       content: 'Earlier perspective from friendly user',
@@ -210,7 +241,7 @@ async function runFeedTests() {
       author_username: 'friendly',
       author_display_name: 'Friendly',
       author_avatar_url: null,
-    },
+    }),
   ];
 
   // Filter as the query would:

@@ -1,136 +1,109 @@
 import React, { useState, useEffect, useCallback } from 'react';
 import {
   Compass,
-  RotateCw,
-  Send,
-  User,
+  Users,
+  Plus,
+  CheckCircle2,
   AlertCircle,
-  Database
 } from 'lucide-react';
-import { TchatFeedPost } from '../../domains/feed/types';
-import { createFeedPost, getActiveFeedPosts } from '../../domains/feed/feedService';
-import { MAX_FEED_POST_LENGTH } from '../../domains/feed/validation';
+import {
+  FeedAudience,
+  FeedReportReason,
+  TchatFeedPost,
+} from '../../domains/feed/types';
+import {
+  deleteFeedPost,
+  getActiveFeedPosts,
+  reportFeedItem,
+  toggleFeedReaction,
+} from '../../domains/feed/feedService';
 import { OtherUserProfileModal } from '../profile/OtherUserProfileModal';
+import { FeedPostCard } from '../feed/FeedPostCard';
+import { FeedComposeSheet } from '../feed/FeedComposeSheet';
+import { FeedDeleteSheet, FeedReportSheet } from '../feed/FeedSafetySheets';
 
 interface FeedViewProps {
   currentUserId?: string;
+  audience: FeedAudience;
+  onAudienceChange: (audience: FeedAudience) => void;
+  isComposeOpen: boolean;
+  onCloseCompose: () => void;
+  onOpenCompose: () => void;
+  refreshSignal?: number;
+  onRefreshingChange?: (refreshing: boolean) => void;
+  onSelectPost: (post: TchatFeedPost) => void;
+  onMessageAuthor?: (post: TchatFeedPost) => void;
   onOpenProfile?: (userId: string) => void;
-}
-
-function formatPostTime(createdStr: string, expiresStr: string): { timeAgo: string; timeLeft: string } {
-  try {
-    const created = new Date(createdStr).getTime();
-    const expires = new Date(expiresStr).getTime();
-    const now = Date.now();
-
-    const diffCreated = Math.max(0, now - created);
-    const minsAgo = Math.floor(diffCreated / (60 * 1000));
-    const hoursAgo = Math.floor(minsAgo / 60);
-
-    let timeAgo = 'Just now';
-    if (hoursAgo > 0) {
-      timeAgo = `${hoursAgo}h ago`;
-    } else if (minsAgo > 0) {
-      timeAgo = `${minsAgo}m ago`;
-    }
-
-    const diffExpires = Math.max(0, expires - now);
-    const minsLeft = Math.floor(diffExpires / (60 * 1000));
-    const hoursLeft = Math.floor(minsLeft / 60);
-
-    let timeLeft = 'Expiring soon';
-    if (hoursLeft > 0) {
-      timeLeft = `${hoursLeft}h left`;
-    } else if (minsLeft > 0) {
-      timeLeft = `${minsLeft}m left`;
-    }
-
-    return { timeAgo, timeLeft };
-  } catch {
-    return { timeAgo: '', timeLeft: '' };
-  }
 }
 
 export const FeedView: React.FC<FeedViewProps> = ({
   currentUserId,
+  audience,
+  onAudienceChange,
+  isComposeOpen,
+  onCloseCompose,
+  onOpenCompose,
+  refreshSignal = 0,
+  onRefreshingChange,
+  onSelectPost,
+  onMessageAuthor,
   onOpenProfile,
 }) => {
   const [posts, setPosts] = useState<TchatFeedPost[]>([]);
   const [isLoading, setIsLoading] = useState<boolean>(true);
-  const [isRefreshing, setIsRefreshing] = useState<boolean>(false);
-  const [isPublishing, setIsPublishing] = useState<boolean>(false);
-  const [isSchemaPending, setIsSchemaPending] = useState<boolean>(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
+  const [toast, setToast] = useState<string | null>(null);
 
-  // Compose State
-  const [draftContent, setDraftContent] = useState<string>('');
-  const [composeError, setComposeError] = useState<string | null>(null);
-
-  // Profile Modal State
+  // Profile / Delete / Report modals
   const [viewingProfileUserId, setViewingProfileUserId] = useState<string | null>(null);
+  const [deleteTarget, setDeleteTarget] = useState<TchatFeedPost | null>(null);
+  const [isDeleting, setIsDeleting] = useState<boolean>(false);
+  const [reportTarget, setReportTarget] = useState<TchatFeedPost | null>(null);
+  const [isReporting, setIsReporting] = useState<boolean>(false);
 
-  const loadFeed = useCallback(async (showRefreshing = false) => {
-    if (showRefreshing) {
-      setIsRefreshing(true);
-    } else {
-      setIsLoading(true);
-    }
-    setErrorMessage(null);
-
-    try {
-      const res = await getActiveFeedPosts();
-      if (res.isSchemaPending) {
-        setIsSchemaPending(true);
-        setPosts([]);
-      } else if (res.error) {
-        setErrorMessage(res.error);
-        setPosts([]);
-      } else {
-        setIsSchemaPending(false);
-        setPosts(res.data || []);
-      }
-    } catch (err: any) {
-      setErrorMessage(err?.message || 'Failed to load feed.');
-    } finally {
-      setIsLoading(false);
-      setIsRefreshing(false);
-    }
+  const showToast = useCallback((msg: string) => {
+    setToast(msg);
+    window.setTimeout(() => {
+      setToast((curr) => (curr === msg ? null : curr));
+    }, 2800);
   }, []);
 
-  useEffect(() => {
-    loadFeed();
-  }, [loadFeed]);
-
-  const handlePublish = async (e: React.FormEvent) => {
-    e.preventDefault();
-    setComposeError(null);
-
-    const trimmed = draftContent.trim();
-    if (!trimmed) {
-      setComposeError('Post content cannot be empty.');
-      return;
-    }
-
-    if (draftContent.length > MAX_FEED_POST_LENGTH) {
-      setComposeError(`Post exceeds maximum limit of ${MAX_FEED_POST_LENGTH} characters.`);
-      return;
-    }
-
-    setIsPublishing(true);
-    try {
-      const res = await createFeedPost(trimmed);
-      if (res.error) {
-        setComposeError(res.error);
+  const loadFeed = useCallback(
+    async (showSpinner = false) => {
+      if (showSpinner) {
+        setIsLoading(true);
       } else {
-        setDraftContent('');
-        await loadFeed(true);
+        onRefreshingChange?.(true);
       }
-    } catch (err: any) {
-      setComposeError(err?.message || 'Failed to publish post.');
-    } finally {
-      setIsPublishing(false);
+      setErrorMessage(null);
+
+      try {
+        const res = await getActiveFeedPosts(audience);
+        if (res.error) {
+          setErrorMessage(res.error);
+          setPosts([]);
+        } else {
+          setPosts(res.data || []);
+        }
+      } catch (err: any) {
+        setErrorMessage(err?.message || 'Could not load feed.');
+      } finally {
+        setIsLoading(false);
+        onRefreshingChange?.(false);
+      }
+    },
+    [audience, onRefreshingChange]
+  );
+
+  useEffect(() => {
+    loadFeed(true);
+  }, [audience]);
+
+  useEffect(() => {
+    if (refreshSignal > 0) {
+      loadFeed(false);
     }
-  };
+  }, [refreshSignal]);
 
   const handleAuthorClick = (authorId: string) => {
     if (onOpenProfile) {
@@ -140,111 +113,97 @@ export const FeedView: React.FC<FeedViewProps> = ({
     }
   };
 
+  const handleToggleReaction = async (postId: string, emoji: string) => {
+    const res = await toggleFeedReaction(postId, emoji);
+    if (res.error) {
+      showToast(res.error);
+      return;
+    }
+    if (res.data) {
+      setPosts((prev) =>
+        prev.map((p) =>
+          p.id === postId ? { ...p, reactions: res.data!.reactions } : p
+        )
+      );
+    }
+  };
+
+  const handleConfirmDelete = async () => {
+    if (!deleteTarget || isDeleting) return;
+    setIsDeleting(true);
+    try {
+      const res = await deleteFeedPost(deleteTarget.id);
+      if (res.error) {
+        showToast(res.error);
+      } else {
+        setPosts((prev) => prev.filter((p) => p.id !== deleteTarget.id));
+        setDeleteTarget(null);
+        showToast('Post deleted.');
+      }
+    } finally {
+      setIsDeleting(false);
+    }
+  };
+
+  const handleSubmitReport = async (reason: FeedReportReason, details: string) => {
+    if (!reportTarget || isReporting) return;
+    setIsReporting(true);
+    try {
+      const res = await reportFeedItem({
+        postId: reportTarget.id,
+        reason,
+        details,
+      });
+      if (res.error) {
+        showToast(res.error);
+      } else {
+        setReportTarget(null);
+        showToast('Report submitted. Thank you.');
+      }
+    } finally {
+      setIsReporting(false);
+    }
+  };
+
+  const handlePublished = (publishedAudience: FeedAudience) => {
+    if (publishedAudience !== audience) {
+      onAudienceChange(publishedAudience);
+    } else {
+      loadFeed(false);
+    }
+  };
+
   return (
     <div
       id="feed-view-container"
-      className="flex-1 overflow-y-auto bg-[#F2F2F5] text-neutral-900 px-5 pt-4 pb-28 space-y-6"
+      className="flex-1 overflow-y-auto bg-[#F2F2F5] text-neutral-900 px-4 pt-2 pb-28 space-y-4"
     >
-      {/* 1. Header with Refresh */}
-      <div className="flex items-start justify-between gap-3">
-        <div className="space-y-1">
-          <h1 className="text-[28px] font-semibold tracking-tight text-stone-900 leading-tight">
-            Feed
-          </h1>
-          <p className="text-sm text-stone-500">
-            Public perspectives that expire in 24 hours.
-          </p>
-        </div>
-
-        <button
-          id="btn-refresh-feed"
-          type="button"
-          onClick={() => loadFeed(true)}
-          disabled={isLoading || isRefreshing}
-          aria-label="Refresh feed"
-          className="w-10 h-10 rounded-full bg-white hover:bg-stone-50 border border-black/[0.06] shadow-[0_2px_10px_rgba(0,0,0,0.04)] flex items-center justify-center text-stone-600 hover:text-stone-900 transition-colors disabled:opacity-50 cursor-pointer shrink-0 active:scale-95"
-        >
-          <RotateCw className={`w-4 h-4 ${isRefreshing ? 'animate-spin text-stone-900' : ''}`} />
-        </button>
-      </div>
-
-      {/* 2. Compose Perspective */}
-      <form
-        id="feed-compose-form"
-        onSubmit={handlePublish}
-        className="p-4 rounded-3xl bg-white border border-black/[0.05] shadow-[0_2px_10px_rgba(0,0,0,0.03)] space-y-3"
-      >
-        <div className="flex items-center justify-between gap-2 text-xs">
-          <span className="font-medium text-stone-700">Share a perspective</span>
-          <span className="text-[11px] text-stone-400">
-            24h lifespan
-          </span>
-        </div>
-
-        <div className="space-y-2.5">
-          <textarea
-            id="input-feed-compose"
-            rows={3}
-            value={draftContent}
-            onChange={(e) => {
-              setDraftContent(e.target.value);
-              if (composeError) setComposeError(null);
-            }}
-            placeholder="Share a perspective with the community..."
-            maxLength={MAX_FEED_POST_LENGTH}
-            className="w-full bg-stone-50 border border-black/[0.06] rounded-2xl p-3 text-sm text-stone-900 placeholder:text-stone-400 focus:outline-hidden focus:border-stone-400 resize-none transition-colors"
-          />
-
-          <div className="flex items-center justify-between">
-            <span className={`text-[11px] tabular-nums ${
-              draftContent.length > MAX_FEED_POST_LENGTH ? 'text-rose-600 font-medium' : 'text-stone-400'
-            }`}>
-              {draftContent.length} / {MAX_FEED_POST_LENGTH}
-            </span>
-
-            <button
-              id="btn-publish-feed-post"
-              type="submit"
-              disabled={isPublishing || !draftContent.trim() || draftContent.length > MAX_FEED_POST_LENGTH}
-              className="flex items-center gap-1.5 px-4 py-2 rounded-full bg-stone-900 hover:bg-stone-800 text-white text-xs font-medium transition-colors disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer"
-            >
-              <Send className="w-3.5 h-3.5" />
-              <span>{isPublishing ? 'Sharing...' : 'Share'}</span>
-            </button>
-          </div>
-        </div>
-
-        {composeError && (
-          <div className="p-3 rounded-2xl bg-rose-50 border border-rose-200/80 text-rose-800 text-xs flex items-center gap-2">
-            <AlertCircle className="w-4 h-4 shrink-0 text-rose-600" />
-            <span>{composeError}</span>
-          </div>
-        )}
-      </form>
-
-      {/* 3. Schema Pending Alert */}
-      {isSchemaPending && (
-        <div className="p-4 rounded-2xl bg-amber-50 border border-amber-200/80 text-amber-900 text-xs space-y-1">
-          <div className="flex items-center gap-2 font-semibold">
-            <Database className="w-4 h-4 text-amber-700" />
-            <span>Feed Schema Pending</span>
-          </div>
-          <p className="text-[11px] text-amber-800/80">
-            Feed migrations are awaiting execution in the database.
-          </p>
+      {/* Toast */}
+      {toast && (
+        <div className="fixed top-[max(4.5rem,env(safe-area-inset-top,0px))] left-1/2 -translate-x-1/2 z-[125] px-4 py-2 rounded-full bg-neutral-900/90 text-white text-[13px] font-medium shadow-lg backdrop-blur-md">
+          {toast}
         </div>
       )}
 
-      {/* 4. Error State */}
-      {errorMessage && !isSchemaPending && (
-        <div className="p-4 rounded-2xl bg-rose-50 border border-rose-200/80 text-rose-900 text-xs flex items-center justify-between gap-3">
+      {/* Calm sub-heading context */}
+      <div className="px-1 pt-0.5 space-y-0.5">
+        <p className="text-[13px] text-neutral-500 leading-snug">
+          {audience === 'yours'
+            ? 'Moments from you and your connections · 24 hours'
+            : 'Open prompts and thoughts from everyone · 24 hours'}
+        </p>
+      </div>
+
+      {/* Error State */}
+      {errorMessage && (
+        <div className="p-3.5 rounded-2xl bg-red-50 border border-red-200/80 text-[#B42318] text-[13px] flex items-center justify-between gap-3">
           <div className="flex items-center gap-2 min-w-0">
-            <AlertCircle className="w-4 h-4 text-rose-600 shrink-0" />
+            <AlertCircle className="w-4 h-4 shrink-0 text-[#FF3B30]" />
             <span className="truncate">{errorMessage}</span>
           </div>
           <button
             type="button"
-            onClick={() => loadFeed()}
+            onClick={() => loadFeed(true)}
             className="text-xs font-semibold underline underline-offset-2 shrink-0 cursor-pointer"
           >
             Retry
@@ -252,86 +211,101 @@ export const FeedView: React.FC<FeedViewProps> = ({
         </div>
       )}
 
-      {/* 5. Posts Feed Stream */}
+      {/* Stream */}
       <div className="space-y-3" id="feed-posts-stream">
         {isLoading ? (
-          <div className="p-8 rounded-3xl bg-white border border-black/[0.05] shadow-[0_2px_10px_rgba(0,0,0,0.03)] flex items-center justify-center">
-            <div className="w-5 h-5 border-2 border-stone-200 border-t-stone-700 rounded-full animate-spin" />
+          <div className="p-10 rounded-3xl bg-white border border-black/[0.05] shadow-[0_1px_8px_rgba(0,0,0,0.03)] flex items-center justify-center">
+            <div className="w-5 h-5 border-2 border-neutral-200 border-t-neutral-700 rounded-full animate-spin" />
           </div>
         ) : posts.length === 0 ? (
           <div
             id="feed-empty-state"
-            className="p-6 rounded-3xl bg-white border border-black/[0.05] shadow-[0_2px_10px_rgba(0,0,0,0.03)] text-center space-y-2.5"
+            className="p-7 rounded-3xl bg-white border border-black/[0.05] shadow-[0_1px_8px_rgba(0,0,0,0.03)] text-center space-y-3"
           >
-            <div className="w-11 h-11 rounded-2xl bg-stone-100 border border-stone-200/70 flex items-center justify-center mx-auto text-stone-500">
-              <Compass className="w-5 h-5" />
+            <div className="w-12 h-12 rounded-2xl bg-neutral-100 border border-black/[0.04] flex items-center justify-center mx-auto text-neutral-500">
+              {audience === 'yours' ? (
+                <Users className="w-5 h-5" />
+              ) : (
+                <Compass className="w-5 h-5" />
+              )}
             </div>
-            <p className="text-sm font-semibold text-stone-900">
-              No active perspectives
-            </p>
-            <p className="text-xs text-stone-500 max-w-xs mx-auto leading-relaxed">
-              Feed posts expire automatically after 24 hours. Be the first to share a perspective.
-            </p>
+            <div className="space-y-1">
+              <p className="text-[16px] font-semibold tracking-tight text-neutral-900">
+                {audience === 'yours'
+                  ? 'Quiet in your circle'
+                  : 'Nothing open right now'}
+              </p>
+              <p className="text-[13px] text-neutral-500 max-w-xs mx-auto leading-relaxed">
+                {audience === 'yours'
+                  ? 'Share a quick note, photo, or voice note with your connections. Posts disappear after 24 hours.'
+                  : 'Start a calm prompt or thought for others to jump into. Up to 2 Discover posts a day.'}
+              </p>
+            </div>
+            <button
+              type="button"
+              onClick={onOpenCompose}
+              className="inline-flex items-center gap-1.5 h-10 px-5 rounded-full bg-[#007AFF] hover:bg-[#0066D6] text-white text-[14px] font-semibold transition-colors cursor-pointer active:scale-95"
+            >
+              <Plus className="w-4 h-4 stroke-[2.4]" />
+              <span>New Post</span>
+            </button>
           </div>
         ) : (
-          posts.map((post) => {
-            const { timeAgo, timeLeft } = formatPostTime(post.created_at, post.expires_at);
-
-            return (
-              <article
+          <>
+            {posts.map((post) => (
+              <FeedPostCard
                 key={post.id}
-                id={`feed-post-${post.id}`}
-                className="p-4 rounded-2xl bg-white border border-black/[0.05] shadow-[0_2px_10px_rgba(0,0,0,0.03)] space-y-3 text-left"
-              >
-                {/* Author Bar */}
-                <div className="flex items-center justify-between gap-2">
-                  <button
-                    type="button"
-                    onClick={() => handleAuthorClick(post.author_id)}
-                    className="flex items-center gap-2.5 min-w-0 text-left hover:opacity-80 transition-opacity cursor-pointer"
-                    title={`View ${post.author_display_name || post.author_username}'s profile`}
-                  >
-                    <div className="w-9 h-9 rounded-xl bg-stone-100 border border-stone-200/70 flex items-center justify-center text-stone-500 overflow-hidden shrink-0">
-                      {post.author_avatar_url ? (
-                        <img
-                          src={post.author_avatar_url}
-                          alt={post.author_display_name || post.author_username}
-                          className="w-full h-full object-cover"
-                        />
-                      ) : (
-                        <User className="w-4 h-4 text-stone-400" />
-                      )}
-                    </div>
+                post={post}
+                currentUserId={currentUserId}
+                onOpenPost={onSelectPost}
+                onOpenProfile={handleAuthorClick}
+                onMessageAuthor={onMessageAuthor}
+                onToggleReaction={handleToggleReaction}
+                onRequestDelete={(target) => setDeleteTarget(target)}
+                onRequestReport={(target) => setReportTarget(target)}
+              />
+            ))}
 
-                    <div className="min-w-0">
-                      <div className="text-sm font-semibold text-stone-900 truncate leading-tight">
-                        {post.author_display_name || post.author_username}
-                      </div>
-                      <div className="text-[11px] text-stone-500 truncate">
-                        @{post.author_username}
-                      </div>
-                    </div>
-                  </button>
-
-                  {/* Temporal Expiration Metadata */}
-                  <div className="flex items-center gap-1.5 text-[11px] text-stone-400 tabular-nums shrink-0">
-                    <span>{timeAgo}</span>
-                    <span aria-hidden="true">·</span>
-                    <span className="text-amber-700 font-medium">
-                      {timeLeft}
-                    </span>
-                  </div>
-                </div>
-
-                {/* Post Content */}
-                <div className="text-sm text-stone-800 leading-relaxed whitespace-pre-wrap break-words">
-                  {post.content}
-                </div>
-              </article>
-            );
-          })
+            {/* Calm Chronological Exhaustion State */}
+            <div className="py-5 text-center flex flex-col items-center gap-1.5 text-neutral-400">
+              <CheckCircle2 className="w-4 h-4" />
+              <p className="text-[13px] font-medium text-neutral-500">
+                You're caught up.
+              </p>
+            </div>
+          </>
         )}
       </div>
+
+      {/* Compose Sheet */}
+      {currentUserId && (
+        <FeedComposeSheet
+          isOpen={isComposeOpen}
+          userId={currentUserId}
+          initialAudience={audience}
+          onClose={onCloseCompose}
+          onPublished={handlePublished}
+        />
+      )}
+
+      {/* Delete Confirmation Sheet */}
+      <FeedDeleteSheet
+        isOpen={Boolean(deleteTarget)}
+        title="Delete post?"
+        description="This removes the post and its replies for everyone."
+        confirmLabel="Delete Post"
+        isDeleting={isDeleting}
+        onConfirm={handleConfirmDelete}
+        onClose={() => setDeleteTarget(null)}
+      />
+
+      {/* Report Sheet */}
+      <FeedReportSheet
+        isOpen={Boolean(reportTarget)}
+        isSubmitting={isReporting}
+        onSubmit={handleSubmitReport}
+        onClose={() => setReportTarget(null)}
+      />
 
       {/* Author Profile Modal */}
       {viewingProfileUserId && (

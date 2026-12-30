@@ -1,5 +1,5 @@
 import { useState, useEffect, useCallback, useRef } from 'react';
-import { Loader2, Database, RotateCcw, ShieldAlert, LogOut, Search, CircleDot, Settings, ChevronLeft } from 'lucide-react';
+import { Loader2, Database, RotateCcw, RotateCw, ShieldAlert, LogOut, Search, CircleDot, Settings, ChevronLeft } from 'lucide-react';
 import { User, Session } from '@supabase/supabase-js';
 import { supabase } from '../../lib/supabase';
 import { NavigationPlace } from '../../types/navigation';
@@ -12,6 +12,8 @@ import { HomeAuthenticatedView } from '../home/HomeAuthenticatedView';
 import { ProfileView } from '../profile/ProfileView';
 import { SettingsView } from '../settings/SettingsView';
 import { FeedView } from '../places/FeedView';
+import { FeedPostDetailView } from '../feed/FeedPostDetailView';
+import { FeedAudience, TchatFeedPost } from '../../domains/feed/types';
 import { ConnectionsView } from '../connections/ConnectionsView';
 import { FindPeopleModal } from '../connections/FindPeopleModal';
 import { checkIdentity } from '../../domains/identity/identityService';
@@ -90,6 +92,11 @@ export function AppShell() {
   const [isHistoryDrawerOpen, setIsHistoryDrawerOpen] = useState<boolean>(false);
   const [historyDrawerTab, setHistoryDrawerTab] = useState<HistoryDrawerTab>('chats');
   const [historyDrawerSearchFocused, setHistoryDrawerSearchFocused] = useState<boolean>(false);
+  const [feedAudience, setFeedAudience] = useState<FeedAudience>('yours');
+  const [isFeedComposeOpen, setIsFeedComposeOpen] = useState<boolean>(false);
+  const [feedRefreshSignal, setFeedRefreshSignal] = useState<number>(0);
+  const [isFeedRefreshing, setIsFeedRefreshing] = useState<boolean>(false);
+  const [activeFeedPost, setActiveFeedPost] = useState<TchatFeedPost | null>(null);
 
   const openHistoryDrawer = useCallback((tab: HistoryDrawerTab = 'chats', focusSearch = false) => {
     setHistoryDrawerTab(tab);
@@ -905,6 +912,7 @@ export function AppShell() {
   // 8. Authenticated and Profile Completed -> Home / Feed / Groups / More / Profile
   const isInTopLevelPlace =
     !activeConversation &&
+    !activeFeedPost &&
     !isCreatingGroup &&
     !viewingGroup &&
     !selectedGroupId &&
@@ -914,6 +922,7 @@ export function AppShell() {
 
   const isLightShellPlace =
     isInTopLevelPlace ||
+    Boolean(activeFeedPost) ||
     isViewingConnections ||
     isViewingSettings ||
     Boolean(selectedGroupId) ||
@@ -997,12 +1006,48 @@ export function AppShell() {
               </button>
             )}
 
-            {/* Center: Quiet label on Home / Profile only */}
+            {/* Center: Quiet label on Home / Profile, Yours | Discover segmented pill on Feed */}
             <div className="flex items-center justify-center min-w-0">
               {currentPlace === 'home' && (
                 <span className="text-sm font-semibold tracking-tight text-neutral-900 whitespace-nowrap">
                   Tchat
                 </span>
+              )}
+              {currentPlace === 'feed' && (
+                <div
+                  role="tablist"
+                  aria-label="Feed view"
+                  className="p-0.5 rounded-full ios-glass inline-flex items-center gap-0.5"
+                >
+                  <button
+                    id="btn-feed-tab-yours"
+                    type="button"
+                    role="tab"
+                    aria-selected={feedAudience === 'yours'}
+                    onClick={() => setFeedAudience('yours')}
+                    className={`h-8 px-4 rounded-full text-[13px] font-semibold transition-all cursor-pointer ${
+                      feedAudience === 'yours'
+                        ? 'bg-white text-neutral-900 shadow-[0_1px_4px_rgba(0,0,0,0.08)]'
+                        : 'text-neutral-500 hover:text-neutral-900'
+                    }`}
+                  >
+                    Yours
+                  </button>
+                  <button
+                    id="btn-feed-tab-discover"
+                    type="button"
+                    role="tab"
+                    aria-selected={feedAudience === 'discover'}
+                    onClick={() => setFeedAudience('discover')}
+                    className={`h-8 px-4 rounded-full text-[13px] font-semibold transition-all cursor-pointer ${
+                      feedAudience === 'discover'
+                        ? 'bg-white text-neutral-900 shadow-[0_1px_4px_rgba(0,0,0,0.08)]'
+                        : 'text-neutral-500 hover:text-neutral-900'
+                    }`}
+                  >
+                    Discover
+                  </button>
+                </div>
               )}
               {currentPlace === 'profile' && (
                 <span className="text-sm font-semibold tracking-tight text-neutral-900 whitespace-nowrap">
@@ -1052,7 +1097,20 @@ export function AppShell() {
                   <Settings className="w-[18px] h-[18px] stroke-[1.85]" />
                 </button>
               )}
-              {(currentPlace === 'feed' || currentPlace === 'profile') && (
+              {currentPlace === 'feed' && (
+                <button
+                  id="btn-refresh-feed"
+                  type="button"
+                  onClick={() => setFeedRefreshSignal((n) => n + 1)}
+                  disabled={isFeedRefreshing}
+                  aria-label="Refresh feed"
+                  title="Refresh"
+                  className="w-10 h-10 rounded-full ios-glass flex items-center justify-center text-neutral-900 transition-transform cursor-pointer active:scale-95 disabled:opacity-50"
+                >
+                  <RotateCw className={`w-[17px] h-[17px] stroke-[2] ${isFeedRefreshing ? 'animate-spin' : ''}`} />
+                </button>
+              )}
+              {currentPlace === 'profile' && (
                 <div className="w-10 h-10" aria-hidden="true" />
               )}
             </div>
@@ -1212,8 +1270,48 @@ export function AppShell() {
             />
           ) : null}
 
-          {!activeConversation && !isCreatingGroup && !viewingGroup && !selectedGroupId && !activeGroupSpace && !isViewingSettings && currentPlace === 'feed' && (
-            <FeedView currentUserId={user.id} />
+          {!activeConversation && !isCreatingGroup && !viewingGroup && !selectedGroupId && !activeGroupSpace && !isViewingSettings && activeFeedPost && (
+            <FeedPostDetailView
+              post={activeFeedPost}
+              currentUserId={user.id}
+              onBack={() => setActiveFeedPost(null)}
+              onMessageAuthor={(post) => {
+                setActiveFeedPost(null);
+                handleOpenConversationFromConnection(post.author_id, {
+                  id: post.author_id,
+                  username: post.author_username,
+                  display_name: post.author_display_name,
+                  avatar_url: post.author_avatar_url,
+                });
+              }}
+              onPostUpdated={(updated) => setActiveFeedPost(updated)}
+              onPostDeleted={() => {
+                setActiveFeedPost(null);
+                setFeedRefreshSignal((n) => n + 1);
+              }}
+            />
+          )}
+
+          {!activeConversation && !activeFeedPost && !isCreatingGroup && !viewingGroup && !selectedGroupId && !activeGroupSpace && !isViewingSettings && currentPlace === 'feed' && (
+            <FeedView
+              currentUserId={user.id}
+              audience={feedAudience}
+              onAudienceChange={setFeedAudience}
+              isComposeOpen={isFeedComposeOpen}
+              onCloseCompose={() => setIsFeedComposeOpen(false)}
+              onOpenCompose={() => setIsFeedComposeOpen(true)}
+              refreshSignal={feedRefreshSignal}
+              onRefreshingChange={setIsFeedRefreshing}
+              onSelectPost={(post) => setActiveFeedPost(post)}
+              onMessageAuthor={(post) => {
+                handleOpenConversationFromConnection(post.author_id, {
+                  id: post.author_id,
+                  username: post.author_username,
+                  display_name: post.author_display_name,
+                  avatar_url: post.author_avatar_url,
+                });
+              }}
+            />
           )}
 
           {!activeConversation && !isCreatingGroup && !viewingGroup && !selectedGroupId && !activeGroupSpace && !isViewingSettings && currentPlace === 'groups' && (
@@ -1371,6 +1469,7 @@ export function AppShell() {
             variant={isLightShellPlace ? 'light' : 'dark-backdrop'}
             onSelectPlace={(place) => {
               handleCloseConversation();
+              setActiveFeedPost(null);
               setIsViewingConnections(false);
               setIsCreatingGroup(false);
               setViewingGroup(null);
@@ -1383,12 +1482,18 @@ export function AppShell() {
             onPrimaryAction={
               currentPlace === 'home'
                 ? () => setIsFindingPeople(true)
+                : currentPlace === 'feed'
+                ? () => setIsFeedComposeOpen(true)
                 : currentPlace === 'groups'
                 ? handleStartCreateGroup
                 : undefined
             }
             primaryActionLabel={
-              currentPlace === 'groups' ? 'Create group' : 'Find people'
+              currentPlace === 'groups'
+                ? 'Create group'
+                : currentPlace === 'feed'
+                ? 'New post'
+                : 'Find people'
             }
             incomingRequestsCount={incomingCount}
           />

@@ -1,0 +1,412 @@
+import React, { useEffect, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
+import { Image as ImageIcon, Mic, X, Sparkles } from 'lucide-react';
+import {
+  FeedAudience,
+  FeedDiscoverQuota,
+  FeedMediaDraft,
+} from '../../domains/feed/types';
+import { createFeedPost, getFeedDiscoverQuota } from '../../domains/feed/feedService';
+import {
+  MAX_FEED_DISCOVER_POSTS_PER_DAY,
+  MAX_FEED_POST_LENGTH,
+  validateFeedMediaFile,
+} from '../../domains/feed/validation';
+import { FeedMediaAttachment } from './FeedMediaAttachment';
+import { FeedVoiceRecorder } from './FeedVoiceRecorder';
+
+interface FeedComposeSheetProps {
+  isOpen: boolean;
+  userId: string;
+  initialAudience: FeedAudience;
+  onClose: () => void;
+  onPublished: (audience: FeedAudience) => void;
+}
+
+export const FeedComposeSheet: React.FC<FeedComposeSheetProps> = ({
+  isOpen,
+  userId,
+  initialAudience,
+  onClose,
+  onPublished,
+}) => {
+  const [audience, setAudience] = useState<FeedAudience>(initialAudience);
+  const [content, setContent] = useState<string>('');
+  const [allowReplies, setAllowReplies] = useState<boolean>(true);
+  const [media, setMedia] = useState<FeedMediaDraft | null>(null);
+  const [isRecording, setIsRecording] = useState<boolean>(false);
+  const [isPublishing, setIsPublishing] = useState<boolean>(false);
+  const [error, setError] = useState<string | null>(null);
+  const [quota, setQuota] = useState<FeedDiscoverQuota>({
+    used_today: 0,
+    max_per_day: MAX_FEED_DISCOVER_POSTS_PER_DAY,
+    remaining: MAX_FEED_DISCOVER_POSTS_PER_DAY,
+  });
+
+  const fileInputRef = useRef<HTMLInputElement | null>(null);
+  const textareaRef = useRef<HTMLTextAreaElement | null>(null);
+
+  useEffect(() => {
+    if (!isOpen) return;
+    setAudience(initialAudience);
+    setContent('');
+    setAllowReplies(true);
+    setIsRecording(false);
+    setError(null);
+    setMedia((prev) => {
+      if (prev?.previewUrl) URL.revokeObjectURL(prev.previewUrl);
+      return null;
+    });
+
+    getFeedDiscoverQuota().then((res) => {
+      if (res.data) setQuota(res.data);
+    });
+
+    const t = window.setTimeout(() => textareaRef.current?.focus(), 120);
+    return () => window.clearTimeout(t);
+  }, [isOpen, initialAudience]);
+
+  useEffect(() => {
+    if (!isOpen) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape' && !isPublishing) onClose();
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [isOpen, isPublishing, onClose]);
+
+  const clearMedia = () => {
+    setMedia((prev) => {
+      if (prev?.previewUrl) URL.revokeObjectURL(prev.previewUrl);
+      return null;
+    });
+  };
+
+  const handleFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+    setError(null);
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file) return;
+
+    const check = validateFeedMediaFile(file);
+    if (!check.isValid || !check.mediaType) {
+      setError(check.error || 'Unsupported file.');
+      return;
+    }
+
+    if (check.mediaType === 'audio') {
+      // Allow uploaded short audio clips too
+      const previewUrl = URL.createObjectURL(file);
+      const tempAudio = new Audio(previewUrl);
+      tempAudio.onloadedmetadata = () => {
+        if (Number.isFinite(tempAudio.duration) && tempAudio.duration > 60) {
+          URL.revokeObjectURL(previewUrl);
+          setError('Voice notes must be 60 seconds or shorter.');
+          return;
+        }
+        clearMedia();
+        setMedia({
+          file,
+          mediaType: 'audio',
+          mimeType: file.type || 'audio/mpeg',
+          previewUrl,
+          durationSeconds: Math.max(1, Math.round(tempAudio.duration || 1)),
+          sizeBytes: file.size,
+        });
+      };
+      tempAudio.onerror = () => {
+        clearMedia();
+        setMedia({
+          file,
+          mediaType: 'audio',
+          mimeType: file.type || 'audio/mpeg',
+          previewUrl,
+          sizeBytes: file.size,
+        });
+      };
+      return;
+    }
+
+    clearMedia();
+    setMedia({
+      file,
+      mediaType: check.mediaType,
+      mimeType: file.type || (check.mediaType === 'gif' ? 'image/gif' : 'image/jpeg'),
+      previewUrl: URL.createObjectURL(file),
+      sizeBytes: file.size,
+    });
+  };
+
+  const discoverLimitReached = audience === 'discover' && quota.remaining <= 0;
+  const canPost =
+    !isPublishing &&
+    !isRecording &&
+    !discoverLimitReached &&
+    content.length <= MAX_FEED_POST_LENGTH &&
+    (content.trim().length > 0 || Boolean(media));
+
+  const handlePublish = async () => {
+    if (!canPost) return;
+    setError(null);
+    setIsPublishing(true);
+
+    try {
+      const res = await createFeedPost({
+        userId,
+        content,
+        audience,
+        allowReplies,
+        media,
+      });
+
+      if (res.error) {
+        setError(res.error);
+        return;
+      }
+
+      clearMedia();
+      setContent('');
+      onPublished(audience);
+      onClose();
+    } catch (err: any) {
+      setError(err?.message || 'Could not publish post.');
+    } finally {
+      setIsPublishing(false);
+    }
+  };
+
+  if (!isOpen || typeof document === 'undefined') return null;
+
+  const charsRemaining = MAX_FEED_POST_LENGTH - content.length;
+
+  return createPortal(
+    <div
+      role="dialog"
+      aria-modal="true"
+      className="fixed inset-0 z-[110] flex items-end sm:items-center justify-center bg-black/35 backdrop-blur-xs"
+      onClick={() => {
+        if (!isPublishing) onClose();
+      }}
+    >
+      <div
+        className="w-full max-w-md max-h-[92vh] flex flex-col rounded-t-[28px] sm:rounded-[28px] bg-[#F2F2F5] border border-black/[0.06] shadow-2xl overflow-hidden"
+        onClick={(e) => e.stopPropagation()}
+      >
+        <div className="w-9 h-1 rounded-full bg-black/15 mx-auto mt-2.5 sm:hidden shrink-0" />
+
+        {/* iOS Sheet Top Bar */}
+        <div className="px-4 py-3 flex items-center justify-between border-b border-black/[0.06] shrink-0">
+          <button
+            type="button"
+            disabled={isPublishing}
+            onClick={onClose}
+            className="text-[15px] text-neutral-600 hover:text-neutral-900 cursor-pointer disabled:opacity-50"
+          >
+            Cancel
+          </button>
+          <span className="text-[16px] font-semibold tracking-tight text-neutral-900">
+            New Post
+          </span>
+          <button
+            id="btn-publish-feed-post"
+            type="button"
+            disabled={!canPost}
+            onClick={handlePublish}
+            className="text-[15px] font-semibold text-[#007AFF] hover:text-[#0066D6] disabled:text-neutral-400 cursor-pointer disabled:cursor-not-allowed"
+          >
+            {isPublishing ? 'Posting...' : 'Post'}
+          </button>
+        </div>
+
+        {/* Scrollable Content */}
+        <div className="flex-1 overflow-y-auto px-4 py-4 pb-[max(1.25rem,env(safe-area-inset-bottom,0px))] space-y-4">
+          {/* Audience Segmented Control */}
+          <div className="space-y-1.5">
+            <div className="p-1 rounded-full bg-black/[0.06] grid grid-cols-2">
+              <button
+                type="button"
+                onClick={() => {
+                  setAudience('yours');
+                  setError(null);
+                }}
+                className={`h-8 rounded-full text-[13px] font-semibold transition-all cursor-pointer ${
+                  audience === 'yours'
+                    ? 'bg-white text-neutral-900 shadow-[0_1px_4px_rgba(0,0,0,0.08)]'
+                    : 'text-neutral-500 hover:text-neutral-800'
+                }`}
+              >
+                Yours
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setAudience('discover');
+                  setError(null);
+                }}
+                className={`h-8 rounded-full text-[13px] font-semibold transition-all cursor-pointer ${
+                  audience === 'discover'
+                    ? 'bg-white text-neutral-900 shadow-[0_1px_4px_rgba(0,0,0,0.08)]'
+                    : 'text-neutral-500 hover:text-neutral-800'
+                }`}
+              >
+                Discover
+              </button>
+            </div>
+            <p className="text-[12px] text-neutral-500 px-2 flex items-center justify-between gap-2">
+              <span>
+                {audience === 'yours'
+                  ? 'Visible only to you and your connections · 24h'
+                  : 'Open to everyone · Disappears in 24h'}
+              </span>
+              {audience === 'discover' && (
+                <span
+                  className={`tabular-nums shrink-0 font-medium ${
+                    discoverLimitReached ? 'text-[#FF3B30]' : 'text-neutral-500'
+                  }`}
+                >
+                  {quota.remaining > 0
+                    ? `${quota.remaining} left today`
+                    : `${quota.used_today}/${quota.max_per_day} used`}
+                </span>
+              )}
+            </p>
+          </div>
+
+          {/* Text Input Tile */}
+          <div className="rounded-3xl bg-white border border-black/[0.05] shadow-[0_1px_6px_rgba(0,0,0,0.03)] p-3.5 space-y-3">
+            <textarea
+              ref={textareaRef}
+              id="input-feed-compose"
+              rows={4}
+              maxLength={MAX_FEED_POST_LENGTH}
+              value={content}
+              onChange={(e) => {
+                setContent(e.target.value);
+                if (error) setError(null);
+              }}
+              placeholder={
+                audience === 'yours'
+                  ? 'Share a moment with your people...'
+                  : 'Start a calm thought, question, or spark...'
+              }
+              className="w-full bg-transparent text-[15px] text-neutral-900 placeholder:text-neutral-400 leading-relaxed focus:outline-none resize-none"
+            />
+
+            {media && (
+              <div className="relative inline-block max-w-full">
+                <FeedMediaAttachment
+                  storagePath=""
+                  mediaType={media.mediaType}
+                  durationSeconds={media.durationSeconds}
+                  localPreviewUrl={media.previewUrl}
+                />
+                <button
+                  type="button"
+                  onClick={clearMedia}
+                  aria-label="Remove attachment"
+                  className="absolute -top-2 -right-2 w-7 h-7 rounded-full bg-neutral-900/85 text-white flex items-center justify-center shadow-md cursor-pointer active:scale-95"
+                >
+                  <X className="w-3.5 h-3.5" />
+                </button>
+              </div>
+            )}
+
+            {isRecording && (
+              <FeedVoiceRecorder
+                onRecorded={(draft) => {
+                  clearMedia();
+                  setMedia(draft);
+                  setIsRecording(false);
+                }}
+                onCancel={() => setIsRecording(false)}
+                onError={(msg) => setError(msg)}
+              />
+            )}
+
+            <div className="flex items-center justify-between pt-2 border-t border-black/[0.05]">
+              <div className="flex items-center gap-1.5">
+                <input
+                  ref={fileInputRef}
+                  type="file"
+                  accept="image/jpeg,image/png,image/webp,image/gif"
+                  onChange={handleFileChange}
+                  className="hidden"
+                />
+                <button
+                  type="button"
+                  disabled={Boolean(media) || isRecording}
+                  onClick={() => fileInputRef.current?.click()}
+                  className="h-8 px-3 rounded-full bg-neutral-100 hover:bg-neutral-200/80 text-neutral-700 text-xs font-medium inline-flex items-center gap-1.5 disabled:opacity-40 cursor-pointer transition-colors"
+                >
+                  <ImageIcon className="w-3.5 h-3.5" />
+                  <span>Photo / GIF</span>
+                </button>
+                <button
+                  type="button"
+                  disabled={Boolean(media) || isRecording}
+                  onClick={() => {
+                    setError(null);
+                    setIsRecording(true);
+                  }}
+                  className="h-8 px-3 rounded-full bg-neutral-100 hover:bg-neutral-200/80 text-neutral-700 text-xs font-medium inline-flex items-center gap-1.5 disabled:opacity-40 cursor-pointer transition-colors"
+                >
+                  <Mic className="w-3.5 h-3.5" />
+                  <span>Voice note</span>
+                </button>
+              </div>
+
+              {charsRemaining <= 80 && (
+                <span
+                  className={`text-[11px] tabular-nums font-medium ${
+                    charsRemaining <= 15 ? 'text-[#FF3B30]' : 'text-neutral-400'
+                  }`}
+                >
+                  {charsRemaining}
+                </span>
+              )}
+            </div>
+          </div>
+
+          <p className="text-[12px] text-neutral-500 px-2 flex items-center gap-1.5">
+            <Sparkles className="w-3.5 h-3.5 text-neutral-400 shrink-0" />
+            <span>Up to 1 photo, GIF, or 60s voice note per post.</span>
+          </p>
+
+          {/* Allow Replies Toggle */}
+          <div className="rounded-2xl bg-white border border-black/[0.05] shadow-[0_1px_6px_rgba(0,0,0,0.03)] px-4 py-3 flex items-center justify-between gap-3">
+            <div>
+              <div className="text-[14px] font-medium text-neutral-900">
+                Allow replies
+              </div>
+              <div className="text-[12px] text-neutral-500">
+                Turn off to share without starting a chat.
+              </div>
+            </div>
+            <button
+              type="button"
+              role="switch"
+              aria-checked={allowReplies}
+              onClick={() => setAllowReplies((v) => !v)}
+              className={`w-[51px] h-[31px] rounded-full p-0.5 transition-colors shrink-0 cursor-pointer ${
+                allowReplies ? 'bg-[#34C759]' : 'bg-black/[0.14]'
+              }`}
+            >
+              <span
+                className={`block w-[27px] h-[27px] rounded-full bg-white shadow-sm transition-transform ${
+                  allowReplies ? 'translate-x-5' : 'translate-x-0'
+                }`}
+              />
+            </button>
+          </div>
+
+          {error && (
+            <div className="px-3.5 py-2.5 rounded-2xl bg-red-50 border border-red-200/80 text-[13px] text-[#B42318]">
+              {error}
+            </div>
+          )}
+        </div>
+      </div>
+    </div>,
+    document.body
+  );
+};
