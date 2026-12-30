@@ -166,26 +166,16 @@ export function HomeView({
   return (
     <div
       id="home-authenticated-view"
-      className="flex-1 overflow-y-auto bg-[#F2F2F5] text-neutral-900 px-5 pt-4 pb-28 space-y-6"
+      className="flex-1 overflow-y-auto bg-[#F2F2F5] text-neutral-900 px-4 pt-2 pb-28 space-y-5"
     >
       {/* 1. Today Day Header */}
-      <header className="space-y-1">
-        <div className="flex items-center justify-between text-xs">
-          <span className="font-medium text-stone-500">
-            {todayFormatted}
-          </span>
-          {activeMutualConnections.length > 0 && (
-            <span className="text-[11px] text-emerald-700 font-medium tabular-nums">
-              {activeMutualConnections.length} active
-            </span>
-          )}
-        </div>
-        <h1 className="text-[28px] font-semibold tracking-tight text-stone-900 leading-tight">
+      <header className="space-y-0.5 px-0.5">
+        <span className="block text-[13px] font-medium text-neutral-500">
+          {todayFormatted}
+        </span>
+        <h1 className="text-[30px] font-semibold tracking-tight text-neutral-900 leading-tight">
           Today
         </h1>
-        <p className="text-sm text-stone-500">
-          Social activity and conversations for your day.
-        </p>
       </header>
 
       {/* 2. Genuine Active Presence Strip (Only when mutual connections are online) */}

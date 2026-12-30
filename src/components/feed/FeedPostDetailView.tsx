@@ -544,7 +544,7 @@ export const FeedPostDetailView: React.FC<FeedPostDetailViewProps> = ({
                       <button
                         type="button"
                         onClick={() => handleOpenProfile(reply.author_id)}
-                        className="w-8 h-8 rounded-full bg-neutral-200/80 border border-black/[0.05] flex items-center justify-center text-[11px] font-semibold text-neutral-700 overflow-hidden shrink-0 mt-0.5 cursor-pointer"
+                        className="w-8 h-8 rounded-[10px] bg-neutral-200/80 border border-black/[0.05] flex items-center justify-center text-[11px] font-semibold text-neutral-700 overflow-hidden shrink-0 mt-0.5 cursor-pointer"
                       >
                         {reply.author_avatar_url ? (
                           <img

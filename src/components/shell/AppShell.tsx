@@ -16,6 +16,7 @@ import { FeedPostDetailView } from '../feed/FeedPostDetailView';
 import { FeedAudience, TchatFeedPost } from '../../domains/feed/types';
 import { ConnectionsView } from '../connections/ConnectionsView';
 import { FindPeopleModal } from '../connections/FindPeopleModal';
+import { NewChatSheet } from '../home/NewChatSheet';
 import { checkIdentity } from '../../domains/identity/identityService';
 import { signOut } from '../../domains/auth/authService';
 import { TchatProfile, TchatAccount } from '../../domains/identity/types';
@@ -88,6 +89,7 @@ export function AppShell() {
   const [blockedCount, setBlockedCount] = useState<number>(0);
   const [connectionsList, setConnectionsList] = useState<TchatConnection[]>([]);
   const [isFindingPeople, setIsFindingPeople] = useState<boolean>(false);
+  const [isNewChatOpen, setIsNewChatOpen] = useState<boolean>(false);
   const [isViewingSettings, setIsViewingSettings] = useState<boolean>(false);
   const [isHistoryDrawerOpen, setIsHistoryDrawerOpen] = useState<boolean>(false);
   const [historyDrawerTab, setHistoryDrawerTab] = useState<HistoryDrawerTab>('chats');
@@ -1450,6 +1452,15 @@ export function AppShell() {
           }}
         />
 
+        {/* New Chat Sheet (Home + button: Connections + Find People) */}
+        <NewChatSheet
+          isOpen={isNewChatOpen}
+          connections={connectionsList}
+          onClose={() => setIsNewChatOpen(false)}
+          onSelectConnection={handleOpenConversationFromConnection}
+          onFindPeople={() => setIsFindingPeople(true)}
+        />
+
         {/* Find People Discovery Modal */}
         {isFindingPeople && user && (
           <FindPeopleModal
@@ -1483,7 +1494,7 @@ export function AppShell() {
             }}
             onPrimaryAction={
               currentPlace === 'home'
-                ? () => setIsFindingPeople(true)
+                ? () => setIsNewChatOpen(true)
                 : currentPlace === 'feed'
                 ? () => setIsFeedComposeOpen(true)
                 : currentPlace === 'groups'
@@ -1495,7 +1506,7 @@ export function AppShell() {
                 ? 'Create group'
                 : currentPlace === 'feed'
                 ? 'New post'
-                : 'Find people'
+                : 'New chat'
             }
             incomingRequestsCount={incomingCount}
           />

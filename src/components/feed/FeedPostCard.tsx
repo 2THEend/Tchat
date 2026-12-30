@@ -100,7 +100,7 @@ export const FeedPostCard: React.FC<FeedPostCardProps> = ({
           }}
           className="flex items-center gap-2.5 min-w-0 text-left hover:opacity-80 transition-opacity cursor-pointer"
         >
-          <div className="w-10 h-10 rounded-full bg-neutral-200/80 border border-black/[0.05] flex items-center justify-center text-[13px] font-semibold text-neutral-700 overflow-hidden shrink-0">
+          <div className="w-10 h-10 rounded-xl bg-neutral-200/80 border border-black/[0.05] flex items-center justify-center text-[13px] font-semibold text-neutral-700 overflow-hidden shrink-0">
             {post.author_avatar_url ? (
               <img
                 src={post.author_avatar_url}
