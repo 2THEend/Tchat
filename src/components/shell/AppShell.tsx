@@ -726,13 +726,8 @@ export function AppShell() {
     setCurrentPlace('home');
   };
 
-  // Sync browser/OS status bar color dynamically with active surface polarity
-  const isLightChromeActive =
-    Boolean(session || profile) &&
-    !isPasswordRecovery &&
-    !schemaPending &&
-    !(account && (account.status === 'suspended' || account.status === 'deactivated')) &&
-    Boolean(profile);
+  // Keep OS status bar chrome light across splash, sign-in, setup, and authenticated views
+  const isLightChromeActive = true;
 
   useEffect(() => {
     const color = isLightChromeActive ? '#F2F2F5' : '#0c0a09';
@@ -751,12 +746,12 @@ export function AppShell() {
   // 1. Initializing state (Only block if we have NO cached profile and NO session resolved yet)
   if (isInitializing && !profile) {
     return (
-      <div 
+      <div
         id="app-viewport-root"
-        className="w-full h-full min-h-screen bg-stone-950 flex items-center justify-center p-4 selection:bg-stone-800"
+        className="w-full h-full min-h-screen bg-[#F2F2F5] flex items-center justify-center p-4 selection:bg-stone-200"
       >
         <div className="flex flex-col items-center gap-3 text-center animate-pulse">
-          <div className="w-11 h-11 rounded-[14px] bg-stone-900 border border-stone-800/90 flex items-center justify-center text-stone-100 font-display text-2xl leading-none shadow-xl shadow-black">
+          <div className="w-11 h-11 rounded-[14px] bg-stone-900 flex items-center justify-center text-white font-display text-2xl leading-none shadow-[0_8px_24px_rgba(0,0,0,0.12)]">
             T
           </div>
         </div>
@@ -767,23 +762,23 @@ export function AppShell() {
   // 2. Active Password Recovery Session
   if (isPasswordRecovery) {
     return (
-      <div 
+      <div
         id="app-viewport-root"
-        className="w-full h-full min-h-screen bg-stone-950 flex items-center justify-center sm:p-4 selection:bg-stone-800"
+        className="w-full h-full min-h-screen bg-[#E5E5EA] flex items-center justify-center sm:p-4 selection:bg-stone-200"
       >
         <main
           id="app-shell-container"
-          className="w-full h-full min-h-screen sm:min-h-0 sm:h-[844px] sm:max-w-md bg-stone-950 text-stone-100 flex flex-col relative sm:rounded-[40px] sm:border sm:border-stone-800/70 sm:shadow-2xl sm:shadow-black overflow-hidden safe-top safe-bottom"
+          className="w-full h-full min-h-screen sm:min-h-0 sm:h-[844px] sm:max-w-md bg-[#F2F2F5] text-neutral-900 flex flex-col relative sm:rounded-[40px] sm:border sm:border-black/[0.08] sm:shadow-2xl sm:shadow-black/15 overflow-hidden safe-top safe-bottom"
         >
           <section id="app-main-content" className="flex-1 flex flex-col min-h-0 overflow-hidden relative">
-            <AuthEntry 
+            <AuthEntry
               initialView="reset_password"
               onAuthSuccess={() => {
                 setIsPasswordRecovery(false);
                 if (user) {
                   verifyUserIdentity(user.id);
                 }
-              }} 
+              }}
             />
           </section>
         </main>
@@ -794,21 +789,21 @@ export function AppShell() {
   // 3. Unauthenticated state -> Auth Entry (Protected access to all screens)
   if ((!session && isSessionResolved) || !user) {
     return (
-      <div 
+      <div
         id="app-viewport-root"
-        className="w-full h-full min-h-screen bg-stone-950 flex items-center justify-center sm:p-4 selection:bg-stone-800"
+        className="w-full h-full min-h-screen bg-[#E5E5EA] flex items-center justify-center sm:p-4 selection:bg-stone-200"
       >
         <main
           id="app-shell-container"
-          className="w-full h-full min-h-screen sm:min-h-0 sm:h-[844px] sm:max-w-md landscape:h-full landscape:max-w-none bg-stone-950 text-stone-100 flex flex-col relative sm:rounded-[40px] sm:border sm:border-stone-800/70 sm:shadow-2xl sm:shadow-black overflow-hidden safe-top safe-bottom"
+          className="w-full h-full min-h-screen sm:min-h-0 sm:h-[844px] sm:max-w-md landscape:h-full landscape:max-w-none bg-[#F2F2F5] text-neutral-900 flex flex-col relative sm:rounded-[40px] sm:border sm:border-black/[0.08] sm:shadow-2xl sm:shadow-black/15 overflow-hidden safe-top safe-bottom"
         >
           <section id="app-main-content" className="flex-1 flex flex-col min-h-0 overflow-hidden relative">
-            <AuthEntry 
+            <AuthEntry
               initialError={authInitialError}
               onClearUrlParams={() => setAuthInitialError(null)}
               onAuthSuccess={() => {
                 // Session will be updated by onAuthStateChange
-              }} 
+              }}
             />
           </section>
         </main>
@@ -819,12 +814,12 @@ export function AppShell() {
   // 4. Authenticated but checking identity (ONLY on cold start when no profile is available yet)
   if (isCheckingIdentity && !profile) {
     return (
-      <div 
+      <div
         id="app-viewport-root"
-        className="w-full h-full min-h-screen bg-stone-950 flex items-center justify-center sm:p-4"
+        className="w-full h-full min-h-screen bg-[#E5E5EA] flex items-center justify-center sm:p-4"
       >
-        <main className="w-full h-full min-h-screen sm:min-h-0 sm:h-[844px] sm:max-w-md landscape:h-full landscape:max-w-none bg-stone-950 text-stone-100 flex flex-col items-center justify-center sm:rounded-[40px] sm:border sm:border-stone-800/70 p-6 text-center animate-pulse">
-          <div className="w-11 h-11 rounded-[14px] bg-stone-900 border border-stone-800/90 flex items-center justify-center text-stone-100 font-display text-2xl leading-none shadow-xl shadow-black">
+        <main className="w-full h-full min-h-screen sm:min-h-0 sm:h-[844px] sm:max-w-md landscape:h-full landscape:max-w-none bg-[#F2F2F5] text-neutral-900 flex flex-col items-center justify-center sm:rounded-[40px] sm:border sm:border-black/[0.08] sm:shadow-2xl sm:shadow-black/15 p-6 text-center animate-pulse">
+          <div className="w-11 h-11 rounded-[14px] bg-stone-900 flex items-center justify-center text-white font-display text-2xl leading-none shadow-[0_8px_24px_rgba(0,0,0,0.12)]">
             T
           </div>
         </main>
@@ -835,30 +830,31 @@ export function AppShell() {
   // 5. Authenticated, but account is suspended or deactivated
   if (account && (account.status === 'suspended' || account.status === 'deactivated')) {
     return (
-      <div 
+      <div
         id="app-viewport-root"
-        className="w-full h-full min-h-screen bg-stone-950 flex items-center justify-center sm:p-4"
+        className="w-full h-full min-h-screen bg-[#E5E5EA] flex items-center justify-center sm:p-4"
       >
-        <main className="w-full h-full min-h-screen sm:min-h-0 sm:h-[844px] sm:max-w-md bg-stone-950 text-stone-100 flex flex-col justify-between p-6 sm:rounded-[40px] sm:border sm:border-stone-800/70 overflow-y-auto">
-          <div className="space-y-4">
-            <div className="w-12 h-12 rounded-2xl bg-rose-950/40 border border-rose-800/40 flex items-center justify-center text-rose-400">
+        <main className="w-full h-full min-h-screen sm:min-h-0 sm:h-[844px] sm:max-w-md bg-[#F2F2F5] text-neutral-900 flex flex-col justify-between p-6 sm:rounded-[40px] sm:border sm:border-black/[0.08] sm:shadow-2xl sm:shadow-black/15 overflow-y-auto safe-top safe-bottom">
+          <div className="space-y-5 pt-6">
+            <div className="w-12 h-12 rounded-[16px] bg-red-50 border border-red-200/80 flex items-center justify-center text-[#FF3B30]">
               <ShieldAlert className="w-6 h-6" />
             </div>
 
-            <div className="space-y-1">
-              <span className="text-[11px] font-semibold uppercase tracking-wider text-rose-400">
-                Account Status Restricted
+            <div className="space-y-1.5">
+              <span className="text-[12px] font-semibold text-[#FF3B30]">
+                Account restricted
               </span>
-              <h1 className="text-xl font-semibold text-stone-100">
-                Account {account.status === 'suspended' ? 'Suspended' : 'Deactivated'}
+              <h1 className="text-[26px] font-bold tracking-tight text-stone-900 leading-tight">
+                Account {account.status === 'suspended' ? 'suspended' : 'deactivated'}
               </h1>
-              <p className="text-xs text-stone-400 leading-relaxed">
-                Your Tchat account is currently marked as <span className="font-semibold text-stone-300">{account.status}</span>. For the security of the community, active social features are restricted.
+              <p className="text-[14px] text-stone-500 leading-relaxed">
+                Your Tchat account is currently marked as <span className="font-semibold text-stone-800">{account.status}</span>, so messaging and social features are paused.
               </p>
             </div>
 
-            <div className="p-4 rounded-2xl bg-stone-900 border border-stone-800 text-xs text-stone-400">
-              If you believe this restriction is an error, please reach out through the official support channel with your registered email: <span className="text-stone-300 font-mono">{account.email}</span>.
+            <div className="p-4 rounded-[20px] bg-white border border-black/[0.04] shadow-[0_2px_10px_rgba(0,0,0,0.03)] text-[13px] text-stone-500 leading-relaxed">
+              If you think this is a mistake, reach out to support with your registered email:{' '}
+              <span className="text-stone-900 font-medium select-text">{account.email}</span>.
             </div>
           </div>
 
@@ -867,7 +863,7 @@ export function AppShell() {
               id="btn-signout-restricted"
               type="button"
               onClick={handleSignOut}
-              className="w-full flex items-center justify-center gap-2 py-3 px-4 rounded-xl bg-stone-900 hover:bg-stone-800 text-stone-200 text-xs font-semibold transition-colors cursor-pointer"
+              className="w-full h-11 flex items-center justify-center gap-2 px-4 rounded-xl bg-white hover:bg-stone-50 border border-black/[0.06] shadow-[0_1px_4px_rgba(0,0,0,0.04)] text-[#FF3B30] text-[14px] font-semibold transition-colors cursor-pointer"
             >
               <LogOut className="w-4 h-4" />
               <span>Sign out</span>
@@ -878,62 +874,48 @@ export function AppShell() {
     );
   }
 
-  // 6. Authenticated, but database schema hasn't been executed on Supabase yet
+  // 6. Authenticated, but account tables are unavailable / pending setup
   if (schemaPending) {
     return (
-      <div 
+      <div
         id="app-viewport-root"
-        className="w-full h-full min-h-screen bg-stone-950 flex items-center justify-center sm:p-4"
+        className="w-full h-full min-h-screen bg-[#E5E5EA] flex items-center justify-center sm:p-4"
       >
-        <main className="w-full h-full min-h-screen sm:min-h-0 sm:h-[844px] sm:max-w-md bg-stone-950 text-stone-100 flex flex-col justify-between p-6 sm:rounded-[40px] sm:border sm:border-stone-800/70 overflow-y-auto">
-          <div className="space-y-4">
-            <div className="w-12 h-12 rounded-2xl bg-amber-950/40 border border-amber-800/40 flex items-center justify-center text-amber-400">
+        <main className="w-full h-full min-h-screen sm:min-h-0 sm:h-[844px] sm:max-w-md bg-[#F2F2F5] text-neutral-900 flex flex-col justify-between p-6 sm:rounded-[40px] sm:border sm:border-black/[0.08] sm:shadow-2xl sm:shadow-black/15 overflow-y-auto safe-top safe-bottom">
+          <div className="space-y-5 pt-6">
+            <div className="w-12 h-12 rounded-[16px] bg-amber-50 border border-amber-200/80 flex items-center justify-center text-amber-600">
               <Database className="w-6 h-6" />
             </div>
 
-            <div className="space-y-1">
-              <span className="text-[11px] font-semibold uppercase tracking-wider text-amber-400">
-                Database Migration Required
-              </span>
-              <h1 className="text-xl font-semibold text-stone-100">
-                Execute Schema Migration
+            <div className="space-y-1.5">
+              <h1 className="text-[26px] font-bold tracking-tight text-stone-900 leading-tight">
+                Temporarily unavailable
               </h1>
-              <p className="text-xs text-stone-400 leading-relaxed">
-                You are authenticated as <span className="text-stone-300 font-mono">{user.email || user.id.slice(0, 8)}</span>, but the application tables <code className="text-stone-300 bg-stone-900 px-1 py-0.5 rounded">accounts</code> and <code className="text-stone-300 bg-stone-900 px-1 py-0.5 rounded">profiles</code> do not exist in your Supabase project yet.
+              <p className="text-[14px] text-stone-500 leading-relaxed">
+                We couldn’t finish loading your account right now. Please try again in a moment.
               </p>
             </div>
 
-            <div className="p-4 rounded-2xl bg-stone-900 border border-stone-800 text-xs text-stone-300 space-y-2">
-              <div className="font-semibold text-stone-200">Instructions:</div>
-              <ol className="list-decimal list-inside space-y-1 text-stone-400 text-[11px] leading-relaxed">
-                <li>Open your Supabase Project Dashboard.</li>
-                <li>Go to the <span className="text-stone-200 font-medium">SQL Editor</span>.</li>
-                <li>Copy and paste the contents of:</li>
-              </ol>
-              <div className="font-mono text-[10px] text-amber-300 bg-stone-950 p-2 rounded-lg break-all border border-stone-800">
-                supabase/migrations/20260913000000_create_tchat_accounts_and_profiles.sql
-              </div>
-              <div className="text-[11px] text-stone-400">
-                Then click <span className="text-stone-200 font-medium">Run</span> to create the tables, constraints, and RLS policies.
-              </div>
+            <div className="p-4 rounded-[20px] bg-white border border-black/[0.04] shadow-[0_2px_10px_rgba(0,0,0,0.03)] text-[13px] text-stone-500 leading-relaxed">
+              Signed in as <span className="text-stone-900 font-medium select-text">{user.email || user.id.slice(0, 8)}</span>.
             </div>
           </div>
 
-          <div className="pt-6 space-y-2">
+          <div className="pt-6 space-y-2.5">
             <button
               id="btn-retry-schema"
               type="button"
               onClick={() => verifyUserIdentity(user.id)}
-              className="w-full flex items-center justify-center gap-2 py-3 px-4 rounded-xl bg-stone-100 hover:bg-white text-stone-950 text-xs font-semibold tracking-tight transition-colors cursor-pointer"
+              className="w-full h-11 flex items-center justify-center gap-2 px-4 rounded-xl bg-[#007AFF] hover:bg-[#0066D6] text-white text-[14px] font-semibold tracking-tight transition-colors shadow-[0_2px_8px_rgba(0,122,255,0.22)] cursor-pointer"
             >
               <RotateCcw className="w-4 h-4" />
-              <span>Retry Identity Check</span>
+              <span>Try again</span>
             </button>
             <button
               id="btn-signout-migration"
               type="button"
               onClick={handleSignOut}
-              className="w-full py-2.5 px-4 rounded-xl bg-stone-900 hover:bg-stone-800 text-stone-400 hover:text-stone-200 text-xs font-medium transition-colors cursor-pointer"
+              className="w-full h-11 px-4 rounded-xl bg-white hover:bg-stone-50 border border-black/[0.06] text-stone-700 text-[14px] font-medium transition-colors cursor-pointer"
             >
               Sign out
             </button>
@@ -950,13 +932,13 @@ export function AppShell() {
     const initialAvatarUrl = user.user_metadata?.avatar_url || user.user_metadata?.picture || '';
 
     return (
-      <div 
+      <div
         id="app-viewport-root"
-        className="w-full h-full min-h-screen bg-stone-950 flex items-center justify-center sm:p-4 selection:bg-stone-800"
+        className="w-full h-full min-h-screen bg-[#E5E5EA] flex items-center justify-center sm:p-4 selection:bg-stone-200"
       >
         <main
           id="app-shell-container"
-          className="w-full h-full min-h-screen sm:min-h-0 sm:h-[844px] sm:max-w-md landscape:h-full landscape:max-w-none bg-stone-950 text-stone-100 flex flex-col relative sm:rounded-[40px] sm:border sm:border-stone-800/70 sm:shadow-2xl sm:shadow-black overflow-hidden safe-top safe-bottom"
+          className="w-full h-full min-h-screen sm:min-h-0 sm:h-[844px] sm:max-w-md landscape:h-full landscape:max-w-none bg-[#F2F2F5] text-neutral-900 flex flex-col relative sm:rounded-[40px] sm:border sm:border-black/[0.08] sm:shadow-2xl sm:shadow-black/15 overflow-hidden safe-top safe-bottom"
         >
           <section id="app-main-content" className="flex-1 flex flex-col min-h-0 overflow-hidden relative">
             <IdentitySetup

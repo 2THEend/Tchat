@@ -1,3 +1,4 @@
+import { createPortal } from 'react-dom';
 import { X, FileText, Lock } from 'lucide-react';
 import { LegalDocumentType } from '../../domains/auth/types';
 
@@ -9,29 +10,74 @@ interface LegalModalProps {
 export function LegalModal({ type, onClose }: LegalModalProps) {
   const isTerms = type === 'terms';
 
-  return (
-    <div 
+  const sections = isTerms
+    ? [
+        {
+          title: 'Intentional communication',
+          body: 'Tchat is built for calm, direct conversations with people you know and temporary circles you choose to join. Feed posts follow a clear chronological flow with daily sharing limits.',
+        },
+        {
+          title: 'Temporary media & circles',
+          body: 'Shared media, temporary groups, and circles expire according to their own lifecycle rules rather than piling up forever.',
+        },
+        {
+          title: 'Your account',
+          body: 'Please keep your login details safe and maintain a valid recovery email address. Choose a respectful, unique username.',
+        },
+        {
+          title: 'Safety & respect',
+          body: 'Harassment, spam, automated scraping, or attempts to bypass blocks and privacy controls can result in account restriction.',
+        },
+      ]
+    : [
+        {
+          title: 'Only what is needed',
+          body: 'We store only what is required to run your account and chats: your private email address, public username, display name, and any optional profile details you add.',
+        },
+        {
+          title: 'Private email address',
+          body: 'Your email is used only for signing in and recovering your account. It is never shown on your profile or in people search.',
+        },
+        {
+          title: 'Media & expiry',
+          body: 'Temporary media, posts, and group spaces expire automatically based on their configured lifetimes.',
+        },
+        {
+          title: 'Google sign-in',
+          body: 'When you continue with Google, Tchat receives only your verified email address and basic profile info to set up your account.',
+        },
+      ];
+
+  const modal = (
+    <div
       id="legal-modal-backdrop"
       role="dialog"
       aria-modal="true"
       aria-labelledby="legal-modal-title"
-      className="fixed inset-0 z-50 bg-black/80 backdrop-blur-sm flex items-end sm:items-center justify-center p-0 sm:p-4"
+      className="fixed inset-0 z-50 bg-black/35 backdrop-blur-sm flex items-end sm:items-center justify-center p-0 sm:p-4"
       onClick={onClose}
     >
-      <div 
+      <div
         id="legal-modal-content"
-        className="w-full sm:max-w-md max-h-[85vh] bg-stone-950 border border-stone-800/90 rounded-t-[32px] sm:rounded-3xl flex flex-col overflow-hidden text-stone-100 shadow-2xl"
+        className="w-full sm:max-w-md max-h-[85vh] bg-[#F2F2F5] border border-black/[0.06] rounded-t-[30px] sm:rounded-[28px] flex flex-col overflow-hidden text-stone-900 shadow-2xl"
         onClick={(e) => e.stopPropagation()}
       >
+        {/* Drag handle on mobile */}
+        <div className="flex justify-center pt-2.5 sm:hidden">
+          <div className="w-9 h-1 rounded-full bg-stone-300" aria-hidden="true" />
+        </div>
+
         {/* Header */}
-        <header className="px-6 pt-5 pb-4 border-b border-stone-900 flex items-center justify-between">
+        <header className="px-5 pt-3.5 pb-3.5 flex items-center justify-between">
           <div className="flex items-center gap-2.5">
-            {isTerms ? (
-              <FileText className="w-4 h-4 text-stone-400" />
-            ) : (
-              <Lock className="w-4 h-4 text-stone-400" />
-            )}
-            <h2 id="legal-modal-title" className="text-sm font-semibold tracking-tight text-stone-100">
+            <div className="w-8 h-8 rounded-[10px] bg-[#007AFF]/10 flex items-center justify-center text-[#007AFF]">
+              {isTerms ? (
+                <FileText className="w-4 h-4" />
+              ) : (
+                <Lock className="w-4 h-4" />
+              )}
+            </div>
+            <h2 id="legal-modal-title" className="text-[17px] font-semibold tracking-tight text-stone-900">
               {isTerms ? 'Terms of Service' : 'Privacy Policy'}
             </h2>
           </div>
@@ -40,94 +86,41 @@ export function LegalModal({ type, onClose }: LegalModalProps) {
             type="button"
             onClick={onClose}
             aria-label="Close"
-            className="w-9 h-9 flex items-center justify-center rounded-xl text-stone-400 hover:text-stone-100 hover:bg-stone-900 transition-colors cursor-pointer"
+            className="w-8 h-8 flex items-center justify-center rounded-full bg-black/[0.05] hover:bg-black/[0.09] text-stone-600 transition-colors cursor-pointer"
           >
             <X className="w-4 h-4" />
           </button>
         </header>
 
         {/* Content Body */}
-        <div className="p-6 overflow-y-auto space-y-5 text-xs leading-relaxed text-stone-400">
-          <div 
+        <div className="px-5 pb-4 overflow-y-auto space-y-3.5">
+          <div
             id="legal-status-banner"
-            className="p-3.5 rounded-2xl bg-stone-900/70 border border-stone-800/80 text-stone-300 text-xs leading-relaxed"
+            className="p-4 rounded-2xl bg-white border border-black/[0.04] shadow-[0_1px_2px_rgba(0,0,0,0.03)]"
           >
-            <p className="font-medium text-stone-200">Core Platform Principles</p>
-            <p className="mt-1 text-stone-400">
-              The principles below govern how Tchat operates as a low-noise, temporary social communication space.
+            <p className="text-[13px] font-semibold text-stone-900">How Tchat works</p>
+            <p className="mt-1 text-[13px] text-stone-500 leading-relaxed">
+              The basics behind keeping Tchat calm, private, and respectful for everyone.
             </p>
           </div>
 
-          {isTerms ? (
-            <div className="space-y-4">
-              <section className="space-y-1">
-                <h3 className="text-xs font-semibold text-stone-200">01. Intentional Interaction</h3>
-                <p>
-                  Tchat is built for deliberate, temporary human communication. Connections and conversations remain distinct, and interaction is never driven by algorithmic feeds.
-                </p>
+          <div className="rounded-2xl bg-white border border-black/[0.04] shadow-[0_1px_2px_rgba(0,0,0,0.03)] divide-y divide-black/[0.06]">
+            {sections.map((section) => (
+              <section key={section.title} className="p-4 space-y-1">
+                <h3 className="text-[13px] font-semibold text-stone-900">{section.title}</h3>
+                <p className="text-[13px] text-stone-500 leading-relaxed">{section.body}</p>
               </section>
-
-              <section className="space-y-1">
-                <h3 className="text-xs font-semibold text-stone-200">02. Ephemeral Media & Circles</h3>
-                <p>
-                  Media, temporary groups, and circles expire by default according to their lifecycle rules rather than accumulating permanent public archives.
-                </p>
-              </section>
-
-              <section className="space-y-1">
-                <h3 className="text-xs font-semibold text-stone-200">03. Account Responsibility</h3>
-                <p>
-                  You are responsible for safeguarding your credentials and maintaining a valid recovery email address. Usernames must follow community naming standards.
-                </p>
-              </section>
-
-              <section className="space-y-1">
-                <h3 className="text-xs font-semibold text-stone-200">04. Safety & Respect</h3>
-                <p>
-                  Harassment, automated scraping, or attempts to bypass blocking and platform boundaries result in account restriction.
-                </p>
-              </section>
-            </div>
-          ) : (
-            <div className="space-y-4">
-              <section className="space-y-1">
-                <h3 className="text-xs font-semibold text-stone-200">01. Data Minimization</h3>
-                <p>
-                  We collect only what is required to authenticate you and deliver intentional social interactions: your private recovery email, your public handle, and optional profile details.
-                </p>
-              </section>
-
-              <section className="space-y-1">
-                <h3 className="text-xs font-semibold text-stone-200">02. Private Credentials</h3>
-                <p>
-                  Your email address is used strictly for authentication and account recovery. It is never displayed on your public profile or exposed in search.
-                </p>
-              </section>
-
-              <section className="space-y-1">
-                <h3 className="text-xs font-semibold text-stone-200">03. Ephemeral Lifecycles</h3>
-                <p>
-                  Temporary media, posts, and group spaces expire automatically in accordance with their configured lifecycles.
-                </p>
-              </section>
-
-              <section className="space-y-1">
-                <h3 className="text-xs font-semibold text-stone-200">04. Third-Party Sign-In</h3>
-                <p>
-                  When signing in with Google, Tchat receives only your verified email address and basic profile fields needed to initialize your account.
-                </p>
-              </section>
-            </div>
-          )}
+            ))}
+          </div>
         </div>
 
         {/* Footer */}
-        <footer className="px-6 py-4 border-t border-stone-900 bg-stone-950 flex justify-end">
+        <footer className="px-5 pt-2 pb-5 safe-bottom">
           <button
             id="btn-understand-legal"
             type="button"
             onClick={onClose}
-            className="w-full sm:w-auto h-10 px-5 rounded-xl bg-stone-100 hover:bg-white text-stone-950 text-xs font-semibold transition-colors cursor-pointer"
+            className="w-full h-11 rounded-xl bg-[#007AFF] hover:bg-[#0066D6] active:scale-[0.99] text-white text-[14px] font-semibold transition-all shadow-[0_2px_8px_rgba(0,122,255,0.22)] cursor-pointer"
           >
             Done
           </button>
@@ -135,4 +128,10 @@ export function LegalModal({ type, onClose }: LegalModalProps) {
       </div>
     </div>
   );
+
+  if (typeof document === 'undefined') {
+    return modal;
+  }
+
+  return createPortal(modal, document.body);
 }

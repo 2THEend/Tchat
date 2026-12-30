@@ -351,28 +351,37 @@ export function AuthEntry({
 
   const isStandardAuthView = view === 'signin' || view === 'signup';
 
+  const inputClass =
+    'w-full h-11 px-3.5 rounded-xl bg-[#F2F2F5] border border-transparent focus:border-[#007AFF]/50 focus:bg-white focus:outline-none text-stone-900 text-[15px] placeholder:text-stone-400 transition-colors';
+  const passwordInputClass =
+    'w-full h-11 pl-3.5 pr-11 rounded-xl bg-[#F2F2F5] border border-transparent focus:border-[#007AFF]/50 focus:bg-white focus:outline-none text-stone-900 text-[15px] placeholder:text-stone-400 transition-colors';
+  const primaryBtnClass =
+    'w-full h-11 mt-1 flex items-center justify-center gap-2 px-4 rounded-xl bg-[#007AFF] hover:bg-[#0066D6] active:scale-[0.99] text-white text-[14px] font-semibold tracking-tight transition-all shadow-[0_2px_8px_rgba(0,122,255,0.22)] disabled:opacity-50 cursor-pointer';
+  const eyeBtnClass =
+    'absolute right-1.5 top-1/2 -translate-y-1/2 w-9 h-9 flex items-center justify-center rounded-lg text-stone-400 hover:text-stone-700 transition-colors cursor-pointer';
+
   return (
-    <div 
-      id="auth-entry-container" 
-      className="flex-1 flex flex-col justify-between px-6 pt-5 pb-7 sm:px-7 sm:pt-6 sm:pb-8 overflow-y-auto no-scrollbar select-none"
+    <div
+      id="auth-entry-container"
+      className="flex-1 flex flex-col justify-between px-5 pt-5 pb-6 sm:px-6 sm:pt-6 sm:pb-7 overflow-y-auto no-scrollbar select-none bg-[#F2F2F5] text-stone-900"
     >
       {/* Top Bar: Brand Identity & Contextual Actions */}
-      <div className="space-y-6">
+      <div className="space-y-5">
         <div className="flex items-center justify-between min-h-[40px]">
           <div className="flex items-center gap-2.5">
-            <div 
+            <div
               aria-hidden="true"
-              className="w-8 h-8 rounded-[10px] bg-stone-900 border border-stone-800/90 flex items-center justify-center text-stone-100 font-display text-lg leading-none shadow-sm"
+              className="w-9 h-9 rounded-[11px] bg-stone-900 flex items-center justify-center text-white font-display text-[20px] leading-none shadow-[0_3px_10px_rgba(0,0,0,0.14)]"
             >
               T
             </div>
-            <span className="text-[15px] font-semibold tracking-tight text-stone-100">
+            <span className="text-[16px] font-semibold tracking-tight text-stone-900">
               Tchat
             </span>
           </div>
 
           {isStandardAuthView ? (
-            <PWAInstallButton variant="compact" />
+            <PWAInstallButton variant="compact" tone="light" />
           ) : (
             <button
               id="btn-back-to-signin"
@@ -381,83 +390,77 @@ export function AuthEntry({
                 switchView('signin');
                 setMode('signin');
               }}
-              className="inline-flex items-center gap-1.5 min-h-[40px] px-2.5 py-1.5 -mr-2 rounded-xl text-xs font-medium text-stone-400 hover:text-stone-100 hover:bg-stone-900/60 transition-colors cursor-pointer"
+              className="inline-flex items-center gap-1.5 h-9 px-3 rounded-full bg-white/90 hover:bg-white border border-black/[0.06] shadow-[0_1px_4px_rgba(0,0,0,0.05)] text-[13px] font-medium text-stone-700 hover:text-stone-900 transition-colors cursor-pointer"
             >
               <ArrowLeft className="w-3.5 h-3.5" />
-              <span>Back to sign in</span>
+              <span>Back</span>
             </button>
           )}
         </div>
 
-        {/* Editorial Threshold Heading */}
-        <div className="space-y-2.5 pt-1">
-          <h1 className="font-display text-[34px] sm:text-[36px] font-normal leading-[1.08] tracking-tight text-stone-100">
+        {/* Heading */}
+        <div className="space-y-1.5 pt-1">
+          <h1 className="text-[30px] sm:text-[32px] font-bold leading-[1.1] tracking-tight text-stone-900">
             {view === 'reset_password'
-              ? 'Set a new password.'
+              ? 'Set a new password'
               : view === 'forgot_password'
-              ? 'Recover your account.'
+              ? 'Reset your password'
               : view === 'verify_email'
-              ? 'Check your inbox.'
+              ? 'Check your inbox'
               : mode === 'signin'
-              ? 'Be here when you mean to be.'
-              : 'Start with intention.'}
+              ? 'Welcome back'
+              : 'Create your account'}
           </h1>
 
-          <p className="text-[14px] text-stone-400 leading-relaxed max-w-[34ch]">
+          <p className="text-[14px] text-stone-500 leading-relaxed max-w-[36ch]">
             {view === 'reset_password'
-              ? 'Choose a strong password to secure your Tchat identity.'
+              ? 'Choose a strong password for your Tchat account.'
               : view === 'forgot_password'
-              ? 'Enter the recovery email linked to your account to receive a reset link.'
+              ? 'Enter your account email and we’ll send you a reset link.'
               : view === 'verify_email'
-              ? `We sent an activation link to ${pendingVerificationEmail || 'your email'}.`
+              ? `We sent a confirmation link to ${pendingVerificationEmail || 'your email'}.`
               : mode === 'signin'
-              ? 'Step into today’s conversations and temporary circles.'
-              : 'Create a calm identity for direct, temporary human interaction.'}
+              ? 'Pick up today’s chats, circles, and moments.'
+              : 'A calmer space for close chats, circles, and everyday moments.'}
           </p>
-
-          {isStandardAuthView && (
-            <div className="pt-1 flex flex-wrap items-center gap-x-2 gap-y-1 text-[12px] text-stone-500">
-              <span>1:1 by default</span>
-              <span aria-hidden="true">·</span>
-              <span>Ephemeral media</span>
-              <span aria-hidden="true">·</span>
-              <span>No engagement feed</span>
-            </div>
-          )}
         </div>
       </div>
 
       {/* Main Authentication Surface */}
-      <div className="my-auto py-5 space-y-4">
+      <div className="my-auto py-5 space-y-3.5">
         {/* Error Notification */}
         {errorMessage && (
-          <div 
+          <div
             id="auth-error-banner"
             role="alert"
-            className="flex items-start gap-2.5 p-3.5 rounded-2xl bg-rose-950/35 border border-rose-800/40 text-rose-200 text-xs leading-relaxed"
+            className="flex items-start gap-2.5 p-3.5 rounded-2xl bg-red-50 border border-red-200/80 text-red-700 text-[13px] leading-relaxed"
           >
-            <AlertCircle className="w-4 h-4 shrink-0 text-rose-400 mt-0.5" />
+            <AlertCircle className="w-4 h-4 shrink-0 text-[#FF3B30] mt-0.5" />
             <div className="flex-1 select-text">{errorMessage}</div>
           </div>
         )}
 
         {/* Success Notification */}
         {noticeMessage && (
-          <div 
+          <div
             id="auth-notice-banner"
             role="status"
-            className="flex items-start gap-2.5 p-3.5 rounded-2xl bg-emerald-950/35 border border-emerald-800/40 text-emerald-200 text-xs leading-relaxed"
+            className="flex items-start gap-2.5 p-3.5 rounded-2xl bg-emerald-50 border border-emerald-200/80 text-emerald-800 text-[13px] leading-relaxed"
           >
-            <CheckCircle2 className="w-4 h-4 shrink-0 text-emerald-400 mt-0.5" />
+            <CheckCircle2 className="w-4 h-4 shrink-0 text-emerald-600 mt-0.5" />
             <div className="flex-1 select-text">{noticeMessage}</div>
           </div>
         )}
 
         {/* VIEW A: RESET PASSWORD (Recovery Session) */}
         {view === 'reset_password' && (
-          <form id="reset-password-form" onSubmit={handleResetPasswordSubmit} className="space-y-4">
+          <form
+            id="reset-password-form"
+            onSubmit={handleResetPasswordSubmit}
+            className="p-5 rounded-[26px] bg-white border border-black/[0.04] shadow-[0_2px_12px_rgba(0,0,0,0.04)] space-y-4"
+          >
             <div className="space-y-1.5">
-              <label htmlFor="input-new-password" className="text-xs font-medium text-stone-300 block">
+              <label htmlFor="input-new-password" className="text-[13px] font-medium text-stone-700 block">
                 New password
               </label>
               <div className="relative">
@@ -469,13 +472,13 @@ export function AuthEntry({
                   value={password}
                   onChange={(e) => setPassword(e.target.value)}
                   placeholder="At least 8 characters (letters & numbers)"
-                  className="w-full h-11 pl-3.5 pr-11 rounded-xl bg-stone-900/80 border border-stone-800/90 focus:border-stone-500 focus:outline-none text-stone-100 text-[14px] placeholder:text-stone-600 transition-colors"
+                  className={passwordInputClass}
                 />
                 <button
                   id="btn-toggle-new-password"
                   type="button"
                   onClick={() => setShowPassword((prev) => !prev)}
-                  className="absolute right-1.5 top-1/2 -translate-y-1/2 w-9 h-9 flex items-center justify-center rounded-lg text-stone-500 hover:text-stone-300 transition-colors cursor-pointer"
+                  className={eyeBtnClass}
                   aria-label={showPassword ? 'Hide password' : 'Show password'}
                 >
                   {showPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
@@ -484,7 +487,7 @@ export function AuthEntry({
             </div>
 
             <div className="space-y-1.5">
-              <label htmlFor="input-confirm-password" className="text-xs font-medium text-stone-300 block">
+              <label htmlFor="input-confirm-password" className="text-[13px] font-medium text-stone-700 block">
                 Confirm new password
               </label>
               <div className="relative">
@@ -496,13 +499,13 @@ export function AuthEntry({
                   value={confirmPassword}
                   onChange={(e) => setConfirmPassword(e.target.value)}
                   placeholder="Repeat new password"
-                  className="w-full h-11 pl-3.5 pr-11 rounded-xl bg-stone-900/80 border border-stone-800/90 focus:border-stone-500 focus:outline-none text-stone-100 text-[14px] placeholder:text-stone-600 transition-colors"
+                  className={passwordInputClass}
                 />
                 <button
                   id="btn-toggle-confirm-password"
                   type="button"
                   onClick={() => setShowConfirmPassword((prev) => !prev)}
-                  className="absolute right-1.5 top-1/2 -translate-y-1/2 w-9 h-9 flex items-center justify-center rounded-lg text-stone-500 hover:text-stone-300 transition-colors cursor-pointer"
+                  className={eyeBtnClass}
                   aria-label={showConfirmPassword ? 'Hide password' : 'Show password'}
                 >
                   {showConfirmPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
@@ -514,10 +517,10 @@ export function AuthEntry({
               id="btn-submit-reset-password"
               type="submit"
               disabled={loading}
-              className="w-full h-11 mt-1 flex items-center justify-center gap-2 px-4 rounded-xl bg-stone-100 hover:bg-white active:scale-[0.99] text-stone-950 text-[13px] font-semibold tracking-tight transition-all disabled:opacity-50 cursor-pointer"
+              className={primaryBtnClass}
             >
               {loading ? (
-                <Loader2 className="w-4 h-4 animate-spin text-stone-900" />
+                <Loader2 className="w-4 h-4 animate-spin text-white" />
               ) : (
                 <>
                   <KeyRound className="w-4 h-4" />
@@ -530,14 +533,18 @@ export function AuthEntry({
 
         {/* VIEW B: FORGOT PASSWORD */}
         {view === 'forgot_password' && (
-          <form id="forgot-password-form" onSubmit={handleForgotPasswordSubmit} className="space-y-4">
-            <p className="text-xs text-stone-400 leading-relaxed">
-              Accounts are recovered via your registered email address. Usernames remain public handles and are never emailed directly.
+          <form
+            id="forgot-password-form"
+            onSubmit={handleForgotPasswordSubmit}
+            className="p-5 rounded-[26px] bg-white border border-black/[0.04] shadow-[0_2px_12px_rgba(0,0,0,0.04)] space-y-4"
+          >
+            <p className="text-[13px] text-stone-500 leading-relaxed">
+              We’ll send a reset link to the email address linked to your account.
             </p>
 
             <div className="space-y-1.5">
-              <label htmlFor="input-recovery-address" className="text-xs font-medium text-stone-300 block">
-                Recovery email address
+              <label htmlFor="input-recovery-address" className="text-[13px] font-medium text-stone-700 block">
+                Email address
               </label>
               <input
                 id="input-recovery-address"
@@ -547,7 +554,7 @@ export function AuthEntry({
                 value={email}
                 onChange={(e) => setEmail(e.target.value)}
                 placeholder="name@example.com"
-                className="w-full h-11 px-3.5 rounded-xl bg-stone-900/80 border border-stone-800/90 focus:border-stone-500 focus:outline-none text-stone-100 text-[14px] placeholder:text-stone-600 transition-colors"
+                className={inputClass}
               />
             </div>
 
@@ -555,10 +562,10 @@ export function AuthEntry({
               id="btn-submit-forgot-password"
               type="submit"
               disabled={loading}
-              className="w-full h-11 mt-1 flex items-center justify-center gap-2 px-4 rounded-xl bg-stone-100 hover:bg-white active:scale-[0.99] text-stone-950 text-[13px] font-semibold tracking-tight transition-all disabled:opacity-50 cursor-pointer"
+              className={primaryBtnClass}
             >
               {loading ? (
-                <Loader2 className="w-4 h-4 animate-spin text-stone-900" />
+                <Loader2 className="w-4 h-4 animate-spin text-white" />
               ) : (
                 <span>Send reset link</span>
               )}
@@ -568,19 +575,19 @@ export function AuthEntry({
 
         {/* VIEW C: VERIFY EMAIL PENDING */}
         {view === 'verify_email' && (
-          <div className="space-y-4 py-1">
-            <div className="p-5 rounded-2xl bg-stone-900/60 border border-stone-800/80 space-y-4">
-              <div className="w-10 h-10 rounded-xl bg-stone-800/90 flex items-center justify-center text-stone-200">
+          <div className="space-y-3.5 py-1">
+            <div className="p-5 rounded-[26px] bg-white border border-black/[0.04] shadow-[0_2px_12px_rgba(0,0,0,0.04)] space-y-4">
+              <div className="w-11 h-11 rounded-[14px] bg-[#007AFF]/10 flex items-center justify-center text-[#007AFF]">
                 <Mail className="w-5 h-5" />
               </div>
               <div className="space-y-1.5">
-                <p className="text-sm font-semibold text-stone-100">
+                <p className="text-[16px] font-semibold text-stone-900">
                   Confirmation link sent
                 </p>
-                <p className="text-xs text-stone-400 leading-relaxed">
-                  Open the verification link sent to{' '}
-                  <span className="text-stone-200 font-mono select-text">{pendingVerificationEmail}</span>{' '}
-                  to activate your account, then return here to sign in.
+                <p className="text-[13px] text-stone-500 leading-relaxed">
+                  Open the link sent to{' '}
+                  <span className="text-stone-900 font-medium select-text">{pendingVerificationEmail}</span>{' '}
+                  to activate your account, then come back here to sign in.
                 </p>
               </div>
 
@@ -589,13 +596,13 @@ export function AuthEntry({
                 type="button"
                 onClick={handleResendVerification}
                 disabled={loading || resendCooldown > 0}
-                className="w-full h-11 flex items-center justify-center gap-2 px-4 rounded-xl bg-stone-800 hover:bg-stone-700 text-stone-200 text-xs font-medium transition-colors disabled:opacity-50 cursor-pointer"
+                className="w-full h-11 flex items-center justify-center gap-2 px-4 rounded-xl bg-[#F2F2F5] hover:bg-[#E8E8ED] text-stone-800 text-[13px] font-medium transition-colors disabled:opacity-50 cursor-pointer"
               >
                 {loading ? (
-                  <Loader2 className="w-4 h-4 animate-spin text-stone-300" />
+                  <Loader2 className="w-4 h-4 animate-spin text-stone-600" />
                 ) : resendCooldown > 0 ? (
                   <>
-                    <Clock className="w-3.5 h-3.5 text-stone-400" />
+                    <Clock className="w-3.5 h-3.5 text-stone-500" />
                     <span className="tabular-nums">Resend available in {resendCooldown}s</span>
                   </>
                 ) : (
@@ -611,23 +618,23 @@ export function AuthEntry({
                 switchView('signin');
                 setMode('signin');
               }}
-              className="w-full h-11 flex items-center justify-center gap-1.5 text-xs font-medium text-stone-300 hover:text-white transition-colors cursor-pointer"
+              className="w-full h-11 flex items-center justify-center gap-1.5 text-[13px] font-semibold text-[#007AFF] hover:text-[#0066D6] transition-colors cursor-pointer"
             >
               <span>I’ve verified my email</span>
-              <ArrowRight className="w-3.5 h-3.5" />
+              <ArrowRight className="w-4 h-4" />
             </button>
           </div>
         )}
 
         {/* VIEW D & E: STANDARD SIGN IN & SIGN UP */}
         {isStandardAuthView && (
-          <div className="space-y-4">
+          <div className="p-5 rounded-[26px] bg-white border border-black/[0.04] shadow-[0_2px_12px_rgba(0,0,0,0.04)] space-y-4">
             {/* Primary Mode Switcher (Sign in vs Create account) */}
             <div
               id="auth-mode-selector"
               role="tablist"
               aria-label="Account mode"
-              className="grid grid-cols-2 gap-1 p-1 bg-stone-900/90 border border-stone-800/80 rounded-xl"
+              className="grid grid-cols-2 gap-1 p-1 bg-[#F2F2F5] rounded-xl"
             >
               <button
                 id="tab-mode-signin"
@@ -635,10 +642,10 @@ export function AuthEntry({
                 role="tab"
                 aria-selected={mode === 'signin'}
                 onClick={() => handleModeChange('signin')}
-                className={`h-9 rounded-lg text-xs font-medium transition-all duration-150 cursor-pointer ${
+                className={`h-9 rounded-[9px] text-[13px] font-semibold transition-all duration-150 cursor-pointer ${
                   mode === 'signin'
-                    ? 'bg-stone-800 text-stone-100 shadow-sm'
-                    : 'text-stone-400 hover:text-stone-200'
+                    ? 'bg-white text-stone-900 shadow-[0_1px_3px_rgba(0,0,0,0.08)]'
+                    : 'text-stone-500 hover:text-stone-800'
                 }`}
               >
                 Sign in
@@ -649,10 +656,10 @@ export function AuthEntry({
                 role="tab"
                 aria-selected={mode === 'signup'}
                 onClick={() => handleModeChange('signup')}
-                className={`h-9 rounded-lg text-xs font-medium transition-all duration-150 cursor-pointer ${
+                className={`h-9 rounded-[9px] text-[13px] font-semibold transition-all duration-150 cursor-pointer ${
                   mode === 'signup'
-                    ? 'bg-stone-800 text-stone-100 shadow-sm'
-                    : 'text-stone-400 hover:text-stone-200'
+                    ? 'bg-white text-stone-900 shadow-[0_1px_3px_rgba(0,0,0,0.08)]'
+                    : 'text-stone-500 hover:text-stone-800'
                 }`}
               >
                 Create account
@@ -661,18 +668,18 @@ export function AuthEntry({
 
             {/* Credential Identifier Selector (Email vs Username) */}
             <div className="flex items-center justify-between pt-0.5">
-              <span className="text-xs font-medium text-stone-300">
+              <span className="text-[13px] font-medium text-stone-700">
                 {method === 'username'
                   ? mode === 'signup'
-                    ? 'Claim your handle'
+                    ? 'Username'
                     : 'Username'
-                  : 'Email address'}
+                  : 'Email'}
               </span>
               <div
                 id="auth-method-selector"
                 role="tablist"
                 aria-label="Credential type"
-                className="inline-flex items-center gap-1 p-0.5 bg-stone-900/80 border border-stone-800/80 rounded-lg"
+                className="inline-flex items-center gap-0.5 p-0.5 bg-[#F2F2F5] rounded-lg"
               >
                 <button
                   id="tab-method-email"
@@ -680,10 +687,10 @@ export function AuthEntry({
                   role="tab"
                   aria-selected={method === 'email'}
                   onClick={() => handleMethodChange('email')}
-                  className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-md text-[11px] font-medium transition-colors cursor-pointer ${
+                  className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-[6px] text-[11px] font-semibold transition-colors cursor-pointer ${
                     method === 'email'
-                      ? 'bg-stone-800 text-stone-100'
-                      : 'text-stone-400 hover:text-stone-200'
+                      ? 'bg-white text-stone-900 shadow-[0_1px_2px_rgba(0,0,0,0.06)]'
+                      : 'text-stone-500 hover:text-stone-800'
                   }`}
                 >
                   <Mail className="w-3 h-3" />
@@ -695,10 +702,10 @@ export function AuthEntry({
                   role="tab"
                   aria-selected={method === 'username'}
                   onClick={() => handleMethodChange('username')}
-                  className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-md text-[11px] font-medium transition-colors cursor-pointer ${
+                  className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-[6px] text-[11px] font-semibold transition-colors cursor-pointer ${
                     method === 'username'
-                      ? 'bg-stone-800 text-stone-100'
-                      : 'text-stone-400 hover:text-stone-200'
+                      ? 'bg-white text-stone-900 shadow-[0_1px_2px_rgba(0,0,0,0.06)]'
+                      : 'text-stone-500 hover:text-stone-800'
                   }`}
                 >
                   <AtSign className="w-3 h-3" />
@@ -722,13 +729,13 @@ export function AuthEntry({
                     value={email}
                     onChange={(e) => setEmail(e.target.value)}
                     placeholder="name@example.com"
-                    className="w-full h-11 px-3.5 rounded-xl bg-stone-900/80 border border-stone-800/90 focus:border-stone-500 focus:outline-none text-stone-100 text-[14px] placeholder:text-stone-600 transition-colors"
+                    className={inputClass}
                   />
                 </div>
 
                 <div className="space-y-1.5">
                   <div className="flex items-center justify-between">
-                    <label htmlFor="input-email-password" className="text-xs font-medium text-stone-300 block">
+                    <label htmlFor="input-email-password" className="text-[13px] font-medium text-stone-700 block">
                       Password
                     </label>
                     {mode === 'signin' && (
@@ -736,7 +743,7 @@ export function AuthEntry({
                         id="btn-forgot-password-email"
                         type="button"
                         onClick={() => switchView('forgot_password')}
-                        className="text-xs text-stone-400 hover:text-stone-200 transition-colors cursor-pointer"
+                        className="text-[12px] font-medium text-[#007AFF] hover:text-[#0066D6] transition-colors cursor-pointer"
                       >
                         Forgot password?
                       </button>
@@ -751,13 +758,13 @@ export function AuthEntry({
                       value={password}
                       onChange={(e) => setPassword(e.target.value)}
                       placeholder={mode === 'signup' ? 'At least 8 characters' : 'Enter your password'}
-                      className="w-full h-11 pl-3.5 pr-11 rounded-xl bg-stone-900/80 border border-stone-800/90 focus:border-stone-500 focus:outline-none text-stone-100 text-[14px] placeholder:text-stone-600 transition-colors"
+                      className={passwordInputClass}
                     />
                     <button
                       id="btn-toggle-email-password"
                       type="button"
                       onClick={() => setShowPassword((prev) => !prev)}
-                      className="absolute right-1.5 top-1/2 -translate-y-1/2 w-9 h-9 flex items-center justify-center rounded-lg text-stone-500 hover:text-stone-300 transition-colors cursor-pointer"
+                      className={eyeBtnClass}
                       aria-label={showPassword ? 'Hide password' : 'Show password'}
                     >
                       {showPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
@@ -767,7 +774,7 @@ export function AuthEntry({
 
                 {mode === 'signup' && (
                   <div className="space-y-1.5">
-                    <label htmlFor="input-email-confirm" className="text-xs font-medium text-stone-300 block">
+                    <label htmlFor="input-email-confirm" className="text-[13px] font-medium text-stone-700 block">
                       Confirm password
                     </label>
                     <div className="relative">
@@ -779,13 +786,13 @@ export function AuthEntry({
                         value={confirmPassword}
                         onChange={(e) => setConfirmPassword(e.target.value)}
                         placeholder="Repeat password"
-                        className="w-full h-11 pl-3.5 pr-11 rounded-xl bg-stone-900/80 border border-stone-800/90 focus:border-stone-500 focus:outline-none text-stone-100 text-[14px] placeholder:text-stone-600 transition-colors"
+                        className={passwordInputClass}
                       />
                       <button
                         id="btn-toggle-email-confirm"
                         type="button"
                         onClick={() => setShowConfirmPassword((prev) => !prev)}
-                        className="absolute right-1.5 top-1/2 -translate-y-1/2 w-9 h-9 flex items-center justify-center rounded-lg text-stone-500 hover:text-stone-300 transition-colors cursor-pointer"
+                        className={eyeBtnClass}
                         aria-label={showConfirmPassword ? 'Hide password' : 'Show password'}
                       >
                         {showConfirmPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
@@ -798,10 +805,10 @@ export function AuthEntry({
                   id="btn-submit-email"
                   type="submit"
                   disabled={loading}
-                  className="w-full h-11 mt-1 flex items-center justify-center gap-2 px-4 rounded-xl bg-stone-100 hover:bg-white active:scale-[0.99] text-stone-950 text-[13px] font-semibold tracking-tight transition-all disabled:opacity-50 cursor-pointer"
+                  className={primaryBtnClass}
                 >
                   {loading && !googleLoading ? (
-                    <Loader2 className="w-4 h-4 animate-spin text-stone-900" />
+                    <Loader2 className="w-4 h-4 animate-spin text-white" />
                   ) : (
                     <span>{mode === 'signin' ? 'Sign in' : 'Create account'}</span>
                   )}
@@ -817,7 +824,7 @@ export function AuthEntry({
                     Username
                   </label>
                   <div className="relative">
-                    <span className="absolute inset-y-0 left-3.5 flex items-center text-[14px] text-stone-500 font-mono">
+                    <span className="absolute inset-y-0 left-3.5 flex items-center text-[15px] text-stone-400">
                       @
                     </span>
                     <input
@@ -829,7 +836,7 @@ export function AuthEntry({
                       value={username}
                       onChange={(e) => setUsername(e.target.value.toLowerCase().replace(/[^a-z0-9_]/g, ''))}
                       placeholder="username"
-                      className="w-full h-11 pl-8 pr-3.5 rounded-xl bg-stone-900/80 border border-stone-800/90 focus:border-stone-500 focus:outline-none text-stone-100 text-[14px] placeholder:text-stone-600 transition-colors"
+                      className="w-full h-11 pl-8 pr-3.5 rounded-xl bg-[#F2F2F5] border border-transparent focus:border-[#007AFF]/50 focus:bg-white focus:outline-none text-stone-900 text-[15px] placeholder:text-stone-400 transition-colors"
                     />
                   </div>
                 </div>
@@ -837,10 +844,10 @@ export function AuthEntry({
                 {mode === 'signup' && (
                   <div className="space-y-1.5">
                     <div className="flex items-center justify-between">
-                      <label htmlFor="input-recovery-email" className="text-xs font-medium text-stone-300 block">
+                      <label htmlFor="input-recovery-email" className="text-[13px] font-medium text-stone-700 block">
                         Recovery email
                       </label>
-                      <span className="text-[11px] text-stone-500">Kept private</span>
+                      <span className="text-[11px] text-stone-400">Private</span>
                     </div>
                     <input
                       id="input-recovery-email"
@@ -850,14 +857,14 @@ export function AuthEntry({
                       value={email}
                       onChange={(e) => setEmail(e.target.value)}
                       placeholder="name@example.com"
-                      className="w-full h-11 px-3.5 rounded-xl bg-stone-900/80 border border-stone-800/90 focus:border-stone-500 focus:outline-none text-stone-100 text-[14px] placeholder:text-stone-600 transition-colors"
+                      className={inputClass}
                     />
                   </div>
                 )}
 
                 <div className="space-y-1.5">
                   <div className="flex items-center justify-between">
-                    <label htmlFor="input-username-password" className="text-xs font-medium text-stone-300 block">
+                    <label htmlFor="input-username-password" className="text-[13px] font-medium text-stone-700 block">
                       Password
                     </label>
                     {mode === 'signin' && (
@@ -865,7 +872,7 @@ export function AuthEntry({
                         id="btn-forgot-password-username"
                         type="button"
                         onClick={() => switchView('forgot_password')}
-                        className="text-xs text-stone-400 hover:text-stone-200 transition-colors cursor-pointer"
+                        className="text-[12px] font-medium text-[#007AFF] hover:text-[#0066D6] transition-colors cursor-pointer"
                       >
                         Forgot password?
                       </button>
@@ -880,13 +887,13 @@ export function AuthEntry({
                       value={password}
                       onChange={(e) => setPassword(e.target.value)}
                       placeholder={mode === 'signup' ? 'At least 8 characters' : 'Enter your password'}
-                      className="w-full h-11 pl-3.5 pr-11 rounded-xl bg-stone-900/80 border border-stone-800/90 focus:border-stone-500 focus:outline-none text-stone-100 text-[14px] placeholder:text-stone-600 transition-colors"
+                      className={passwordInputClass}
                     />
                     <button
                       id="btn-toggle-username-password"
                       type="button"
                       onClick={() => setShowPassword((prev) => !prev)}
-                      className="absolute right-1.5 top-1/2 -translate-y-1/2 w-9 h-9 flex items-center justify-center rounded-lg text-stone-500 hover:text-stone-300 transition-colors cursor-pointer"
+                      className={eyeBtnClass}
                       aria-label={showPassword ? 'Hide password' : 'Show password'}
                     >
                       {showPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
@@ -896,7 +903,7 @@ export function AuthEntry({
 
                 {mode === 'signup' && (
                   <div className="space-y-1.5">
-                    <label htmlFor="input-username-confirm" className="text-xs font-medium text-stone-300 block">
+                    <label htmlFor="input-username-confirm" className="text-[13px] font-medium text-stone-700 block">
                       Confirm password
                     </label>
                     <div className="relative">
@@ -908,13 +915,13 @@ export function AuthEntry({
                         value={confirmPassword}
                         onChange={(e) => setConfirmPassword(e.target.value)}
                         placeholder="Repeat password"
-                        className="w-full h-11 pl-3.5 pr-11 rounded-xl bg-stone-900/80 border border-stone-800/90 focus:border-stone-500 focus:outline-none text-stone-100 text-[14px] placeholder:text-stone-600 transition-colors"
+                        className={passwordInputClass}
                       />
                       <button
                         id="btn-toggle-username-confirm"
                         type="button"
                         onClick={() => setShowConfirmPassword((prev) => !prev)}
-                        className="absolute right-1.5 top-1/2 -translate-y-1/2 w-9 h-9 flex items-center justify-center rounded-lg text-stone-500 hover:text-stone-300 transition-colors cursor-pointer"
+                        className={eyeBtnClass}
                         aria-label={showConfirmPassword ? 'Hide password' : 'Show password'}
                       >
                         {showConfirmPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
@@ -927,10 +934,10 @@ export function AuthEntry({
                   id="btn-submit-username"
                   type="submit"
                   disabled={loading}
-                  className="w-full h-11 mt-1 flex items-center justify-center gap-2 px-4 rounded-xl bg-stone-100 hover:bg-white active:scale-[0.99] text-stone-950 text-[13px] font-semibold tracking-tight transition-all disabled:opacity-50 cursor-pointer"
+                  className={primaryBtnClass}
                 >
                   {loading && !googleLoading ? (
-                    <Loader2 className="w-4 h-4 animate-spin text-stone-900" />
+                    <Loader2 className="w-4 h-4 animate-spin text-white" />
                   ) : (
                     <span>{mode === 'signin' ? 'Sign in' : 'Create account'}</span>
                   )}
@@ -939,11 +946,11 @@ export function AuthEntry({
             )}
 
             {/* Direct Single-Tap Google Authentication */}
-            <div className="space-y-3 pt-1">
+            <div className="space-y-3 pt-0.5">
               <div className="flex items-center gap-3">
-                <div className="h-px flex-1 bg-stone-900" />
-                <span className="text-[11px] text-stone-500">or</span>
-                <div className="h-px flex-1 bg-stone-900" />
+                <div className="h-px flex-1 bg-black/[0.06]" />
+                <span className="text-[11px] font-medium text-stone-400">or</span>
+                <div className="h-px flex-1 bg-black/[0.06]" />
               </div>
 
               <button
@@ -951,10 +958,10 @@ export function AuthEntry({
                 type="button"
                 onClick={handleGoogleAuth}
                 disabled={loading}
-                className="w-full h-11 flex items-center justify-center gap-2.5 px-4 rounded-xl bg-stone-900/75 hover:bg-stone-800/80 active:scale-[0.99] border border-stone-800/90 text-stone-200 text-[13px] font-medium tracking-tight transition-all disabled:opacity-50 cursor-pointer"
+                className="w-full h-11 flex items-center justify-center gap-2.5 px-4 rounded-xl bg-[#F2F2F5] hover:bg-[#E8E8ED] active:scale-[0.99] border border-black/[0.05] text-stone-900 text-[14px] font-medium tracking-tight transition-all disabled:opacity-50 cursor-pointer"
               >
                 {googleLoading ? (
-                  <Loader2 className="w-4 h-4 animate-spin text-stone-300" />
+                  <Loader2 className="w-4 h-4 animate-spin text-stone-600" />
                 ) : (
                   <GoogleMark />
                 )}
@@ -967,37 +974,37 @@ export function AuthEntry({
 
       {/* Footer: Mode Switch & Legal Acknowledgement */}
       {isStandardAuthView && (
-        <div className="pt-4 border-t border-stone-900/80 space-y-3 text-center">
+        <div className="pt-3 space-y-2.5 text-center">
           <button
             id="toggle-auth-mode-btn"
             type="button"
             onClick={() => handleModeChange(mode === 'signin' ? 'signup' : 'signin')}
-            className="text-xs text-stone-400 hover:text-stone-200 transition-colors cursor-pointer"
+            className="text-[13px] text-stone-500 hover:text-stone-700 transition-colors cursor-pointer"
           >
             {mode === 'signin' ? (
               <span>
                 New to Tchat?{' '}
-                <span className="text-stone-200 font-medium underline underline-offset-4">
+                <span className="text-[#007AFF] font-semibold">
                   Create an account
                 </span>
               </span>
             ) : (
               <span>
                 Already have an account?{' '}
-                <span className="text-stone-200 font-medium underline underline-offset-4">
+                <span className="text-[#007AFF] font-semibold">
                   Sign in
                 </span>
               </span>
             )}
           </button>
 
-          <p className="text-[11px] text-stone-500 leading-relaxed">
+          <p className="text-[11px] text-stone-400 leading-relaxed">
             By continuing, you agree to Tchat’s{' '}
             <button
               id="btn-view-terms"
               type="button"
               onClick={() => setLegalDoc('terms')}
-              className="text-stone-400 underline underline-offset-2 hover:text-stone-200 transition-colors cursor-pointer"
+              className="text-stone-600 underline underline-offset-2 hover:text-stone-900 transition-colors cursor-pointer"
             >
               Terms
             </button>{' '}
@@ -1006,7 +1013,7 @@ export function AuthEntry({
               id="btn-view-privacy"
               type="button"
               onClick={() => setLegalDoc('privacy')}
-              className="text-stone-400 underline underline-offset-2 hover:text-stone-200 transition-colors cursor-pointer"
+              className="text-stone-600 underline underline-offset-2 hover:text-stone-900 transition-colors cursor-pointer"
             >
               Privacy Policy
             </button>
@@ -1017,9 +1024,9 @@ export function AuthEntry({
 
       {/* Legal Modal Sheet */}
       {legalDoc && (
-        <LegalModal 
-          type={legalDoc} 
-          onClose={() => setLegalDoc(null)} 
+        <LegalModal
+          type={legalDoc}
+          onClose={() => setLegalDoc(null)}
         />
       )}
     </div>

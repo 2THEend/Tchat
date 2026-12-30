@@ -22,6 +22,7 @@ import {
   uploadAvatar 
 } from '../../domains/identity/identityService';
 import { TchatProfile } from '../../domains/identity/types';
+import { getFeedInitials } from '../../domains/feed/validation';
 
 interface IdentitySetupProps {
   userId: string;
@@ -296,25 +297,27 @@ export function IdentitySetup({
     !checkingUsername &&
     !isSubmitting;
 
+  const initials = getFeedInitials(displayName, username);
+
   return (
-    <div 
-      id="identity-setup-container" 
-      className="flex-1 flex flex-col justify-between px-6 pt-5 pb-7 sm:px-7 sm:pt-6 sm:pb-8 overflow-y-auto no-scrollbar select-none"
+    <div
+      id="identity-setup-container"
+      className="flex-1 flex flex-col justify-between px-5 pt-5 pb-6 sm:px-6 sm:pt-6 sm:pb-7 overflow-y-auto no-scrollbar select-none bg-[#F2F2F5] text-stone-900"
     >
       {/* Top Bar: Brand Monogram & Contextual Sign Out */}
-      <div className="space-y-6">
-        <header 
+      <div className="space-y-5">
+        <header
           id="app-status-header"
           className="flex items-center justify-between min-h-[40px]"
         >
           <div className="flex items-center gap-2.5">
-            <div 
+            <div
               aria-hidden="true"
-              className="w-8 h-8 rounded-[10px] bg-stone-900 border border-stone-800/90 flex items-center justify-center text-stone-100 font-display text-lg leading-none shadow-sm"
+              className="w-9 h-9 rounded-[11px] bg-stone-900 flex items-center justify-center text-white font-display text-[20px] leading-none shadow-[0_3px_10px_rgba(0,0,0,0.14)]"
             >
               T
             </div>
-            <span className="text-[15px] font-semibold tracking-tight text-stone-100">
+            <span className="text-[16px] font-semibold tracking-tight text-stone-900">
               Tchat
             </span>
           </div>
@@ -324,7 +327,7 @@ export function IdentitySetup({
               id="btn-signout-setup"
               type="button"
               onClick={handleSignOutClick}
-              className="inline-flex items-center gap-1.5 min-h-[40px] px-2.5 py-1.5 -mr-2 rounded-xl text-xs font-medium text-stone-400 hover:text-stone-100 hover:bg-stone-900/60 transition-colors cursor-pointer"
+              className="inline-flex items-center gap-1.5 h-9 px-3 rounded-full bg-white/90 hover:bg-white border border-black/[0.06] shadow-[0_1px_4px_rgba(0,0,0,0.05)] text-[13px] font-medium text-stone-600 hover:text-stone-900 transition-colors cursor-pointer"
             >
               <LogOut className="w-3.5 h-3.5" />
               <span>Sign out</span>
@@ -332,96 +335,31 @@ export function IdentitySetup({
           )}
         </header>
 
-        {/* Editorial Heading */}
-        <div className="space-y-2.5 pt-1">
-          <h1 className="font-display text-[32px] sm:text-[34px] font-normal leading-[1.1] tracking-tight text-stone-100">
-            Establish your identity.
+        {/* Heading */}
+        <div className="space-y-1.5 pt-1">
+          <h1 className="text-[30px] sm:text-[32px] font-bold leading-[1.1] tracking-tight text-stone-900">
+            Set up your profile
           </h1>
 
-          <p className="text-[14px] text-stone-400 leading-relaxed max-w-[34ch]">
-            Choose how you will be known across Tchat. Only a display name and unique handle are required.
+          <p className="text-[14px] text-stone-500 leading-relaxed max-w-[36ch]">
+            Choose a name and username so people can recognize you.
           </p>
-
-          <div className="pt-0.5 flex flex-wrap items-center gap-x-2 gap-y-1 text-[12px] text-stone-500">
-            <span>Name & handle required</span>
-            <span aria-hidden="true">·</span>
-            <span>Avatar & bio optional</span>
-            <span aria-hidden="true">·</span>
-            <span>Editable anytime</span>
-          </div>
         </div>
       </div>
 
       {/* Main Interactive Form Surface */}
-      <div className="my-auto py-5 space-y-5">
+      <div className="my-auto py-5 space-y-4">
         {/* Error Notification Banner */}
         {submitError && (
-          <div 
+          <div
             id="identity-error-banner"
             role="alert"
-            className="flex items-start gap-2.5 p-3.5 rounded-2xl bg-rose-950/35 border border-rose-800/40 text-rose-200 text-xs leading-relaxed"
+            className="flex items-start gap-2.5 p-3.5 rounded-2xl bg-red-50 border border-red-200/80 text-red-700 text-[13px] leading-relaxed"
           >
-            <AlertCircle className="w-4 h-4 shrink-0 text-rose-400 mt-0.5" />
+            <AlertCircle className="w-4 h-4 shrink-0 text-[#FF3B30] mt-0.5" />
             <div className="flex-1 select-text">{submitError}</div>
           </div>
         )}
-
-        {/* Live Identity Preview Card (What other people see) */}
-        <div className="p-4 rounded-2xl bg-stone-900/50 border border-stone-800/80 space-y-3">
-          <div className="flex items-center justify-between">
-            <span className="text-[11px] font-medium text-stone-400">
-              Live Preview
-            </span>
-            <span className="text-[11px] text-stone-500">
-              What others see
-            </span>
-          </div>
-
-          <div className="flex items-center gap-3.5">
-            {/* Avatar Preview with Camera Action */}
-            <div className="relative group shrink-0">
-              <div className="w-14 h-14 rounded-full bg-stone-900 border border-stone-800 flex items-center justify-center text-stone-400 overflow-hidden shadow-inner">
-                {avatarPreviewUrl ? (
-                  <img 
-                    src={avatarPreviewUrl} 
-                    alt="Profile preview" 
-                    className="w-full h-full object-cover"
-                    onError={() => setAvatarPreviewUrl('')}
-                  />
-                ) : (
-                  <UserIcon className="w-7 h-7 stroke-[1.5] text-stone-400" />
-                )}
-              </div>
-
-              {/* Quick Camera Trigger */}
-              <button
-                type="button"
-                onClick={() => fileInputRef.current?.click()}
-                disabled={isSubmitting}
-                className="absolute -bottom-1 -right-1 w-6 h-6 rounded-full bg-stone-800 hover:bg-stone-700 border border-stone-700 flex items-center justify-center text-stone-200 transition-colors shadow-sm cursor-pointer"
-                title="Add or change photo"
-                aria-label="Add or change profile photo"
-              >
-                <Camera className="w-3.5 h-3.5" />
-              </button>
-            </div>
-
-            {/* Name, Handle & Bio Live Preview */}
-            <div className="space-y-0.5 min-w-0 flex-1">
-              <div className="text-[14px] font-semibold text-stone-100 truncate">
-                {displayName.trim() || 'Your Name'}
-              </div>
-              <div className="text-xs text-stone-400 font-mono truncate">
-                @{normalizeUsername(username) || 'handle'}
-              </div>
-              {bio.trim() && (
-                <div className="text-[11px] text-stone-400 line-clamp-1 italic pt-0.5">
-                  &ldquo;{bio.trim()}&rdquo;
-                </div>
-              )}
-            </div>
-          </div>
-        </div>
 
         {/* Form Inputs */}
         <form id="identity-setup-form" onSubmit={handleSubmit} className="space-y-4">
@@ -435,169 +373,184 @@ export function IdentitySetup({
             className="hidden"
           />
 
-          {/* 1. Display Name (REQUIRED) */}
-          <div className="space-y-1.5">
-            <div className="flex items-center justify-between">
-              <label htmlFor="setup-display-name" className="text-xs font-medium text-stone-300 block">
-                Display name <span className="text-stone-400">*</span>
-              </label>
-              <span className="text-[11px] text-stone-400 tabular-nums">
-                {displayName.trim().length} / 50
-              </span>
-            </div>
-            <input
-              id="setup-display-name"
-              type="text"
-              required
-              autoFocus
-              autoCapitalize="words"
-              maxLength={50}
-              value={displayName}
-              onChange={(e) => setDisplayName(e.target.value)}
-              placeholder="e.g. Alex Rivera"
-              disabled={isSubmitting}
-              className="w-full h-11 px-3.5 rounded-xl bg-stone-900/80 border border-stone-800/90 focus:border-stone-500 focus:outline-none text-stone-100 text-[14px] placeholder:text-stone-600 transition-colors"
-            />
-          </div>
-
-          {/* 2. Username Handle (REQUIRED) */}
-          <div className="space-y-1.5">
-            <div className="flex items-center justify-between">
-              <label htmlFor="setup-username" className="text-xs font-medium text-stone-300 block">
-                Username handle <span className="text-stone-400">*</span>
-              </label>
-              <span className="text-[11px] text-stone-400">
-                3–24 chars
-              </span>
-            </div>
-
+          {/* Single Unified Rounded-Square Avatar Picker + Live Name Preview */}
+          <div className="flex flex-col items-center text-center p-5 rounded-[26px] bg-white border border-black/[0.04] shadow-[0_2px_12px_rgba(0,0,0,0.04)]">
             <div className="relative">
-              <span className="absolute inset-y-0 left-3.5 flex items-center text-[14px] text-stone-400 font-mono">
-                @
-              </span>
-              <input
-                id="setup-username"
-                type="text"
-                required
-                autoCapitalize="none"
-                autoCorrect="off"
-                spellCheck="false"
-                maxLength={24}
-                value={username}
-                onChange={(e) => setUsername(e.target.value.toLowerCase().replace(/[^a-z0-9_]/g, ''))}
-                placeholder="alex"
+              <button
+                type="button"
+                onClick={() => fileInputRef.current?.click()}
                 disabled={isSubmitting}
-                className="w-full h-11 pl-8 pr-10 rounded-xl bg-stone-900/80 border border-stone-800/90 focus:border-stone-500 focus:outline-none text-stone-100 text-[14px] placeholder:text-stone-600 font-mono transition-colors"
-              />
-              <div className="absolute inset-y-0 right-3.5 flex items-center">
-                {checkingUsername && (
-                  <Loader2 className="w-4 h-4 animate-spin text-stone-400" />
-                )}
-                {!checkingUsername && usernameStatus.valid && usernameStatus.available && (
-                  <Check className="w-4 h-4 text-emerald-400 stroke-[2.5]" />
-                )}
-                {!checkingUsername && usernameStatus.valid === false && username.trim().length > 0 && (
-                  <AlertCircle className="w-4 h-4 text-rose-400" />
-                )}
-              </div>
-            </div>
-
-            {/* Username Status Feedback */}
-            <div className="min-h-[16px] text-[11px] leading-tight">
-              {checkingUsername ? (
-                <span className="text-stone-400">Checking handle availability...</span>
-              ) : usernameStatus.message ? (
-                <span className={usernameStatus.available ? 'text-emerald-400' : 'text-rose-400'}>
-                  {usernameStatus.message}
-                </span>
-              ) : (
-                <span className="text-stone-400">Letters, numbers, and underscores only.</span>
-              )}
-            </div>
-          </div>
-
-          {/* 3. Photo & Avatar Section (OPTIONAL) */}
-          <div className="pt-1 space-y-1.5">
-            <div className="flex items-center justify-between">
-              <span className="text-xs font-medium text-stone-300">
-                Profile photo
-              </span>
-              <span className="text-[11px] text-stone-400">Optional</span>
-            </div>
-
-            <div className="flex items-center gap-3 p-3 rounded-xl bg-stone-900/40 border border-stone-800/70">
-              <div className="w-10 h-10 rounded-full bg-stone-900 border border-stone-800 flex items-center justify-center text-stone-400 shrink-0 overflow-hidden">
+                aria-label="Add or change profile photo"
+                className="w-20 h-20 rounded-[22px] bg-[#E8E8ED] border border-black/[0.06] flex items-center justify-center text-stone-600 overflow-hidden shadow-[0_2px_10px_rgba(0,0,0,0.06)] hover:opacity-95 transition-opacity cursor-pointer"
+              >
                 {avatarPreviewUrl ? (
-                  <img 
-                    src={avatarPreviewUrl} 
-                    alt="Thumbnail" 
-                    className="w-full h-full object-cover" 
+                  <img
+                    src={avatarPreviewUrl}
+                    alt="Profile preview"
+                    className="w-full h-full object-cover"
+                    onError={() => setAvatarPreviewUrl('')}
                   />
+                ) : displayName.trim() || username.trim() ? (
+                  <span className="text-[24px] font-semibold tracking-tight text-stone-600 select-none">
+                    {initials}
+                  </span>
                 ) : (
-                  <UserIcon className="w-5 h-5 stroke-[1.5]" />
+                  <UserIcon className="w-8 h-8 stroke-[1.6] text-stone-400" />
                 )}
-              </div>
+              </button>
 
-              <div className="flex-1 min-w-0">
-                <div className="text-xs text-stone-300 font-medium truncate">
-                  {selectedAvatarFile ? selectedAvatarFile.name : avatarPreviewUrl ? 'Photo attached' : 'No photo chosen'}
-                </div>
-                <div className="text-[11px] text-stone-400">
-                  {avatarPreviewUrl ? 'Tap to change or remove' : 'JPG, PNG, WebP or GIF up to 5MB'}
-                </div>
-              </div>
+              <button
+                type="button"
+                onClick={() => fileInputRef.current?.click()}
+                disabled={isSubmitting}
+                className="absolute -bottom-1 -right-1 w-7 h-7 rounded-[10px] bg-[#007AFF] hover:bg-[#0066D6] border-2 border-white flex items-center justify-center text-white transition-colors shadow-sm cursor-pointer"
+                title="Add or change photo"
+                aria-label="Choose photo"
+              >
+                <Camera className="w-3.5 h-3.5" />
+              </button>
+            </div>
 
-              <div className="flex items-center gap-2 shrink-0">
-                <button
-                  type="button"
-                  onClick={() => fileInputRef.current?.click()}
-                  disabled={isSubmitting}
-                  className="px-2.5 py-1.5 rounded-lg bg-stone-800 hover:bg-stone-700 text-stone-200 text-xs font-medium transition-colors cursor-pointer"
-                >
-                  {avatarPreviewUrl ? 'Change' : 'Choose'}
-                </button>
-                {avatarPreviewUrl && (
+            <div className="mt-3 space-y-0.5 max-w-full">
+              <div className="text-[16px] font-semibold text-stone-900 truncate">
+                {displayName.trim() || 'Your name'}
+              </div>
+              <div className="text-[13px] text-stone-500 truncate">
+                @{normalizeUsername(username) || 'username'}
+              </div>
+            </div>
+
+            <div className="mt-2.5 flex items-center gap-3 text-[13px]">
+              <button
+                type="button"
+                onClick={() => fileInputRef.current?.click()}
+                disabled={isSubmitting}
+                className="font-medium text-[#007AFF] hover:text-[#0066D6] transition-colors cursor-pointer"
+              >
+                {avatarPreviewUrl ? 'Change photo' : 'Add photo'}
+              </button>
+              {avatarPreviewUrl && (
+                <>
+                  <span className="text-stone-300" aria-hidden="true">·</span>
                   <button
                     type="button"
                     onClick={handleRemoveAvatar}
                     disabled={isSubmitting}
-                    className="p-1.5 rounded-lg text-rose-400 hover:text-rose-300 hover:bg-rose-950/30 transition-colors cursor-pointer"
-                    title="Remove photo"
+                    className="inline-flex items-center gap-1 font-medium text-[#FF3B30] hover:text-red-700 transition-colors cursor-pointer"
                     aria-label="Remove photo"
                   >
                     <Trash2 className="w-3.5 h-3.5" />
+                    <span>Remove</span>
                   </button>
+                </>
+              )}
+            </div>
+
+            {avatarError && (
+              <p className="mt-2 text-[12px] text-[#FF3B30]">{avatarError}</p>
+            )}
+          </div>
+
+          {/* Grouped White Form Fields */}
+          <div className="rounded-[24px] bg-white border border-black/[0.04] shadow-[0_2px_12px_rgba(0,0,0,0.04)] divide-y divide-black/[0.06]">
+            {/* 1. Display Name */}
+            <div className="px-4 py-3.5 space-y-1">
+              <div className="flex items-center justify-between">
+                <label htmlFor="setup-display-name" className="text-[12px] font-medium text-stone-500 block">
+                  Display name
+                </label>
+                {displayName.trim().length > 35 && (
+                  <span className="text-[11px] text-stone-400 tabular-nums">
+                    {displayName.trim().length}/50
+                  </span>
+                )}
+              </div>
+              <input
+                id="setup-display-name"
+                type="text"
+                required
+                autoFocus
+                autoCapitalize="words"
+                maxLength={50}
+                value={displayName}
+                onChange={(e) => setDisplayName(e.target.value)}
+                placeholder="e.g. Alex Rivera"
+                disabled={isSubmitting}
+                className="w-full bg-transparent focus:outline-none text-stone-900 text-[15px] placeholder:text-stone-400"
+              />
+            </div>
+
+            {/* 2. Username Handle */}
+            <div className="px-4 py-3.5 space-y-1">
+              <label htmlFor="setup-username" className="text-[12px] font-medium text-stone-500 block">
+                Username
+              </label>
+
+              <div className="relative flex items-center">
+                <AtSign className="w-4 h-4 text-stone-400 shrink-0 mr-1" />
+                <input
+                  id="setup-username"
+                  type="text"
+                  required
+                  autoCapitalize="none"
+                  autoCorrect="off"
+                  spellCheck="false"
+                  maxLength={24}
+                  value={username}
+                  onChange={(e) => setUsername(e.target.value.toLowerCase().replace(/[^a-z0-9_]/g, ''))}
+                  placeholder="alex"
+                  disabled={isSubmitting}
+                  className="w-full bg-transparent pr-7 focus:outline-none text-stone-900 text-[15px] placeholder:text-stone-400"
+                />
+                <div className="absolute inset-y-0 right-0 flex items-center">
+                  {checkingUsername && (
+                    <Loader2 className="w-4 h-4 animate-spin text-stone-400" />
+                  )}
+                  {!checkingUsername && usernameStatus.valid && usernameStatus.available && (
+                    <Check className="w-4 h-4 text-emerald-500 stroke-[2.5]" />
+                  )}
+                  {!checkingUsername && usernameStatus.valid === false && username.trim().length > 0 && (
+                    <AlertCircle className="w-4 h-4 text-[#FF3B30]" />
+                  )}
+                </div>
+              </div>
+
+              <div className="min-h-[16px] text-[12px] leading-tight pt-0.5">
+                {checkingUsername ? (
+                  <span className="text-stone-400">Checking availability...</span>
+                ) : usernameStatus.message ? (
+                  <span className={usernameStatus.available ? 'text-emerald-600' : 'text-[#FF3B30]'}>
+                    {usernameStatus.message}
+                  </span>
+                ) : (
+                  <span className="text-stone-400">3–24 letters, numbers, or underscores.</span>
                 )}
               </div>
             </div>
 
-            {avatarError && (
-              <p className="text-[11px] text-rose-400">{avatarError}</p>
-            )}
-          </div>
-
-          {/* 4. Bio Section (OPTIONAL) */}
-          <div className="space-y-1.5">
-            <div className="flex items-center justify-between">
-              <label htmlFor="setup-bio" className="text-xs font-medium text-stone-300 block">
-                Bio
-              </label>
-              <div className="flex items-center gap-2 text-[11px] text-stone-400">
-                <span>Optional</span>
-                <span>·</span>
-                <span className="tabular-nums">{bio.length} / 200</span>
+            {/* 3. Bio (Optional) */}
+            <div className="px-4 py-3.5 space-y-1">
+              <div className="flex items-center justify-between">
+                <label htmlFor="setup-bio" className="text-[12px] font-medium text-stone-500 block">
+                  Bio (optional)
+                </label>
+                {bio.length > 150 && (
+                  <span className="text-[11px] text-stone-400 tabular-nums">
+                    {bio.length}/200
+                  </span>
+                )}
               </div>
+              <textarea
+                id="setup-bio"
+                rows={2}
+                maxLength={200}
+                value={bio}
+                onChange={(e) => setBio(e.target.value)}
+                placeholder="A short line about you..."
+                disabled={isSubmitting}
+                className="w-full bg-transparent focus:outline-none text-stone-900 text-[15px] placeholder:text-stone-400 resize-none"
+              />
             </div>
-            <textarea
-              id="setup-bio"
-              rows={2}
-              maxLength={200}
-              value={bio}
-              onChange={(e) => setBio(e.target.value)}
-              placeholder="A calm line about yourself..."
-              disabled={isSubmitting}
-              className="w-full px-3.5 py-2.5 rounded-xl bg-stone-900/80 border border-stone-800/90 focus:border-stone-500 focus:outline-none text-stone-100 text-[14px] placeholder:text-stone-600 resize-none transition-colors"
-            />
           </div>
 
           {/* Primary Submit Button */}
@@ -605,12 +558,12 @@ export function IdentitySetup({
             id="btn-complete-identity"
             type="submit"
             disabled={!isFormReady}
-            className="w-full h-12 mt-2 flex items-center justify-center gap-2 px-4 rounded-xl bg-stone-100 hover:bg-white active:scale-[0.99] text-stone-950 text-[13px] font-semibold tracking-tight transition-all disabled:opacity-50 cursor-pointer"
+            className="w-full h-12 mt-1 flex items-center justify-center gap-2 px-4 rounded-xl bg-[#007AFF] hover:bg-[#0066D6] active:scale-[0.99] text-white text-[15px] font-semibold tracking-tight transition-all shadow-[0_2px_10px_rgba(0,122,255,0.24)] disabled:opacity-45 disabled:shadow-none cursor-pointer"
           >
             {isSubmitting ? (
               <>
-                <Loader2 className="w-4 h-4 animate-spin text-stone-900" />
-                <span>Creating identity...</span>
+                <Loader2 className="w-4 h-4 animate-spin text-white" />
+                <span>Setting up...</span>
               </>
             ) : (
               <span>Enter Tchat</span>
@@ -619,10 +572,10 @@ export function IdentitySetup({
         </form>
       </div>
 
-      {/* Footer Assurance */}
-      <div className="pt-4 border-t border-stone-900/80 text-center">
-        <p className="text-[11px] text-stone-400 leading-relaxed">
-          Your profile is never part of an engagement algorithm. You can edit your name, photo, and bio anytime in settings.
+      {/* Footer Note */}
+      <div className="pt-2 text-center">
+        <p className="text-[12px] text-stone-400 leading-relaxed">
+          You can update your name, photo, and bio anytime in Settings.
         </p>
       </div>
     </div>
