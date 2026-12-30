@@ -13,8 +13,10 @@ import {
   CheckCircle2,
   Trash2,
   Plus,
+  ChevronDown,
 } from 'lucide-react';
 import { OtherUserProfile } from '../../domains/identity/types';
+import { AvatarLightbox } from './AvatarLightbox';
 import { getOtherUserProfile } from '../../domains/identity/identityService';
 import {
   sendConnectionRequest,
@@ -60,6 +62,8 @@ export const OtherUserProfileModal: React.FC<OtherUserProfileModalProps> = ({
   const [isLoadingStreaks, setIsLoadingStreaks] = useState<boolean>(false);
   const [showStartStreakPicker, setShowStartStreakPicker] = useState<boolean>(false);
   const [isStartingStreak, setIsStartingStreak] = useState<boolean>(false);
+  const [showEndedStreaks, setShowEndedStreaks] = useState<boolean>(false);
+  const [showAvatarLightbox, setShowAvatarLightbox] = useState<boolean>(false);
 
   // Connection request flow
   const [showConnectModal, setShowConnectModal] = useState<boolean>(false);
@@ -128,6 +132,8 @@ export const OtherUserProfileModal: React.FC<OtherUserProfileModalProps> = ({
       setIsConfirmingBlock(false);
       setIsConfirmingUnfriend(false);
       setShowStartStreakPicker(false);
+      setShowEndedStreaks(false);
+      setShowAvatarLightbox(false);
       setActionSuccess(null);
     } else {
       setProfile(null);
@@ -403,20 +409,27 @@ export const OtherUserProfileModal: React.FC<OtherUserProfileModalProps> = ({
                 id="other-profile-identity-card"
                 className="px-5 pt-6 pb-5 rounded-[24px] ios-tile flex flex-col items-center text-center space-y-2.5"
               >
-                <div className="w-[80px] h-[80px] rounded-[22px] bg-neutral-100 ring-[0.5px] ring-black/10 flex items-center justify-center text-neutral-600 overflow-hidden shrink-0">
-                  {profile.avatar_url ? (
+                {profile.avatar_url ? (
+                  <button
+                    type="button"
+                    onClick={() => setShowAvatarLightbox(true)}
+                    aria-label={`View ${displayName}'s photo`}
+                    className="w-[80px] h-[80px] rounded-[22px] bg-neutral-100 ring-[0.5px] ring-black/10 overflow-hidden shrink-0 cursor-pointer active:scale-[0.97] transition-transform"
+                  >
                     <img
                       src={profile.avatar_url}
                       alt={displayName}
                       referrerPolicy="no-referrer"
                       className="w-full h-full object-cover"
                     />
-                  ) : (
+                  </button>
+                ) : (
+                  <div className="w-[80px] h-[80px] rounded-[22px] bg-neutral-100 ring-[0.5px] ring-black/10 flex items-center justify-center text-neutral-600 overflow-hidden shrink-0">
                     <span className="text-[22px] font-semibold uppercase">
                       {profile.username.slice(0, 2)}
                     </span>
-                  )}
-                </div>
+                  </div>
+                )}
 
                 <div className="space-y-0.5 max-w-full">
                   <h2 className="text-[21px] font-semibold tracking-[-0.025em] text-neutral-900 truncate px-2">
@@ -808,22 +821,44 @@ export const OtherUserProfileModal: React.FC<OtherUserProfileModalProps> = ({
                         );
                       })}
 
-                      {endedStreaks.map((s) => (
-                        <div
-                          key={s.id}
-                          className="px-3 py-2 rounded-[14px] bg-black/[0.025] flex items-center justify-between gap-2 text-neutral-500 text-[12.5px]"
-                        >
-                          <div className="flex items-center gap-2 min-w-0">
-                            {getStreakTypeIcon(s.type, 'w-3.5 h-3.5 text-neutral-400')}
-                            <span className="truncate">
-                              {formatStreakType(s.type)} · {formatStreakDays(s.progress_count)}
-                            </span>
-                          </div>
-                          <span className="text-[11.5px] text-neutral-400 shrink-0">
-                            Ended
-                          </span>
+                      {endedStreaks.length > 0 && (
+                        <div className="pt-0.5 space-y-1.5">
+                          <button
+                            id="btn-toggle-ended-streaks"
+                            type="button"
+                            onClick={() => setShowEndedStreaks((prev) => !prev)}
+                            className="w-full px-3 py-2 rounded-[14px] hover:bg-black/[0.03] flex items-center justify-between text-[13px] font-medium text-neutral-500 transition-colors cursor-pointer"
+                          >
+                            <span>Past streaks ({endedStreaks.length})</span>
+                            <ChevronDown
+                              className={`w-4 h-4 text-neutral-400 transition-transform duration-150 ${
+                                showEndedStreaks ? 'rotate-180' : ''
+                              }`}
+                            />
+                          </button>
+
+                          {showEndedStreaks && (
+                            <div className="space-y-1.5">
+                              {endedStreaks.map((s) => (
+                                <div
+                                  key={s.id}
+                                  className="px-3 py-2 rounded-[14px] bg-black/[0.025] flex items-center justify-between gap-2 text-neutral-500 text-[12.5px]"
+                                >
+                                  <div className="flex items-center gap-2 min-w-0">
+                                    {getStreakTypeIcon(s.type, 'w-3.5 h-3.5 text-neutral-400')}
+                                    <span className="truncate">
+                                      {formatStreakType(s.type)} · {formatStreakDays(s.progress_count)}
+                                    </span>
+                                  </div>
+                                  <span className="text-[11.5px] text-neutral-400 shrink-0">
+                                    Ended
+                                  </span>
+                                </div>
+                              ))}
+                            </div>
+                          )}
                         </div>
-                      ))}
+                      )}
                     </div>
                   )}
                 </div>
@@ -915,6 +950,14 @@ export const OtherUserProfileModal: React.FC<OtherUserProfileModalProps> = ({
           ) : null}
         </div>
       </div>
+
+      {showAvatarLightbox && profile?.avatar_url && (
+        <AvatarLightbox
+          src={profile.avatar_url}
+          alt={displayName}
+          onClose={() => setShowAvatarLightbox(false)}
+        />
+      )}
     </div>
   );
 };

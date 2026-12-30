@@ -24,6 +24,7 @@ import {
   deleteAvatar,
 } from '../../domains/identity/identityService';
 import { AvatarCropModal } from './AvatarCropModal';
+import { AvatarLightbox } from './AvatarLightbox';
 
 interface ProfileViewProps {
   user: User;
@@ -56,6 +57,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
   const [selectedAvatarFile, setSelectedAvatarFile] = useState<File | null>(null);
   const [pendingCropFile, setPendingCropFile] = useState<File | null>(null);
   const [hasRemovedAvatar, setHasRemovedAvatar] = useState(false);
+  const [showAvatarLightbox, setShowAvatarLightbox] = useState(false);
   const fileInputRef = useRef<HTMLInputElement>(null);
 
   // Username availability & validation state
@@ -314,20 +316,27 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
           id="profile-primary-card"
           className="px-5 pt-7 pb-6 rounded-[26px] ios-tile flex flex-col items-center text-center space-y-3"
         >
-          <div className="w-[88px] h-[88px] rounded-[24px] bg-neutral-100 ring-[0.5px] ring-black/10 flex items-center justify-center text-neutral-600 overflow-hidden shrink-0">
-            {profile.avatar_url ? (
+          {profile.avatar_url ? (
+            <button
+              type="button"
+              onClick={() => setShowAvatarLightbox(true)}
+              aria-label="View profile photo"
+              className="w-[88px] h-[88px] rounded-[24px] bg-neutral-100 ring-[0.5px] ring-black/10 overflow-hidden shrink-0 cursor-pointer active:scale-[0.97] transition-transform"
+            >
               <img
                 src={profile.avatar_url}
                 alt={displayName}
                 referrerPolicy="no-referrer"
                 className="w-full h-full object-cover"
               />
-            ) : (
+            </button>
+          ) : (
+            <div className="w-[88px] h-[88px] rounded-[24px] bg-neutral-100 ring-[0.5px] ring-black/10 flex items-center justify-center text-neutral-600 overflow-hidden shrink-0">
               <span className="text-[24px] font-semibold uppercase">
                 {profile.username.slice(0, 2)}
               </span>
-            )}
-          </div>
+            </div>
+          )}
 
           <div className="space-y-0.5 max-w-full">
             <h2 className="text-[22px] font-semibold tracking-[-0.025em] text-neutral-900 truncate px-2">
@@ -583,6 +592,15 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
           file={pendingCropFile}
           onCancel={() => setPendingCropFile(null)}
           onConfirm={handleCropConfirm}
+        />
+      )}
+
+      {/* Full-size Profile Photo Viewer */}
+      {showAvatarLightbox && profile.avatar_url && (
+        <AvatarLightbox
+          src={profile.avatar_url}
+          alt={displayName}
+          onClose={() => setShowAvatarLightbox(false)}
         />
       )}
     </>
