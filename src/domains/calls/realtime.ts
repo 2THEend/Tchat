@@ -169,9 +169,51 @@ export function subscribeToUserIncomingCalls(
 }
 
 /**
+ * Subscribes globally at the application shell level to outgoing call updates
+ * for the authenticated initiator user (`initiator_id = userId`) so accepted
+ * calls connect even if the initiator navigated away from the chat.
+ */
+export function subscribeToUserOutgoingCalls(
+  userId: string,
+  onOutgoingCallChange: (call: TchatCall) => void
+): () => void {
+  if (!userId || !supabase) {
+    return () => {};
+  }
+
+  let isCleanedUp = false;
+  const channel = supabase
+    .channel(`calls:initiator:${userId}`)
+    .on(
+      'postgres_changes',
+      {
+        event: 'UPDATE',
+        schema: 'public',
+        table: 'calls',
+        filter: `initiator_id=eq.${userId}`,
+      },
+      (payload) => {
+        if (isCleanedUp) return;
+        const call = payload.new as TchatCall;
+        if (!call || call.initiator_id !== userId) return;
+        if (call.status === 'accepted') emitCallEvent('call:accepted', call);
+        else if (call.status === 'declined') emitCallEvent('call:declined', call);
+        else if (call.status === 'cancelled') emitCallEvent('call:cancelled', call);
+        else if (call.status === 'expired') emitCallEvent('call:expired', call);
+        onOutgoingCallChange(call);
+      }
+    )
+    .subscribe();
+
+  return () => {
+    isCleanedUp = true;
+    supabase?.removeChannel(channel);
+  };
+}
+
+/**
  * Returns the number of currently active global recipient call subscriptions (used for verification/testing).
  */
 export function getActiveRecipientSubscriptionCount(): number {
   return activeRecipientSubscriptions.size;
 }
-

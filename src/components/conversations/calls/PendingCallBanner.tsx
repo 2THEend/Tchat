@@ -106,75 +106,72 @@ export const PendingCallBanner: React.FC<PendingCallBannerProps> = ({
   return (
     <div
       id={`pending-call-banner-${call.id}`}
-      className="mx-3.5 mt-2 p-3 rounded-2xl bg-white ring-[0.5px] ring-black/[0.07] shadow-[0_2px_10px_rgba(0,0,0,0.05)] z-10 animate-in fade-in duration-150 shrink-0"
+      className="mx-3.5 mt-2 p-3.5 rounded-2xl bg-white ring-[0.5px] ring-black/[0.07] shadow-[0_4px_16px_rgba(0,0,0,0.06)] z-10 animate-in fade-in duration-150 shrink-0 space-y-2.5"
     >
-      <div className="flex items-center justify-between gap-3">
-        <div className="flex items-center gap-2.5 min-w-0 flex-1">
-          <div className="w-9 h-9 rounded-xl bg-[#007AFF]/10 flex items-center justify-center text-[#007AFF] shrink-0">
-            <Phone className="w-4 h-4" />
-          </div>
-
-          <div className="min-w-0 flex-1">
-            <div className="flex items-center gap-2">
-              <span className="text-[13.5px] font-semibold text-neutral-900 truncate">
-                Call request
-              </span>
-              <span className="inline-flex items-center gap-1 text-[11px] font-medium text-amber-700 bg-amber-50 px-1.5 py-0.5 rounded-full tabular-nums shrink-0">
-                <Clock className="w-2.5 h-2.5" />
-                {remainingSeconds}s
-              </span>
-            </div>
-
-            <p className="text-[12.5px] text-neutral-500 truncate mt-0.5">
-              {isRecipient
-                ? `${partnerName} · ${formattedReason}`
-                : `Waiting on ${partnerName} · ${formattedReason}`}
-            </p>
-          </div>
+      <div className="flex items-start gap-2.5">
+        <div className="w-9 h-9 rounded-xl bg-[#007AFF]/10 flex items-center justify-center text-[#007AFF] shrink-0 mt-0.5">
+          <Phone className="w-4 h-4" />
         </div>
 
-        <div className="flex items-center gap-1.5 shrink-0">
-          {isRecipient ? (
-            <>
-              <button
-                id="btn-decline-call-request"
-                type="button"
-                onClick={handleDecline}
-                disabled={isSubmitting}
-                aria-label="Decline call request"
-                className="w-9 h-9 rounded-full bg-neutral-100 hover:bg-neutral-200/80 text-neutral-700 flex items-center justify-center transition-colors disabled:opacity-50 cursor-pointer"
-              >
-                <X className="w-4 h-4" />
-              </button>
-              <button
-                id="btn-accept-call-request"
-                type="button"
-                onClick={handleAccept}
-                disabled={isSubmitting}
-                aria-label="Accept call request"
-                className="h-9 px-3.5 rounded-full bg-[#007AFF] hover:bg-[#0066D6] text-white text-[13px] font-semibold flex items-center gap-1 transition-colors disabled:opacity-50 cursor-pointer active:scale-95"
-              >
-                <Check className="w-3.5 h-3.5 stroke-[2.5]" />
-                <span>Accept</span>
-              </button>
-            </>
-          ) : isInitiator ? (
-            <button
-              id="btn-cancel-call-request"
-              type="button"
-              onClick={handleCancel}
-              disabled={isSubmitting}
-              aria-label="Cancel call request"
-              className="h-8 px-3 rounded-full bg-neutral-100 hover:bg-neutral-200/80 text-neutral-700 text-[12.5px] font-medium transition-colors disabled:opacity-50 cursor-pointer"
-            >
-              Cancel
-            </button>
-          ) : null}
+        <div className="min-w-0 flex-1">
+          <div className="flex items-center justify-between gap-2">
+            <span className="text-[14px] font-semibold text-neutral-900">
+              {isRecipient ? `Call from ${partnerName}` : 'Call request sent'}
+            </span>
+            <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-amber-700 bg-amber-50 px-2 py-0.5 rounded-full tabular-nums shrink-0">
+              <Clock className="w-2.5 h-2.5" />
+              {remainingSeconds}s
+            </span>
+          </div>
+
+          <p className="text-[13px] text-neutral-500 mt-0.5 leading-snug break-words">
+            {formattedReason}
+          </p>
         </div>
       </div>
 
+      <div className="flex items-center justify-end gap-2">
+        {isRecipient ? (
+          <>
+            <button
+              id="btn-decline-call-request"
+              type="button"
+              onClick={handleDecline}
+              disabled={isSubmitting}
+              aria-label="Decline call request"
+              className="h-9 px-4 rounded-full bg-neutral-100 hover:bg-neutral-200/80 text-neutral-700 text-[13px] font-medium flex items-center gap-1.5 transition-colors disabled:opacity-50 cursor-pointer"
+            >
+              <X className="w-3.5 h-3.5" />
+              <span>Decline</span>
+            </button>
+            <button
+              id="btn-accept-call-request"
+              type="button"
+              onClick={handleAccept}
+              disabled={isSubmitting}
+              aria-label="Accept call request"
+              className="h-9 px-4 rounded-full bg-[#007AFF] hover:bg-[#0066D6] text-white text-[13px] font-semibold flex items-center gap-1.5 transition-colors disabled:opacity-50 cursor-pointer active:scale-95"
+            >
+              <Check className="w-3.5 h-3.5 stroke-[2.5]" />
+              <span>Accept</span>
+            </button>
+          </>
+        ) : isInitiator ? (
+          <button
+            id="btn-cancel-call-request"
+            type="button"
+            onClick={handleCancel}
+            disabled={isSubmitting}
+            aria-label="Cancel call request"
+            className="h-8 px-4 rounded-full bg-neutral-100 hover:bg-neutral-200/80 text-neutral-700 text-[12.5px] font-medium transition-colors disabled:opacity-50 cursor-pointer"
+          >
+            Cancel request
+          </button>
+        ) : null}
+      </div>
+
       {actionError && (
-        <p className="text-[12px] text-[#FF3B30] flex items-center gap-1.5 mt-2">
+        <p className="text-[12px] text-[#FF3B30] flex items-center gap-1.5">
           <AlertCircle className="w-3.5 h-3.5 shrink-0" />
           <span>{actionError}</span>
         </p>

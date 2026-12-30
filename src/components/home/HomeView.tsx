@@ -9,10 +9,9 @@ import { ActivePresenceStrip } from './ActivePresenceStrip';
 import { ActiveContactActionModal } from './ActiveContactActionModal';
 import { CallRequestModal } from '../conversations/calls/CallRequestModal';
 import { OtherUserProfileModal } from '../profile/OtherUserProfileModal';
-import { 
-  startTrackingPresence, 
-  subscribeToActivePresences, 
-  filterMutualActiveConnections 
+import {
+  subscribeToActivePresences,
+  filterMutualActiveConnections,
 } from '../../domains/presence/presenceService';
 import { TchatPresenceUser } from '../../domains/presence/types';
 import { getConnections } from '../../domains/connections/connectionsService';
@@ -69,25 +68,15 @@ export function HomeView({
   const [callingPartnerName, setCallingPartnerName] = useState<string>('');
   const [viewingProfileUserId, setViewingProfileUserId] = useState<string | null>(null);
 
-  // Track user presence and subscribe to active presence
+  // Subscribe to active presence (tracking lifecycle lives globally in AppShell)
   useEffect(() => {
     if (!user || !profile) return;
 
-    // 1. Start tracking own presence
-    const stopTracking = startTrackingPresence({
-      id: user.id,
-      username: profile.username,
-      displayName: profile.display_name,
-      avatarUrl: profile.avatar_url,
-    });
-
-    // 2. Subscribe to all active presence updates
     const unsubPresence = subscribeToActivePresences((users) => {
       setRawActiveUsers(users);
     });
 
     return () => {
-      stopTracking();
       unsubPresence();
     };
   }, [user, profile]);

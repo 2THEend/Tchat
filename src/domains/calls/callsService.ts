@@ -430,4 +430,70 @@ export async function getPendingIncomingCallForUser(
   }
 }
 
+/**
+ * Resolves any ongoing active call (accepted, connecting, or connected) where the user
+ * is either the initiator or recipient, enriched with the partner's profile.
+ */
+export async function getActiveOngoingCallForUser(
+  userId: string
+): Promise<CallServiceResult<TchatIncomingCall | null>> {
+  if (!supabase) {
+    return { data: null, error: 'Supabase client is not initialized.' };
+  }
+
+  if (!userId) {
+    return { data: null, error: 'Invalid user identifier.' };
+  }
+
+  try {
+    const { data: rows, error: queryError } = await supabase
+      .from('calls')
+      .select('*')
+      .or(`initiator_id.eq.${userId},recipient_id.eq.${userId}`)
+      .in('status', ['accepted', 'connecting', 'connected'])
+      .order('updated_at', { ascending: false })
+      .limit(3);
+
+    if (queryError) {
+      if (isPendingSchemaError(queryError)) {
+        return { data: null, error: null, isSchemaPending: true };
+      }
+      return { data: null, error: queryError.message };
+    }
+
+    if (!rows || rows.length === 0) {
+      return { data: null };
+    }
+
+    const row = rows[0] as TchatCall;
+    const partnerId = row.initiator_id === userId ? row.recipient_id : row.initiator_id;
+
+    let partnerProfile: TchatCallerProfile | null = null;
+    const { data: profileRow } = await supabase
+      .from('profiles')
+      .select('id, username, display_name, avatar_url')
+      .eq('id', partnerId)
+      .maybeSingle();
+
+    if (profileRow) {
+      partnerProfile = {
+        id: profileRow.id,
+        username: profileRow.username,
+        display_name: profileRow.display_name,
+        avatar_url: profileRow.avatar_url,
+      };
+    }
+
+    return {
+      data: {
+        ...row,
+        caller_profile: partnerProfile,
+      },
+    };
+  } catch (err: unknown) {
+    const message = err instanceof Error ? err.message : 'Failed to fetch active call.';
+    return { data: null, error: message };
+  }
+}
+
 

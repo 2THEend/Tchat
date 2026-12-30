@@ -1,20 +1,18 @@
 import React, { useState, useEffect, useRef, useCallback } from 'react';
-import { 
-  Phone, 
-  PhoneOff, 
-  Mic, 
-  MicOff, 
-  AlertCircle, 
-  RotateCw, 
-  Volume2, 
-  Loader2 
+import {
+  PhoneOff,
+  Mic,
+  MicOff,
+  AlertCircle,
+  RotateCw,
+  Volume2,
+  Loader2,
 } from 'lucide-react';
 import { TchatCall } from '../../../domains/calls/types';
-import { formatCallReason } from '../../../domains/calls/validation';
-import { 
-  WebRTCCallManager, 
-  WebRTCConnectionStatus, 
-  WebRTCStateChange 
+import {
+  WebRTCCallManager,
+  WebRTCConnectionStatus,
+  WebRTCStateChange,
 } from '../../../domains/calls/webrtcService';
 import { endCallSession } from '../../../domains/calls/callsService';
 
@@ -23,6 +21,7 @@ interface ActiveCallSessionProps {
   currentUserId: string;
   partnerName: string;
   onCallUpdated: () => void;
+  onOpenConversation?: () => void;
 }
 
 export const ActiveCallSession: React.FC<ActiveCallSessionProps> = ({
@@ -30,6 +29,7 @@ export const ActiveCallSession: React.FC<ActiveCallSessionProps> = ({
   currentUserId,
   partnerName,
   onCallUpdated,
+  onOpenConversation,
 }) => {
   const [webrtcStatus, setWebrtcStatus] = useState<WebRTCConnectionStatus>('idle');
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
@@ -39,7 +39,7 @@ export const ActiveCallSession: React.FC<ActiveCallSessionProps> = ({
 
   const managerRef = useRef<WebRTCCallManager | null>(null);
   const remoteAudioRef = useRef<HTMLAudioElement | null>(null);
-  const durationTimerRef = useRef<NodeJS.Timeout | null>(null);
+  const durationTimerRef = useRef<ReturnType<typeof setInterval> | null>(null);
 
   const isInitiator = call.initiator_id === currentUserId;
 
@@ -48,7 +48,6 @@ export const ActiveCallSession: React.FC<ActiveCallSessionProps> = ({
     onCallUpdatedRef.current = onCallUpdated;
   }, [onCallUpdated]);
 
-  // Handles state updates from WebRTC engine
   const handleStateChange = useCallback((state: WebRTCStateChange) => {
     console.info(`[ActiveCallSession] WebRTC state change: ${state.status}`, state.errorMessage || '');
     setWebrtcStatus(state.status);
@@ -68,7 +67,6 @@ export const ActiveCallSession: React.FC<ActiveCallSessionProps> = ({
   }, []);
 
   const handleRemoteStream = useCallback((stream: MediaStream) => {
-    console.info('[ActiveCallSession] Remote stream attached to audio element');
     if (remoteAudioRef.current) {
       remoteAudioRef.current.srcObject = stream;
       remoteAudioRef.current.play().catch((err) => {
@@ -77,10 +75,8 @@ export const ActiveCallSession: React.FC<ActiveCallSessionProps> = ({
     }
   }, []);
 
-  // Initialize and start WebRTC calling engine
   const startCall = useCallback(() => {
     if (managerRef.current) {
-      console.info('[ActiveCallSession] Cleaning up previous WebRTC manager before starting new session');
       managerRef.current.cleanup();
       managerRef.current = null;
     }
@@ -100,10 +96,7 @@ export const ActiveCallSession: React.FC<ActiveCallSessionProps> = ({
     manager.start();
   }, [call.id, currentUserId, isInitiator, handleStateChange, handleRemoteStream]);
 
-  // Automatically initiate WebRTC connection on mount for this call
-  // CRITICAL: We depend strictly on call.id, NOT call.status.
-  // When call.status transitions (e.g. accepted -> connecting -> connected),
-  // we must NOT tear down and destroy the active RTCPeerConnection!
+  // Depend strictly on call.id so status transitions never tear down the live RTCPeerConnection
   useEffect(() => {
     if (call.status === 'accepted' || call.status === 'connecting' || call.status === 'connected') {
       if (!managerRef.current) {
@@ -113,14 +106,12 @@ export const ActiveCallSession: React.FC<ActiveCallSessionProps> = ({
 
     return () => {
       if (managerRef.current) {
-        console.info('[ActiveCallSession] Unmounting or call ID changed; cleaning up WebRTC manager');
         managerRef.current.cleanup();
         managerRef.current = null;
       }
     };
   }, [call.id, startCall]);
 
-  // Duration counter when call is connected
   useEffect(() => {
     if (webrtcStatus === 'connected') {
       const interval = setInterval(() => {
@@ -136,7 +127,6 @@ export const ActiveCallSession: React.FC<ActiveCallSessionProps> = ({
     }
   }, [webrtcStatus]);
 
-  // Window unload cleanup
   useEffect(() => {
     const handleBeforeUnload = () => {
       if (managerRef.current) {
@@ -180,93 +170,86 @@ export const ActiveCallSession: React.FC<ActiveCallSessionProps> = ({
     return `${mins.toString().padStart(2, '0')}:${secs.toString().padStart(2, '0')}`;
   };
 
-  const formattedReason = formatCallReason(call);
+  const statusText =
+    webrtcStatus === 'connected'
+      ? formatDuration(durationSeconds)
+      : webrtcStatus === 'requesting_permissions'
+      ? 'Allow mic...'
+      : webrtcStatus === 'failed'
+      ? 'Connection failed'
+      : 'Connecting...';
 
   return (
     <div
       id={`active-call-session-${call.id}`}
-      className="px-4 py-3 bg-stone-900 border-b border-stone-800 backdrop-blur-md shadow-lg transition-all animate-in fade-in duration-200"
+      className="mx-3 mt-2 mb-1 px-3 py-2.5 rounded-2xl bg-white/95 backdrop-blur-xl ring-[0.5px] ring-black/[0.08] shadow-[0_6px_24px_rgba(0,0,0,0.08)] z-40 shrink-0 animate-in fade-in duration-150"
     >
-      {/* Hidden audio element for remote audio stream playback */}
+      {/* Hidden audio element stays mounted at AppShell level across navigation */}
       <audio ref={remoteAudioRef} autoPlay playsInline />
 
-      <div className="flex items-center justify-between gap-3">
-        {/* Left side: Call Info & Status */}
-        <div className="flex items-center gap-3 min-w-0 flex-1">
+      <div className="flex items-center justify-between gap-2.5">
+        <button
+          type="button"
+          onClick={onOpenConversation}
+          disabled={!onOpenConversation}
+          className={`flex items-center gap-2.5 min-w-0 flex-1 text-left ${
+            onOpenConversation ? 'cursor-pointer active:opacity-75' : 'cursor-default'
+          }`}
+        >
           <div
-            className={`w-10 h-10 rounded-full flex items-center justify-center shrink-0 border transition-colors ${
+            className={`w-9 h-9 rounded-full flex items-center justify-center shrink-0 transition-colors ${
               webrtcStatus === 'connected'
-                ? 'bg-emerald-950/80 border-emerald-600 text-emerald-400 animate-pulse'
+                ? 'bg-emerald-500 text-white'
                 : webrtcStatus === 'failed'
-                ? 'bg-rose-950/80 border-rose-700 text-rose-400'
-                : 'bg-stone-800 border-stone-700 text-amber-400'
+                ? 'bg-red-50 text-[#FF3B30]'
+                : 'bg-[#007AFF]/10 text-[#007AFF]'
             }`}
           >
             {webrtcStatus === 'connected' ? (
-              <Volume2 className="w-5 h-5" />
+              <Volume2 className="w-4 h-4" />
             ) : webrtcStatus === 'failed' ? (
-              <AlertCircle className="w-5 h-5" />
+              <AlertCircle className="w-4 h-4" />
             ) : (
-              <Loader2 className="w-5 h-5 animate-spin" />
+              <Loader2 className="w-4 h-4 animate-spin" />
             )}
           </div>
 
           <div className="min-w-0 flex-1">
-            <div className="flex items-center gap-2 flex-wrap">
-              <span className="text-sm font-semibold text-stone-100 truncate">
+            <div className="flex items-center gap-2">
+              <span className="text-[14px] font-semibold text-neutral-900 truncate">
                 {partnerName}
               </span>
-
-              {webrtcStatus === 'connected' && (
-                <span className="text-xs font-mono text-emerald-400 bg-emerald-950/60 border border-emerald-800/60 px-2 py-0.5 rounded-full">
-                  {formatDuration(durationSeconds)}
-                </span>
-              )}
-
-              {webrtcStatus === 'requesting_permissions' && (
-                <span className="text-xs text-amber-400 bg-amber-950/50 border border-amber-800/40 px-2 py-0.5 rounded-full">
-                  Requesting mic access...
-                </span>
-              )}
-
-              {webrtcStatus === 'connecting' && (
-                <span className="text-xs text-amber-400 bg-amber-950/50 border border-amber-800/40 px-2 py-0.5 rounded-full">
-                  Connecting audio...
-                </span>
-              )}
-
-              {webrtcStatus === 'failed' && (
-                <span className="text-xs text-rose-400 bg-rose-950/50 border border-rose-800/40 px-2 py-0.5 rounded-full">
-                  Connection failed
-                </span>
-              )}
+              <span
+                className={`text-[12px] font-medium tabular-nums shrink-0 ${
+                  webrtcStatus === 'connected'
+                    ? 'text-emerald-600'
+                    : webrtcStatus === 'failed'
+                    ? 'text-[#FF3B30]'
+                    : 'text-neutral-500'
+                }`}
+              >
+                {statusText}
+              </span>
             </div>
-
-            <p className="text-xs text-stone-400 mt-0.5 truncate">
-              {formattedReason}
-            </p>
-
             {errorMessage && (
-              <p className="text-xs text-rose-400 mt-1 font-mono flex items-center gap-1">
-                <AlertCircle className="w-3.5 h-3.5 shrink-0" />
+              <p className="text-[11.5px] text-[#FF3B30] truncate mt-0.5">
                 {errorMessage}
               </p>
             )}
           </div>
-        </div>
+        </button>
 
-        {/* Right side: Interactive Actions */}
-        <div className="flex items-center gap-2 shrink-0">
+        <div className="flex items-center gap-1.5 shrink-0">
           {webrtcStatus === 'connected' && (
             <button
               type="button"
               onClick={handleToggleMute}
-              className={`w-9 h-9 rounded-full flex items-center justify-center transition-colors border ${
+              aria-label={isMuted ? 'Unmute microphone' : 'Mute microphone'}
+              className={`w-9 h-9 rounded-full flex items-center justify-center transition-colors cursor-pointer active:scale-95 ${
                 isMuted
-                  ? 'bg-rose-950/80 border-rose-700 text-rose-300 hover:bg-rose-900'
-                  : 'bg-stone-800 border-stone-700 text-stone-200 hover:bg-stone-750'
+                  ? 'bg-red-50 text-[#FF3B30] ring-[0.5px] ring-red-200'
+                  : 'bg-neutral-100 hover:bg-neutral-200/80 text-neutral-800'
               }`}
-              title={isMuted ? 'Unmute microphone' : 'Mute microphone'}
             >
               {isMuted ? <MicOff className="w-4 h-4" /> : <Mic className="w-4 h-4" />}
             </button>
@@ -276,10 +259,11 @@ export const ActiveCallSession: React.FC<ActiveCallSessionProps> = ({
             <button
               type="button"
               onClick={startCall}
-              className="px-3 py-1.5 rounded-lg bg-stone-800 border border-stone-700 text-stone-200 hover:bg-stone-750 text-xs font-medium flex items-center gap-1.5 transition-colors"
+              aria-label="Retry call"
+              className="h-9 px-3 rounded-full bg-neutral-100 hover:bg-neutral-200/80 text-neutral-800 text-[12.5px] font-medium flex items-center gap-1 cursor-pointer"
             >
               <RotateCw className="w-3.5 h-3.5" />
-              Retry
+              <span>Retry</span>
             </button>
           )}
 
@@ -287,11 +271,11 @@ export const ActiveCallSession: React.FC<ActiveCallSessionProps> = ({
             type="button"
             onClick={handleEndCall}
             disabled={isEnding}
-            className="px-3.5 py-1.5 rounded-lg bg-rose-600 hover:bg-rose-500 active:bg-rose-700 text-white text-xs font-medium flex items-center gap-1.5 shadow-sm transition-colors disabled:opacity-50"
-            title="End Call"
+            aria-label="End call"
+            className="h-9 px-3.5 rounded-full bg-[#FF3B30] hover:bg-red-600 text-white text-[13px] font-semibold flex items-center gap-1.5 transition-colors disabled:opacity-50 cursor-pointer active:scale-95"
           >
             <PhoneOff className="w-3.5 h-3.5" />
-            <span>End Call</span>
+            <span>End</span>
           </button>
         </div>
       </div>

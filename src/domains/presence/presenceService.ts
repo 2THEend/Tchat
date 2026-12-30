@@ -121,18 +121,20 @@ export function startTrackingPresence(user: {
  * Stops tracking and tears down presence on logout or account switch.
  */
 export function stopTrackingPresence(userId: string) {
-  if (currentTrackingUser?.userId === userId) {
-    currentTrackingUser = null;
+  if (currentTrackingUser && currentTrackingUser.userId !== userId) {
+    return;
   }
+  currentTrackingUser = null;
 
   if (presenceChannel) {
+    const channelToClose = presenceChannel;
+    presenceChannel = null;
     try {
-      presenceChannel.untrack().catch(() => {});
-      supabase.removeChannel(presenceChannel).catch(() => {});
+      channelToClose.untrack().catch(() => {});
+      supabase?.removeChannel(channelToClose).catch(() => {});
     } catch {
       // Gracefully ignore
     }
-    presenceChannel = null;
     activeUsersCache = [];
     notifySubscribers([]);
   }

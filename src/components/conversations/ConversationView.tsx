@@ -30,7 +30,6 @@ import { PendingStreakBanner } from './streaks/PendingStreakBanner';
 import { StreaksModal } from './streaks/StreaksModal';
 import { OtherUserProfileModal } from '../profile/OtherUserProfileModal';
 import { PendingCallBanner } from './calls/PendingCallBanner';
-import { ActiveCallSession } from './calls/ActiveCallSession';
 import { CallRequestModal } from './calls/CallRequestModal';
 
 interface ConversationViewProps {
@@ -371,15 +370,6 @@ export const ConversationView: React.FC<ConversationViewProps> = ({
 
       {activeCall && activeCall.status === 'pending' && (
         <PendingCallBanner
-          call={activeCall}
-          currentUserId={currentUserId}
-          partnerName={partner.display_name || partner.username}
-          onCallUpdated={loadActiveCall}
-        />
-      )}
-
-      {activeCall && (activeCall.status === 'accepted' || activeCall.status === 'connecting' || activeCall.status === 'connected') && (
-        <ActiveCallSession
           call={activeCall}
           currentUserId={currentUserId}
           partnerName={partner.display_name || partner.username}

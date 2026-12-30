@@ -39,7 +39,9 @@ export const StreaksModal: React.FC<StreaksModalProps> = ({
     (s) => s.state === 'active' || s.state === 'dormant'
   );
   const pendingStreaks = streaks.filter((s) => s.state === 'pending');
-  const endedStreaks = streaks.filter((s) => s.state === 'ended');
+  const endedStreaks = streaks.filter(
+    (s) => s.state === 'ended' && s.progress_count > 0
+  );
 
   const occupiedTypes = new Set(
     streaks.filter((s) => s.state !== 'ended').map((s) => s.type)

@@ -60,11 +60,19 @@ import { GroupDetails, TchatCircle, UserActiveGroupItem } from '../../domains/gr
 import { getUserActiveGroups, getGroupDetails } from '../../domains/groups/groupsService';
 import { onGroupEvent } from '../../domains/groups/events';
 import { TchatCall, TchatIncomingCall, TchatCallerProfile } from '../../domains/calls/types';
-import { getPendingIncomingCallForUser } from '../../domains/calls/callsService';
-import { subscribeToUserIncomingCalls } from '../../domains/calls/realtime';
+import {
+  getPendingIncomingCallForUser,
+  getActiveOngoingCallForUser,
+} from '../../domains/calls/callsService';
+import {
+  subscribeToUserIncomingCalls,
+  subscribeToUserOutgoingCalls,
+} from '../../domains/calls/realtime';
 import { onCallEvent } from '../../domains/calls/events';
 import { resolveGlobalIncomingCallState } from '../../domains/calls/validation';
+import { startTrackingPresence } from '../../domains/presence/presenceService';
 import { GlobalIncomingCallBanner } from '../conversations/calls/GlobalIncomingCallBanner';
+import { ActiveCallSession } from '../conversations/calls/ActiveCallSession';
 
 export function AppShell() {
   // Cached snapshot for instant authenticated resume without blocking screens
@@ -116,9 +124,11 @@ export function AppShell() {
   const [isLoadingConversations, setIsLoadingConversations] = useState<boolean>(false);
   const [activeConversation, setActiveConversation] = useState<TchatConversation | null>(null);
 
-  // Global Incoming Call State
+  // Global Incoming & Ongoing Call State (lives above all screens so calls never drop on navigation)
   const [incomingCall, setIncomingCall] = useState<TchatIncomingCall | null>(null);
+  const [ongoingCall, setOngoingCall] = useState<TchatIncomingCall | null>(null);
   const incomingCallReqSeqRef = useRef<number>(0);
+  const ongoingCallReqSeqRef = useRef<number>(0);
 
   // Auth State
   // If we already have a cached profile and account, we do not need to show the full-screen "Checking session..." loader
@@ -300,15 +310,50 @@ export function AppShell() {
     }
   }, []);
 
-  // Global Incoming Call Realtime Listener (mounted for authenticated user across all screens)
+  // Resolve authoritative ongoing active call (accepted / connecting / connected) for either role
+  const refreshOngoingCall = useCallback(async (userId: string) => {
+    const reqSeq = ++ongoingCallReqSeqRef.current;
+    try {
+      const res = await getActiveOngoingCallForUser(userId);
+      if (reqSeq !== ongoingCallReqSeqRef.current) return;
+      const next = res.data || null;
+      setOngoingCall((prev) => {
+        if (!next) return null;
+        if (prev && prev.id === next.id) {
+          return { ...prev, ...next, caller_profile: next.caller_profile || prev.caller_profile };
+        }
+        return next;
+      });
+    } catch {
+      // Gracefully ignore transient errors
+    }
+  }, []);
+
+  // Global Online Presence Tracking (stays active on EVERY screen while signed into Tchat)
+  useEffect(() => {
+    if (!user?.id || !profile) return;
+    const stopTracking = startTrackingPresence({
+      id: user.id,
+      username: profile.username,
+      displayName: profile.display_name,
+      avatarUrl: profile.avatar_url,
+    });
+    return () => {
+      stopTracking();
+    };
+  }, [user?.id, profile?.username, profile?.display_name, profile?.avatar_url]);
+
+  // Global Incoming & Ongoing Call Realtime Listeners (mounted across all screens)
   useEffect(() => {
     if (!user?.id || !profile) {
       setIncomingCall(null);
+      setOngoingCall(null);
       return;
     }
 
     const currentUserId = user.id;
     refreshPendingIncomingCall(currentUserId);
+    refreshOngoingCall(currentUserId);
 
     const unsubscribeRealtime = subscribeToUserIncomingCalls(currentUserId, {
       onIncomingCallChange: (call) => {
@@ -317,26 +362,46 @@ export function AppShell() {
           setIncomingCall((prev) => (prev?.id === call.id ? null : prev));
         }
         refreshPendingIncomingCall(currentUserId);
+        refreshOngoingCall(currentUserId);
       },
       onReconnected: () => {
         refreshPendingIncomingCall(currentUserId);
+        refreshOngoingCall(currentUserId);
       },
+    });
+
+    const unsubscribeOutgoing = subscribeToUserOutgoingCalls(currentUserId, (call) => {
+      if (call.status === 'accepted' || call.status === 'connecting' || call.status === 'connected') {
+        refreshOngoingCall(currentUserId);
+      } else {
+        setOngoingCall((prev) => (prev?.id === call.id ? null : prev));
+      }
     });
 
     const unsubscribeCallEvents = onCallEvent((event) => {
       const call = event.call;
-      if (!call || call.recipient_id !== currentUserId) return;
-      if (call.status !== 'pending') {
-        setIncomingCall((prev) => (prev?.id === call.id ? null : prev));
+      if (!call) return;
+      if (call.recipient_id === currentUserId) {
+        if (call.status !== 'pending') {
+          setIncomingCall((prev) => (prev?.id === call.id ? null : prev));
+        }
+        refreshPendingIncomingCall(currentUserId);
       }
-      refreshPendingIncomingCall(currentUserId);
+      if (call.initiator_id === currentUserId || call.recipient_id === currentUserId) {
+        if (call.status === 'ended' || call.status === 'declined' || call.status === 'cancelled' || call.status === 'expired') {
+          setOngoingCall((prev) => (prev?.id === call.id ? null : prev));
+        } else if (call.status === 'accepted' || call.status === 'connecting' || call.status === 'connected') {
+          refreshOngoingCall(currentUserId);
+        }
+      }
     });
 
     return () => {
       unsubscribeRealtime();
+      unsubscribeOutgoing();
       unsubscribeCallEvents();
     };
-  }, [user?.id, profile, refreshPendingIncomingCall]);
+  }, [user?.id, profile, refreshPendingIncomingCall, refreshOngoingCall]);
 
   // Handoff accepted global incoming call into the existing ConversationView + ActiveCallSession flow
   const handleAcceptGlobalCall = useCallback(
@@ -1117,12 +1182,53 @@ export function AppShell() {
           </header>
         )}
 
+        {/* Persistent Global Active Call Session (never drops when leaving chat or switching tabs) */}
+        {ongoingCall && (ongoingCall.status === 'accepted' || ongoingCall.status === 'connecting' || ongoingCall.status === 'connected') && (
+          <ActiveCallSession
+            call={ongoingCall}
+            currentUserId={user.id}
+            partnerName={
+              ongoingCall.caller_profile?.display_name ||
+              ongoingCall.caller_profile?.username ||
+              conversations.find((c) => c.id === ongoingCall.conversation_id)?.other_participant?.display_name ||
+              conversations.find((c) => c.id === ongoingCall.conversation_id)?.other_participant?.username ||
+              'Call'
+            }
+            onCallUpdated={() => {
+              refreshOngoingCall(user.id);
+              refreshPendingIncomingCall(user.id);
+            }}
+            onOpenConversation={
+              activeConversation?.id === ongoingCall.conversation_id
+                ? undefined
+                : () => {
+                    const existing = conversations.find((c) => c.id === ongoingCall.conversation_id);
+                    if (existing) {
+                      setIsViewingConnections(false);
+                      setIsViewingSettings(false);
+                      setIsCreatingGroup(false);
+                      setViewingGroup(null);
+                      setSelectedGroupId(null);
+                      setActiveGroupSpace(null);
+                      setActiveFeedPost(null);
+                      handleOpenConversation(existing);
+                    } else if (ongoingCall.caller_profile) {
+                      handleAcceptGlobalCall(ongoingCall, ongoingCall.caller_profile);
+                    }
+                  }
+            }
+          />
+        )}
+
         {/* Global Incoming Call Prompt (shown on any screen when not already viewing that conversation's inline banner) */}
         {incomingCall && (!activeConversation || activeConversation.id !== incomingCall.conversation_id) && (
           <GlobalIncomingCallBanner
             call={incomingCall}
             currentUserId={user.id}
-            onAccept={handleAcceptGlobalCall}
+            onAccept={(acceptedCall, callerProfile) => {
+              setOngoingCall({ ...acceptedCall, caller_profile: callerProfile });
+              handleAcceptGlobalCall(acceptedCall, callerProfile);
+            }}
             onDismiss={() => {
               setIncomingCall(null);
               refreshPendingIncomingCall(user.id);
@@ -1403,7 +1509,7 @@ export function AppShell() {
           ) : null}
         </section>
 
-        {/* Left History & Archive Drawer (ChatGPT iOS-inspired) */}
+        {/* Left History & Archive Drawer */}
         <HistoryDrawer
           isOpen={isHistoryDrawerOpen}
           initialTab={historyDrawerTab}
@@ -1415,6 +1521,20 @@ export function AppShell() {
           conversations={conversations}
           currentUserId={user.id}
           onSelectConversation={handleOpenConversation}
+          onNewChat={() => setIsNewChatOpen(true)}
+          onNewPost={() => {
+            handleCloseConversation();
+            setActiveFeedPost(null);
+            setIsViewingConnections(false);
+            setIsViewingSettings(false);
+            setIsCreatingGroup(false);
+            setViewingGroup(null);
+            setSelectedGroupId(null);
+            setActiveGroupSpace(null);
+            setCurrentPlace('feed');
+            setIsFeedComposeOpen(true);
+          }}
+          onNewGroup={handleStartCreateGroup}
           onFindPeople={() => setIsFindingPeople(true)}
           onOpenAccount={() => {
             setIsViewingConnections(false);

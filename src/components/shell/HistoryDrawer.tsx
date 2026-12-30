@@ -1,11 +1,15 @@
 import React, { useEffect, useRef, useState, useMemo } from 'react';
+import { createPortal } from 'react-dom';
 import {
   Archive,
   ArchiveRestore,
+  MessageSquare,
   Search,
   Settings,
   SquarePen,
-  User as UserIcon,
+  Users,
+  UserPlus,
+  Layers,
   X,
 } from 'lucide-react';
 import { TchatConversation } from '../../domains/conversations/types';
@@ -13,6 +17,7 @@ import {
   archiveConversation,
   unarchiveConversation,
 } from '../../domains/conversations/conversationsService';
+import { getFeedInitials } from '../../domains/feed/validation';
 
 export type HistoryDrawerTab = 'chats' | 'archive';
 
@@ -24,6 +29,9 @@ interface HistoryDrawerProps {
   conversations: TchatConversation[];
   currentUserId: string;
   onSelectConversation: (conversation: TchatConversation) => void;
+  onNewChat?: () => void;
+  onNewPost?: () => void;
+  onNewGroup?: () => void;
   onFindPeople: () => void;
   onOpenAccount: () => void;
 }
@@ -54,6 +62,9 @@ export const HistoryDrawer: React.FC<HistoryDrawerProps> = ({
   conversations,
   currentUserId,
   onSelectConversation,
+  onNewChat,
+  onNewPost,
+  onNewGroup,
   onFindPeople,
   onOpenAccount,
 }) => {
@@ -61,13 +72,41 @@ export const HistoryDrawer: React.FC<HistoryDrawerProps> = ({
   const [isSearchOpen, setIsSearchOpen] = useState<boolean>(initialSearchFocused);
   const [searchQuery, setSearchQuery] = useState<string>('');
   const [processingId, setProcessingId] = useState<string | null>(null);
-  const touchStartXRef = useRef<number | null>(null);
+  const [isNewMenuOpen, setIsNewMenuOpen] = useState<boolean>(false);
+  const [newMenuPos, setNewMenuPos] = useState<{ bottom: number; left: number }>({
+    bottom: 76,
+    left: 16,
+  });
+
+  // Swipe-left to reveal Archive/Unarchive + long-press context menu
+  const [swipedId, setSwipedId] = useState<string | null>(null);
+  const [swipeOffset, setSwipeOffset] = useState<Record<string, number>>({});
+  const rowTouchRef = useRef<{
+    id: string;
+    startX: number;
+    startY: number;
+    baseOffset: number;
+  } | null>(null);
+  const longPressRef = useRef<number | null>(null);
+  const didLongPressRef = useRef<boolean>(false);
+  const [contextMenu, setContextMenu] = useState<{
+    conv: TchatConversation;
+    top: number;
+    left: number;
+  } | null>(null);
+
+  const drawerTouchStartXRef = useRef<number | null>(null);
   const searchInputRef = useRef<HTMLInputElement>(null);
+  const newBtnRef = useRef<HTMLButtonElement>(null);
 
   useEffect(() => {
     if (isOpen) {
       setActiveTab(initialTab);
       setIsSearchOpen(initialSearchFocused);
+      setIsNewMenuOpen(false);
+      setSwipedId(null);
+      setSwipeOffset({});
+      setContextMenu(null);
       if (!initialSearchFocused) {
         setSearchQuery('');
       }
@@ -87,12 +126,18 @@ export const HistoryDrawer: React.FC<HistoryDrawerProps> = ({
     if (!isOpen) return;
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
-        onClose();
+        if (contextMenu) {
+          setContextMenu(null);
+        } else if (isNewMenuOpen) {
+          setIsNewMenuOpen(false);
+        } else {
+          onClose();
+        }
       }
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [isOpen, onClose]);
+  }, [isOpen, contextMenu, isNewMenuOpen, onClose]);
 
   const historyConversations = useMemo(
     () => conversations.filter((c) => !c.is_archived),
@@ -120,24 +165,43 @@ export const HistoryDrawer: React.FC<HistoryDrawerProps> = ({
 
   if (!isOpen) return null;
 
-  const handleTouchStart = (e: React.TouchEvent) => {
-    touchStartXRef.current = e.touches[0].clientX;
+  const clearLongPress = () => {
+    if (longPressRef.current !== null) {
+      window.clearTimeout(longPressRef.current);
+      longPressRef.current = null;
+    }
   };
 
-  const handleTouchEnd = (e: React.TouchEvent) => {
-    if (touchStartXRef.current === null) return;
-    const diffX = touchStartXRef.current - e.changedTouches[0].clientX;
-    if (diffX > 55) {
+  const openContextMenu = (conv: TchatConversation, clientX: number, clientY: number) => {
+    setContextMenu({
+      conv,
+      top: Math.min(window.innerHeight - 140, Math.max(72, clientY - 10)),
+      left: Math.min(window.innerWidth - 196, Math.max(12, clientX - 88)),
+    });
+  };
+
+  const handleDrawerTouchStart = (e: React.TouchEvent) => {
+    drawerTouchStartXRef.current = e.touches[0].clientX;
+  };
+
+  const handleDrawerTouchEnd = (e: React.TouchEvent) => {
+    if (drawerTouchStartXRef.current === null) return;
+    const diffX = drawerTouchStartXRef.current - e.changedTouches[0].clientX;
+    // Only close drawer if user wasn't swiping a conversation row
+    if (diffX > 70 && !rowTouchRef.current && !swipedId) {
       onClose();
     }
-    touchStartXRef.current = null;
+    drawerTouchStartXRef.current = null;
   };
 
-  const handleToggleArchive = async (
-    e: React.MouseEvent,
-    conversation: TchatConversation
-  ) => {
-    e.stopPropagation();
+  const handleToggleArchive = async (conversation: TchatConversation) => {
+    setSwipedId(null);
+    setSwipeOffset((prev) => {
+      const next = { ...prev };
+      delete next[conversation.id];
+      return next;
+    });
+    setContextMenu(null);
     setProcessingId(conversation.id);
     try {
       if (conversation.is_archived) {
@@ -150,6 +214,17 @@ export const HistoryDrawer: React.FC<HistoryDrawerProps> = ({
     }
   };
 
+  const handleToggleNewMenu = () => {
+    if (newBtnRef.current) {
+      const rect = newBtnRef.current.getBoundingClientRect();
+      setNewMenuPos({
+        bottom: Math.max(72, window.innerHeight - rect.top + 10),
+        left: Math.max(16, rect.left),
+      });
+    }
+    setIsNewMenuOpen((prev) => !prev);
+  };
+
   return (
     <div
       id="history-drawer-backdrop"
@@ -158,25 +233,29 @@ export const HistoryDrawer: React.FC<HistoryDrawerProps> = ({
       aria-label="Conversation history drawer"
       className="absolute inset-0 z-50 flex bg-black/25 backdrop-blur-[2px] transition-opacity"
       onClick={onClose}
-      onTouchStart={handleTouchStart}
-      onTouchEnd={handleTouchEnd}
+      onTouchStart={handleDrawerTouchStart}
+      onTouchEnd={handleDrawerTouchEnd}
     >
       <aside
         id="history-drawer-panel"
         onClick={(e) => e.stopPropagation()}
         className="w-[84%] max-w-[330px] h-full bg-[#F2F2F5] text-neutral-900 flex flex-col border-r border-black/[0.06] shadow-[8px_0_32px_rgba(0,0,0,0.12)] pt-[max(1rem,env(safe-area-inset-top,0px))] pb-[max(1rem,env(safe-area-inset-bottom,0px))]"
       >
-        {/* Top Segmented Header: Chats (History) & Archive */}
+        {/* Top Segmented Header: Chats & Archive */}
         <div className="px-4 pb-3 flex items-center justify-between gap-2 shrink-0">
-          <div className="flex-1 flex items-center gap-1 p-1 rounded-full bg-stone-200/65">
+          <div className="flex-1 flex items-center gap-1 p-1 rounded-full bg-neutral-200/70">
             <button
               id="btn-drawer-tab-chats"
               type="button"
-              onClick={() => setActiveTab('chats')}
-              className={`flex-1 py-1.5 px-3 rounded-full text-xs font-medium whitespace-nowrap transition-colors cursor-pointer ${
+              onClick={() => {
+                setActiveTab('chats');
+                setSwipedId(null);
+                setSwipeOffset({});
+              }}
+              className={`flex-1 py-1.5 px-3 rounded-full text-[13px] font-medium whitespace-nowrap transition-colors cursor-pointer ${
                 activeTab === 'chats'
-                  ? 'bg-white text-stone-950 shadow-[0_1px_4px_rgba(0,0,0,0.06)]'
-                  : 'text-stone-600 hover:text-stone-900'
+                  ? 'bg-white text-neutral-900 shadow-[0_1px_4px_rgba(0,0,0,0.08)]'
+                  : 'text-neutral-600 hover:text-neutral-900'
               }`}
             >
               Chats
@@ -184,11 +263,15 @@ export const HistoryDrawer: React.FC<HistoryDrawerProps> = ({
             <button
               id="btn-drawer-tab-archive"
               type="button"
-              onClick={() => setActiveTab('archive')}
-              className={`flex-1 py-1.5 px-3 rounded-full text-xs font-medium whitespace-nowrap transition-colors cursor-pointer ${
+              onClick={() => {
+                setActiveTab('archive');
+                setSwipedId(null);
+                setSwipeOffset({});
+              }}
+              className={`flex-1 py-1.5 px-3 rounded-full text-[13px] font-medium whitespace-nowrap transition-colors cursor-pointer ${
                 activeTab === 'archive'
-                  ? 'bg-white text-stone-950 shadow-[0_1px_4px_rgba(0,0,0,0.06)]'
-                  : 'text-stone-600 hover:text-stone-900'
+                  ? 'bg-white text-neutral-900 shadow-[0_1px_4px_rgba(0,0,0,0.08)]'
+                  : 'text-neutral-600 hover:text-neutral-900'
               }`}
             >
               Archive
@@ -200,129 +283,226 @@ export const HistoryDrawer: React.FC<HistoryDrawerProps> = ({
             type="button"
             onClick={onClose}
             aria-label="Close drawer"
-            className="w-9 h-9 rounded-full bg-white/80 hover:bg-white border border-black/[0.06] flex items-center justify-center text-stone-600 hover:text-stone-900 shrink-0 transition-colors cursor-pointer"
+            className="w-9 h-9 rounded-full ios-glass flex items-center justify-center text-neutral-700 hover:text-neutral-900 shrink-0 transition-transform active:scale-95 cursor-pointer"
           >
             <X className="w-4 h-4" />
           </button>
         </div>
 
-        {/* Section Count Metadata */}
-        <div className="px-5 pt-1 pb-2 flex items-center justify-between text-[11px] text-stone-500 shrink-0">
-          <span className="font-medium text-stone-700">
+        {/* Calm Section Label (no redundant counts) */}
+        <div className="px-5 pt-1 pb-2 flex items-center justify-between text-[12px] shrink-0">
+          <span className="font-medium text-neutral-500">
             {activeTab === 'archive' ? 'Archived' : 'All chats'}
           </span>
-          <span className="tabular-nums">
-            {visibleList.length}
-          </span>
+          {searchQuery.trim() && (
+            <span className="text-[11px] text-neutral-500 tabular-nums">
+              {visibleList.length} matching
+            </span>
+          )}
         </div>
 
-        {/* Conversation List */}
-        <div className="flex-1 overflow-y-auto px-2.5 pb-4 space-y-0.5">
+        {/* Conversation List inside clean white grouped card */}
+        <div className="flex-1 overflow-y-auto px-3.5 pb-4">
           {visibleList.length === 0 ? (
             <div
               id="history-drawer-empty"
               className="px-4 py-12 text-center space-y-1.5"
             >
-              <p className="text-sm font-medium text-stone-700">
+              <p className="text-[15px] font-semibold text-neutral-800">
                 {searchQuery.trim()
                   ? 'No matching chats'
                   : activeTab === 'archive'
                   ? 'Nothing archived'
-                  : 'No conversations yet'}
+                  : 'No chats yet'}
               </p>
-              <p className="text-xs text-stone-500 leading-relaxed max-w-[210px] mx-auto">
+              <p className="text-[13px] text-neutral-500 leading-relaxed max-w-[215px] mx-auto">
                 {searchQuery.trim()
-                  ? 'Try a different name or message word.'
+                  ? 'Try a different name or message.'
                   : activeTab === 'archive'
-                  ? 'Chats you archive move here and stay out of your main list.'
-                  : '1:1 conversations with your connections appear here.'}
+                  ? 'Swipe left on a chat to move it here.'
+                  : 'Your past chats with connections appear here.'}
               </p>
             </div>
           ) : (
-            visibleList.map((conv) => {
-              const partner = conv.other_participant;
-              const name = partner?.display_name || partner?.username || 'Tchat member';
-              const dateText = formatDrawerDate(conv.last_activity_at);
-              const unread = Number(conv.unread_count || 0);
-              const isBusy = processingId === conv.id;
+            <div className="rounded-2xl bg-white ring-[0.5px] ring-black/[0.06] shadow-[0_1px_6px_rgba(0,0,0,0.03)] divide-y divide-black/[0.05] overflow-hidden">
+              {visibleList.map((conv) => {
+                const partner = conv.other_participant;
+                const name = partner?.display_name || partner?.username || 'Member';
+                const initials = getFeedInitials(partner?.display_name, partner?.username);
+                const dateText = formatDrawerDate(conv.last_activity_at);
+                const unread = Number(conv.unread_count || 0);
+                const isBusy = processingId === conv.id;
+                const isArchived = Boolean(conv.is_archived);
+                const currentOffset = swipeOffset[conv.id] ?? (swipedId === conv.id ? -84 : 0);
 
-              return (
-                <div
-                  key={conv.id}
-                  id={`drawer-conv-row-${conv.id}`}
-                  className="group flex items-center gap-1 rounded-2xl hover:bg-stone-200/55 transition-colors pr-1"
-                >
-                  <button
-                    type="button"
-                    onClick={() => {
-                      onClose();
-                      onSelectConversation(conv);
-                    }}
-                    className="flex-1 min-w-0 flex items-center gap-3 px-2.5 py-2.5 text-left cursor-pointer"
+                return (
+                  <div
+                    key={conv.id}
+                    id={`drawer-conv-row-${conv.id}`}
+                    className="relative overflow-hidden bg-white touch-pan-y select-none"
                   >
-                    <div className="w-10 h-10 rounded-xl bg-stone-200/90 border border-stone-300/60 overflow-hidden shrink-0 flex items-center justify-center text-stone-500">
-                      {partner?.avatar_url ? (
-                        <img
-                          src={partner.avatar_url}
-                          alt={name}
-                          referrerPolicy="no-referrer"
-                          className="w-full h-full object-cover"
-                        />
-                      ) : (
-                        <UserIcon className="w-4 h-4" />
-                      )}
+                    {/* Swipe-left Archive / Unarchive action behind row */}
+                    <div
+                      className={`absolute inset-y-0 right-0 w-[84px] flex items-center justify-center ${
+                        isArchived ? 'bg-[#007AFF]' : 'bg-[#FF9500]'
+                      }`}
+                    >
+                      <button
+                        id={`btn-drawer-toggle-archive-${conv.id}`}
+                        type="button"
+                        disabled={isBusy}
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          handleToggleArchive(conv);
+                        }}
+                        aria-label={isArchived ? `Unarchive ${name}` : `Archive ${name}`}
+                        className="w-full h-full flex flex-col items-center justify-center gap-0.5 text-white text-[11px] font-semibold cursor-pointer disabled:opacity-50"
+                      >
+                        {isArchived ? (
+                          <>
+                            <ArchiveRestore className="w-4 h-4" />
+                            <span>Restore</span>
+                          </>
+                        ) : (
+                          <>
+                            <Archive className="w-4 h-4" />
+                            <span>Archive</span>
+                          </>
+                        )}
+                      </button>
                     </div>
 
-                    <div className="flex-1 min-w-0">
-                      <div className="flex items-center justify-between gap-2">
-                        <span className="text-[13px] font-medium text-stone-900 truncate">
-                          {name}
-                        </span>
-                        {dateText && (
-                          <span className="text-[11px] text-stone-500 tabular-nums shrink-0">
-                            {dateText}
-                          </span>
+                    {/* Foreground row */}
+                    <button
+                      type="button"
+                      onTouchStart={(e) => {
+                        e.stopPropagation();
+                        const t = e.touches[0];
+                        didLongPressRef.current = false;
+                        rowTouchRef.current = {
+                          id: conv.id,
+                          startX: t.clientX,
+                          startY: t.clientY,
+                          baseOffset: swipedId === conv.id ? -84 : 0,
+                        };
+                        longPressRef.current = window.setTimeout(() => {
+                          didLongPressRef.current = true;
+                          openContextMenu(conv, t.clientX, t.clientY);
+                        }, 480);
+                      }}
+                      onTouchMove={(e) => {
+                        const st = rowTouchRef.current;
+                        if (!st || st.id !== conv.id) return;
+                        e.stopPropagation();
+                        const t = e.touches[0];
+                        const dx = t.clientX - st.startX;
+                        const dy = Math.abs(t.clientY - st.startY);
+                        if (Math.abs(dx) > 10 || dy > 10) clearLongPress();
+                        if (dy < 28) {
+                          const next = Math.max(-92, Math.min(0, st.baseOffset + dx));
+                          setSwipeOffset((prev) => ({ ...prev, [conv.id]: next }));
+                        }
+                      }}
+                      onTouchEnd={(e) => {
+                        e.stopPropagation();
+                        clearLongPress();
+                        const finalOffset = swipeOffset[conv.id];
+                        rowTouchRef.current = null;
+                        if (finalOffset !== undefined) {
+                          if (finalOffset <= -44) {
+                            setSwipedId(conv.id);
+                            setSwipeOffset((prev) => ({ ...prev, [conv.id]: -84 }));
+                          } else {
+                            if (swipedId === conv.id) setSwipedId(null);
+                            setSwipeOffset((prev) => {
+                              const next = { ...prev };
+                              delete next[conv.id];
+                              return next;
+                            });
+                          }
+                        }
+                      }}
+                      onContextMenu={(e) => {
+                        e.preventDefault();
+                        openContextMenu(conv, e.clientX, e.clientY);
+                      }}
+                      onClick={() => {
+                        if (didLongPressRef.current) {
+                          didLongPressRef.current = false;
+                          return;
+                        }
+                        if (swipedId === conv.id) {
+                          setSwipedId(null);
+                          setSwipeOffset((prev) => {
+                            const next = { ...prev };
+                            delete next[conv.id];
+                            return next;
+                          });
+                          return;
+                        }
+                        onClose();
+                        onSelectConversation(conv);
+                      }}
+                      style={
+                        currentOffset
+                          ? { transform: `translateX(${currentOffset}px)` }
+                          : undefined
+                      }
+                      className="relative w-full flex items-center gap-3 px-3 py-2.5 bg-white hover:bg-neutral-50 active:bg-neutral-100/80 text-left transition-transform duration-150 cursor-pointer"
+                    >
+                      {/* Signature Rounded-Square Avatar with initials fallback */}
+                      <div className="w-10 h-10 rounded-xl bg-neutral-200/80 ring-[0.5px] ring-black/[0.06] overflow-hidden shrink-0 flex items-center justify-center text-[13px] font-semibold text-neutral-700">
+                        {partner?.avatar_url ? (
+                          <img
+                            src={partner.avatar_url}
+                            alt={name}
+                            referrerPolicy="no-referrer"
+                            className="w-full h-full object-cover"
+                          />
+                        ) : (
+                          <span>{initials}</span>
                         )}
                       </div>
-                      <div className="flex items-center justify-between gap-2 mt-0.5">
-                        <p className="text-xs text-stone-500 truncate">
-                          {conv.last_message_preview || 'No messages yet'}
-                        </p>
-                        {unread > 0 && (
-                          <span className="text-[10px] font-semibold text-white bg-stone-900 rounded-full min-w-[18px] h-[18px] px-1.5 flex items-center justify-center tabular-nums shrink-0">
-                            {unread}
-                          </span>
-                        )}
-                      </div>
-                    </div>
-                  </button>
 
-                  <button
-                    id={`btn-drawer-toggle-archive-${conv.id}`}
-                    type="button"
-                    disabled={isBusy}
-                    onClick={(e) => handleToggleArchive(e, conv)}
-                    aria-label={conv.is_archived ? `Unarchive ${name}` : `Archive ${name}`}
-                    title={conv.is_archived ? 'Move back to Chats' : 'Archive chat'}
-                    className="w-9 h-9 rounded-xl flex items-center justify-center text-stone-400 hover:text-stone-900 hover:bg-stone-200/80 transition-colors shrink-0 disabled:opacity-40 cursor-pointer"
-                  >
-                    {conv.is_archived ? (
-                      <ArchiveRestore className="w-4 h-4" />
-                    ) : (
-                      <Archive className="w-4 h-4" />
-                    )}
-                  </button>
-                </div>
-              );
-            })
+                      <div className="flex-1 min-w-0">
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="text-[14.5px] font-semibold text-neutral-900 truncate leading-tight">
+                            {name}
+                          </span>
+                          {dateText && (
+                            <span className="text-[11.5px] text-neutral-400 tabular-nums shrink-0">
+                              {dateText}
+                            </span>
+                          )}
+                        </div>
+                        <div className="flex items-center justify-between gap-2 mt-0.5">
+                          <p
+                            className={`text-[13px] truncate ${
+                              unread > 0 ? 'text-neutral-900 font-medium' : 'text-neutral-500'
+                            }`}
+                          >
+                            {conv.last_message_preview || 'No messages yet'}
+                          </p>
+                          {unread > 0 && (
+                            <span className="text-[11px] font-semibold text-white bg-[#007AFF] rounded-full min-w-[19px] h-[19px] px-1.5 flex items-center justify-center tabular-nums shrink-0">
+                              {unread}
+                            </span>
+                          )}
+                        </div>
+                      </div>
+                    </button>
+                  </div>
+                );
+              })}
+            </div>
           )}
         </div>
 
-        {/* Bottom Drawer Controls (ChatGPT iOS-inspired: New pill + Search/Settings pill) */}
+        {/* Bottom Drawer Controls: Quick-create New + Search & Settings */}
         <div className="px-4 pt-2 shrink-0">
           {isSearchOpen ? (
-            <div className="flex items-center gap-2 px-3.5 h-11 rounded-full bg-white border border-black/[0.08] shadow-[0_4px_16px_rgba(0,0,0,0.06)]">
-              <Search className="w-4 h-4 text-stone-400 shrink-0" />
+            <div className="flex items-center gap-2 px-3.5 h-11 rounded-full bg-white ring-[0.5px] ring-black/[0.08] shadow-[0_4px_16px_rgba(0,0,0,0.06)]">
+              <Search className="w-4 h-4 text-neutral-400 shrink-0" />
               <input
                 ref={searchInputRef}
                 id="history-drawer-search-input"
@@ -330,7 +510,7 @@ export const HistoryDrawer: React.FC<HistoryDrawerProps> = ({
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
                 placeholder={activeTab === 'archive' ? 'Search archive...' : 'Search chats...'}
-                className="flex-1 bg-transparent text-sm text-stone-900 placeholder-stone-400 focus:outline-none min-w-0"
+                className="flex-1 bg-transparent text-[14.5px] text-neutral-900 placeholder:text-neutral-400 focus:outline-none min-w-0"
               />
               <button
                 type="button"
@@ -343,7 +523,7 @@ export const HistoryDrawer: React.FC<HistoryDrawerProps> = ({
                   }
                 }}
                 aria-label={searchQuery ? 'Clear search' : 'Close search'}
-                className="w-7 h-7 rounded-full flex items-center justify-center text-stone-500 hover:text-stone-900 hover:bg-stone-100 cursor-pointer"
+                className="w-7 h-7 rounded-full flex items-center justify-center text-neutral-500 hover:text-neutral-900 hover:bg-neutral-100 cursor-pointer"
               >
                 <X className="w-3.5 h-3.5" />
               </button>
@@ -351,26 +531,26 @@ export const HistoryDrawer: React.FC<HistoryDrawerProps> = ({
           ) : (
             <div className="flex items-center justify-between gap-2.5">
               <button
+                ref={newBtnRef}
                 id="btn-drawer-new"
                 type="button"
-                onClick={() => {
-                  onClose();
-                  onFindPeople();
-                }}
-                className="flex items-center gap-2 px-5 h-11 rounded-full bg-stone-900 hover:bg-stone-800 text-white text-sm font-medium shadow-[0_4px_16px_rgba(0,0,0,0.14)] transition-colors cursor-pointer active:scale-[0.98]"
+                onClick={handleToggleNewMenu}
+                aria-haspopup="menu"
+                aria-expanded={isNewMenuOpen}
+                className="flex items-center gap-2 px-5 h-11 rounded-full bg-[#007AFF] hover:bg-[#0066D6] text-white text-[14px] font-semibold shadow-[0_4px_14px_rgba(0,122,255,0.28)] transition-all cursor-pointer active:scale-[0.97]"
               >
                 <SquarePen className="w-4 h-4" />
                 <span>New</span>
               </button>
 
-              <div className="flex items-center p-1 rounded-full bg-white border border-black/[0.06] shadow-[0_4px_16px_rgba(0,0,0,0.06)]">
+              <div className="flex items-center p-1 rounded-full ios-glass">
                 <button
                   id="btn-drawer-search"
                   type="button"
                   onClick={() => setIsSearchOpen(true)}
                   aria-label="Search chats"
                   title="Search chats"
-                  className="w-9 h-9 rounded-full flex items-center justify-center text-stone-700 hover:text-stone-950 hover:bg-stone-100 transition-colors cursor-pointer"
+                  className="w-9 h-9 rounded-full flex items-center justify-center text-neutral-700 hover:text-neutral-950 hover:bg-black/[0.05] transition-colors cursor-pointer"
                 >
                   <Search className="w-[18px] h-[18px]" />
                 </button>
@@ -381,9 +561,9 @@ export const HistoryDrawer: React.FC<HistoryDrawerProps> = ({
                     onClose();
                     onOpenAccount();
                   }}
-                  aria-label="Account and profile"
-                  title="Account and profile"
-                  className="w-9 h-9 rounded-full flex items-center justify-center text-stone-700 hover:text-stone-950 hover:bg-stone-100 transition-colors cursor-pointer"
+                  aria-label="Settings"
+                  title="Settings"
+                  className="w-9 h-9 rounded-full flex items-center justify-center text-neutral-700 hover:text-neutral-950 hover:bg-black/[0.05] transition-colors cursor-pointer"
                 >
                   <Settings className="w-[18px] h-[18px]" />
                 </button>
@@ -392,6 +572,147 @@ export const HistoryDrawer: React.FC<HistoryDrawerProps> = ({
           )}
         </div>
       </aside>
+
+      {/* Quick-Create Menu for New button (Chat / Post / Group / Find people) */}
+      {isNewMenuOpen &&
+        typeof document !== 'undefined' &&
+        createPortal(
+          <>
+            <div
+              className="fixed inset-0 z-[105]"
+              onClick={(e) => {
+                e.stopPropagation();
+                setIsNewMenuOpen(false);
+              }}
+            />
+            <div
+              id="drawer-quick-create-menu"
+              role="menu"
+              style={{ bottom: `${newMenuPos.bottom}px`, left: `${newMenuPos.left}px` }}
+              onClick={(e) => e.stopPropagation()}
+              className="fixed z-[106] w-52 rounded-2xl bg-white/95 backdrop-blur-xl ring-[0.5px] ring-black/[0.08] shadow-[0_14px_38px_rgba(0,0,0,0.18)] overflow-hidden divide-y divide-black/[0.05] animate-in fade-in zoom-in-95 duration-100"
+            >
+              {onNewChat && (
+                <button
+                  id="btn-drawer-quick-chat"
+                  type="button"
+                  role="menuitem"
+                  onClick={() => {
+                    setIsNewMenuOpen(false);
+                    onClose();
+                    onNewChat();
+                  }}
+                  className="w-full px-4 py-3 text-[14.5px] text-neutral-900 hover:bg-black/[0.04] flex items-center gap-3 cursor-pointer"
+                >
+                  <MessageSquare className="w-4 h-4 text-[#007AFF] shrink-0" />
+                  <span>New chat</span>
+                </button>
+              )}
+              {onNewPost && (
+                <button
+                  id="btn-drawer-quick-post"
+                  type="button"
+                  role="menuitem"
+                  onClick={() => {
+                    setIsNewMenuOpen(false);
+                    onClose();
+                    onNewPost();
+                  }}
+                  className="w-full px-4 py-3 text-[14.5px] text-neutral-900 hover:bg-black/[0.04] flex items-center gap-3 cursor-pointer"
+                >
+                  <Layers className="w-4 h-4 text-[#007AFF] shrink-0" />
+                  <span>New post</span>
+                </button>
+              )}
+              {onNewGroup && (
+                <button
+                  id="btn-drawer-quick-group"
+                  type="button"
+                  role="menuitem"
+                  onClick={() => {
+                    setIsNewMenuOpen(false);
+                    onClose();
+                    onNewGroup();
+                  }}
+                  className="w-full px-4 py-3 text-[14.5px] text-neutral-900 hover:bg-black/[0.04] flex items-center gap-3 cursor-pointer"
+                >
+                  <Users className="w-4 h-4 text-[#007AFF] shrink-0" />
+                  <span>New group</span>
+                </button>
+              )}
+              <button
+                id="btn-drawer-quick-find"
+                type="button"
+                role="menuitem"
+                onClick={() => {
+                  setIsNewMenuOpen(false);
+                  onClose();
+                  onFindPeople();
+                }}
+                className="w-full px-4 py-3 text-[14.5px] text-neutral-900 hover:bg-black/[0.04] flex items-center gap-3 cursor-pointer"
+              >
+                <UserPlus className="w-4 h-4 text-neutral-600 shrink-0" />
+                <span>Find people</span>
+              </button>
+            </div>
+          </>,
+          document.body
+        )}
+
+      {/* Long-press / Right-click Row Context Menu */}
+      {contextMenu &&
+        typeof document !== 'undefined' &&
+        createPortal(
+          <>
+            <div
+              className="fixed inset-0 z-[105]"
+              onClick={(e) => {
+                e.stopPropagation();
+                setContextMenu(null);
+              }}
+            />
+            <div
+              role="menu"
+              style={{ top: `${contextMenu.top}px`, left: `${contextMenu.left}px` }}
+              onClick={(e) => e.stopPropagation()}
+              className="fixed z-[106] w-44 rounded-2xl bg-white/95 backdrop-blur-xl ring-[0.5px] ring-black/[0.08] shadow-xl overflow-hidden divide-y divide-black/[0.05]"
+            >
+              <button
+                type="button"
+                role="menuitem"
+                onClick={() => {
+                  const target = contextMenu.conv;
+                  setContextMenu(null);
+                  onClose();
+                  onSelectConversation(target);
+                }}
+                className="w-full px-3.5 py-2.5 text-[14px] text-neutral-900 hover:bg-black/[0.04] flex items-center gap-2.5 cursor-pointer"
+              >
+                <MessageSquare className="w-4 h-4 text-[#007AFF]" />
+                <span>Open chat</span>
+              </button>
+              <button
+                type="button"
+                role="menuitem"
+                onClick={() => handleToggleArchive(contextMenu.conv)}
+                className="w-full px-3.5 py-2.5 text-[14px] text-neutral-900 hover:bg-black/[0.04] flex items-center gap-2.5 cursor-pointer"
+              >
+                {contextMenu.conv.is_archived ? (
+                  <>
+                    <ArchiveRestore className="w-4 h-4 text-[#007AFF]" />
+                    <span>Restore</span>
+                  </>
+                ) : (
+                  <>
+                    <Archive className="w-4 h-4 text-amber-600" />
+                    <span>Archive</span>
+                  </>
+                )}
+              </button>
+            </div>
+          </>,
+          document.body
+        )}
     </div>
   );
 };
