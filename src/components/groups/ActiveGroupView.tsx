@@ -4,7 +4,7 @@ import {
   Users,
   Inbox,
   MessageSquare,
-  Info,
+  CircleDot,
   RefreshCw,
   AlertCircle,
 } from 'lucide-react';
@@ -16,12 +16,11 @@ import {
   TchatCircle,
   TchatGroupMember,
 } from '../../domains/groups/types';
-import { GroupMembersModal } from './GroupMembersModal';
 import { GroupJoinRequestsModal } from './GroupJoinRequestsModal';
 import { GroupLeaveModal } from './GroupLeaveModal';
 import { GroupMessageBubble } from './GroupMessageBubble';
 import { GroupMessageComposer } from './GroupMessageComposer';
-import { GroupCirclesContextBar } from './GroupCirclesContextBar';
+import { GroupCirclesSheet } from './GroupCirclesSheet';
 import { CreateCircleModal } from './CreateCircleModal';
 import { CircleConversationView } from './CircleConversationView';
 import { OtherUserProfileModal } from '../profile/OtherUserProfileModal';
@@ -33,6 +32,7 @@ import {
   sendGroupMessage,
   uploadGroupMediaFile,
 } from '../../domains/groups/groupsService';
+import { getGroupCircles } from '../../domains/groups/circlesService';
 import {
   subscribeToGroupMessages,
   resyncGroupMessages,
@@ -59,14 +59,20 @@ export function ActiveGroupView({
   onRefreshGroup,
 }: ActiveGroupViewProps) {
   // Modal states
-  const [isMembersModalOpen, setIsMembersModalOpen] = useState(false);
   const [isRequestsModalOpen, setIsRequestsModalOpen] = useState(false);
   const [isLeaveModalOpen, setIsLeaveModalOpen] = useState(false);
   const [pendingRequestsCount, setPendingRequestsCount] = useState(0);
 
   // Circle states
+  const [circles, setCircles] = useState<TchatCircle[]>([]);
+  const [isLoadingCircles, setIsLoadingCircles] = useState(true);
+  const [isCirclesSheetOpen, setIsCirclesSheetOpen] = useState(false);
   const [selectedCircle, setSelectedCircle] = useState<TchatCircle | null>(initialCircle);
   const [isCreateCircleModalOpen, setIsCreateCircleModalOpen] = useState(false);
+
+  // Long-press shortcut on top-right Circle button -> Create Circle
+  const circlePressTimerRef = useRef<number | null>(null);
+  const didLongPressCircleRef = useRef(false);
 
   // Profile modal state
   const [viewingProfileUserId, setViewingProfileUserId] = useState<string | null>(null);
@@ -99,6 +105,28 @@ export function ActiveGroupView({
     minute: '2-digit',
   });
 
+  // Fetch circles for this group (for header badge & sheet)
+  const fetchCircles = useCallback(async () => {
+    const res = await getGroupCircles(group.id);
+    if (res.data) {
+      setCircles(res.data);
+    }
+    setIsLoadingCircles(false);
+  }, [group.id]);
+
+  useEffect(() => {
+    setIsLoadingCircles(true);
+    fetchCircles();
+  }, [fetchCircles]);
+
+  useEffect(() => {
+    return () => {
+      if (circlePressTimerRef.current !== null) {
+        window.clearTimeout(circlePressTimerRef.current);
+      }
+    };
+  }, []);
+
   // 1. Fetch group members to populate member cache for sender resolution
   useEffect(() => {
     let isMounted = true;
@@ -130,7 +158,7 @@ export function ActiveGroupView({
     };
   }, [group.id, isAdminOrMod]);
 
-  // 3. Mark messages read helper (advances read marker forward)
+  // 3. Mark messages read helper
   const advanceReadMarker = useCallback(async (msgId: string) => {
     try {
       await markGroupMessagesRead(group.id, msgId);
@@ -266,6 +294,10 @@ export function ActiveGroupView({
     const unsub = onGroupEvent((evt) => {
       if (evt.groupId !== group.id) return;
 
+      if (evt.type === 'group:circle_created' || evt.type === 'group:refreshed') {
+        fetchCircles();
+      }
+
       if (evt.type === 'group:media_saved' && evt.payload?.mediaAssetId) {
         setMessages((prev) =>
           prev.map((msg) => {
@@ -293,7 +325,7 @@ export function ActiveGroupView({
     });
 
     return unsub;
-  }, [group.id, onRefreshGroup]);
+  }, [group.id, onRefreshGroup, fetchCircles]);
 
   // 8. Send message handler
   const handleSendMessage = async (content: string, mediaAssetId?: string) => {
@@ -343,6 +375,31 @@ export function ActiveGroupView({
     );
   };
 
+  // Circle button tap vs long-press
+  const handleCirclePointerDown = () => {
+    didLongPressCircleRef.current = false;
+    if (!isGroupActive) return;
+    circlePressTimerRef.current = window.setTimeout(() => {
+      didLongPressCircleRef.current = true;
+      setIsCreateCircleModalOpen(true);
+    }, 450);
+  };
+
+  const clearCirclePress = () => {
+    if (circlePressTimerRef.current !== null) {
+      window.clearTimeout(circlePressTimerRef.current);
+      circlePressTimerRef.current = null;
+    }
+  };
+
+  const handleCircleClick = () => {
+    if (didLongPressCircleRef.current) {
+      didLongPressCircleRef.current = false;
+      return;
+    }
+    setIsCirclesSheetOpen(true);
+  };
+
   // If viewing a Circle, render CircleConversationView
   if (selectedCircle) {
     return (
@@ -350,8 +407,12 @@ export function ActiveGroupView({
         circle={selectedCircle}
         parentGroup={group}
         currentUserId={currentUserId}
-        onBackToGroup={() => setSelectedCircle(null)}
+        onBackToGroup={() => {
+          setSelectedCircle(null);
+          fetchCircles();
+        }}
         onCircleUpdated={() => {
+          fetchCircles();
           onRefreshGroup();
         }}
       />
@@ -363,8 +424,8 @@ export function ActiveGroupView({
       id="active-group-view"
       className="flex-1 flex flex-col h-full bg-[#F2F2F5] text-neutral-900 overflow-hidden"
     >
-      {/* 1. Header */}
-      <header className="shrink-0 bg-[#F2F2F5]/90 backdrop-blur-md px-3 pt-[max(0.75rem,env(safe-area-inset-top,0px))] pb-2.5 border-b border-black/[0.06] flex items-center justify-between gap-2 z-20">
+      {/* 1. Clean iOS Header: [<]  [Cover + Name / Expiry]  [Circles] */}
+      <header className="shrink-0 bg-[#F2F2F5]/90 backdrop-blur-md px-3.5 pt-[max(0.75rem,env(safe-area-inset-top,0px))] pb-2.5 border-b border-black/[0.06] flex items-center justify-between gap-3 z-20">
         <div className="flex items-center gap-2.5 min-w-0 flex-1">
           <button
             id="btn-back-to-home-from-group"
@@ -407,31 +468,32 @@ export function ActiveGroupView({
           </button>
         </div>
 
-        {/* Right Header Actions */}
-        <div className="flex items-center gap-1.5 shrink-0">
-          <button
-            id="btn-open-group-members-header"
-            type="button"
-            onClick={() => setIsMembersModalOpen(true)}
-            className="h-9 px-3 rounded-full bg-white ring-[0.5px] ring-black/[0.08] hover:bg-[#FAFAFC] text-neutral-800 text-[13px] font-semibold flex items-center gap-1.5 transition-colors cursor-pointer tabular-nums active:scale-95"
-            title="View members"
-            aria-label={`${group.member_count} members`}
-          >
-            <Users className="w-3.5 h-3.5 text-neutral-500 stroke-[2]" />
-            <span>{group.member_count}</span>
-          </button>
-
-          <button
-            id="btn-open-group-details-header"
-            type="button"
-            onClick={onViewDetails}
-            className="w-9 h-9 rounded-full bg-white ring-[0.5px] ring-black/[0.08] hover:bg-[#FAFAFC] text-neutral-700 flex items-center justify-center transition-colors cursor-pointer active:scale-95"
-            title="Group info"
-            aria-label="Group info"
-          >
-            <Info className="w-[17px] h-[17px] stroke-[2]" />
-          </button>
-        </div>
+        {/* Single Circles Button (tap: view circles, long-press: new circle) */}
+        <button
+          id="btn-open-group-circles-header"
+          type="button"
+          onPointerDown={handleCirclePointerDown}
+          onPointerUp={clearCirclePress}
+          onPointerLeave={clearCirclePress}
+          onPointerCancel={clearCirclePress}
+          onContextMenu={(e) => {
+            if (!isGroupActive) return;
+            e.preventDefault();
+            clearCirclePress();
+            setIsCreateCircleModalOpen(true);
+          }}
+          onClick={handleCircleClick}
+          className="relative w-10 h-10 rounded-full ios-glass flex items-center justify-center text-neutral-900 transition-transform duration-[120ms] cursor-pointer active:scale-95 shrink-0"
+          title={circles.length > 0 ? `${circles.length} active circles (hold to start new)` : 'Circles (hold to start new)'}
+          aria-label="Circles"
+        >
+          <CircleDot className="w-[18px] h-[18px] stroke-[1.9]" />
+          {circles.length > 0 && (
+            <span className="absolute -top-0.5 -right-0.5 min-w-[16px] h-[16px] px-1 rounded-full bg-[#007AFF] text-white text-[10px] font-bold flex items-center justify-center tabular-nums ring-2 ring-[#F2F2F5]">
+              {circles.length}
+            </span>
+          )}
+        </button>
       </header>
 
       {/* Admin/Mod Pending Requests Notification Banner */}
@@ -454,21 +516,12 @@ export function ActiveGroupView({
         </button>
       )}
 
-      {/* Circles Context Bar */}
-      <GroupCirclesContextBar
-        groupId={group.id}
-        isGroupActive={isGroupActive}
-        onOpenCreateCircle={() => setIsCreateCircleModalOpen(true)}
-        onSelectCircle={(c) => setSelectedCircle(c)}
-      />
-
       {/* 2. Message Stream Container */}
       <div
         ref={scrollContainerRef}
         id="group-message-stream"
         className="flex-1 overflow-y-auto px-4 py-4 space-y-1"
       >
-        {/* Loading State */}
         {isLoadingMessages && (
           <div className="flex flex-col items-center justify-center py-12 text-neutral-500 gap-2">
             <div className="w-5 h-5 border-2 border-black/[0.12] border-t-neutral-600 rounded-full animate-spin" />
@@ -476,7 +529,6 @@ export function ActiveGroupView({
           </div>
         )}
 
-        {/* Fetch Error State */}
         {!isLoadingMessages && fetchError && (
           <div className="my-6 p-4 rounded-[22px] ios-tile text-neutral-800 text-[13.5px] flex flex-col items-center text-center gap-2">
             <AlertCircle className="w-5 h-5 text-[#FF3B30]" />
@@ -500,7 +552,6 @@ export function ActiveGroupView({
           </div>
         )}
 
-        {/* Load Older Messages Button */}
         {!isLoadingMessages && hasMoreOlder && (
           <div className="flex justify-center pb-3">
             <button
@@ -518,7 +569,6 @@ export function ActiveGroupView({
           </div>
         )}
 
-        {/* Calm Empty State */}
         {!isLoadingMessages && !fetchError && messages.length === 0 && (
           <div
             id="group-empty-state"
@@ -536,7 +586,6 @@ export function ActiveGroupView({
           </div>
         )}
 
-        {/* Message Stream */}
         {!isLoadingMessages &&
           messages.map((msg, index) => {
             const prevMsg = index > 0 ? messages[index - 1] : null;
@@ -574,13 +623,26 @@ export function ActiveGroupView({
         />
       </div>
 
-      {/* Modals */}
-      <GroupMembersModal
-        groupId={group.id}
+      {/* Sheets & Modals */}
+      <GroupCirclesSheet
+        isOpen={isCirclesSheetOpen}
         groupName={group.name}
-        isOpen={isMembersModalOpen}
-        onClose={() => setIsMembersModalOpen(false)}
-        onOpenProfile={setViewingProfileUserId}
+        circles={circles}
+        isLoading={isLoadingCircles}
+        isGroupActive={isGroupActive}
+        onClose={() => setIsCirclesSheetOpen(false)}
+        onSelectCircle={(c) => setSelectedCircle(c)}
+        onOpenCreateCircle={() => setIsCreateCircleModalOpen(true)}
+      />
+
+      <CreateCircleModal
+        groupId={group.id}
+        isOpen={isCreateCircleModalOpen}
+        onClose={() => setIsCreateCircleModalOpen(false)}
+        onCreated={(newCircle) => {
+          fetchCircles();
+          setSelectedCircle(newCircle);
+        }}
       />
 
       <GroupJoinRequestsModal
@@ -607,14 +669,6 @@ export function ActiveGroupView({
         onLeaveSuccess={onLeaveSuccess}
       />
 
-      <CreateCircleModal
-        groupId={group.id}
-        isOpen={isCreateCircleModalOpen}
-        onClose={() => setIsCreateCircleModalOpen(false)}
-        onCreated={(newCircle) => setSelectedCircle(newCircle)}
-      />
-
-      {/* Other User Profile Modal */}
       <OtherUserProfileModal
         targetUserId={viewingProfileUserId}
         currentUserId={currentUserId}

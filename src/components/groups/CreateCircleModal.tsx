@@ -1,5 +1,5 @@
-import React, { useState } from 'react';
-import { X, Sparkles, Clock, AlertCircle, Loader2 } from 'lucide-react';
+import React, { useState, useEffect } from 'react';
+import { AlertCircle, Loader2 } from 'lucide-react';
 import { createCircle } from '../../domains/groups/circlesService';
 import { validateCreateCircleInput } from '../../domains/groups/validation';
 import { TchatCircle } from '../../domains/groups/types';
@@ -22,10 +22,22 @@ export function CreateCircleModal({
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
 
+  useEffect(() => {
+    if (!isOpen) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape' && !isSubmitting) onClose();
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [isOpen, isSubmitting, onClose]);
+
   if (!isOpen) return null;
 
-  const handleSubmit = async (e: React.FormEvent) => {
-    e.preventDefault();
+  const canCreate = Boolean(name.trim()) && !isSubmitting;
+
+  const handleSubmit = async (e?: React.FormEvent) => {
+    e?.preventDefault();
+    if (isSubmitting) return;
     setErrorMessage(null);
 
     const validation = validateCreateCircleInput({ name, reason: reason || undefined });
@@ -55,108 +67,101 @@ export function CreateCircleModal({
   };
 
   return (
-    <div 
+    <div
       id="create-circle-modal-overlay"
-      className="fixed inset-0 z-50 bg-stone-950/80 backdrop-blur-sm flex items-end sm:items-center justify-center p-0 sm:p-4 animate-in fade-in duration-200"
+      className="fixed inset-0 z-50 bg-black/35 backdrop-blur-[2px] flex items-end sm:items-center justify-center p-0 sm:p-4 animate-in fade-in duration-150"
+      onClick={() => {
+        if (!isSubmitting) onClose();
+      }}
     >
-      <div 
+      <div
         id="create-circle-modal-container"
-        className="w-full sm:max-w-md bg-stone-900 border-t sm:border border-stone-800 rounded-t-3xl sm:rounded-2xl p-6 shadow-2xl space-y-5 animate-in slide-in-from-bottom duration-200"
+        className="w-full sm:max-w-md bg-[#F2F2F5] rounded-t-[28px] sm:rounded-[28px] pb-[max(1.5rem,env(safe-area-inset-bottom,0px))] shadow-[0_12px_40px_rgba(0,0,0,0.18)] text-neutral-900 overflow-hidden animate-in slide-in-from-bottom-4 sm:slide-in-from-bottom-0 duration-200"
+        onClick={(e) => e.stopPropagation()}
       >
-        {/* Header */}
-        <div className="flex items-center justify-between">
-          <div className="flex items-center gap-2.5">
-            <div className="w-8 h-8 rounded-xl bg-amber-950/80 border border-amber-700/60 flex items-center justify-center text-amber-400">
-              <Sparkles className="w-4 h-4" />
-            </div>
-            <div>
-              <h2 className="text-base font-semibold text-stone-100">Start a Circle</h2>
-              <p className="text-xs text-stone-400">Temporary side space inside this group</p>
-            </div>
-          </div>
+        {/* Grab Handle */}
+        <div className="flex justify-center pt-2.5 pb-1 sm:hidden" aria-hidden="true">
+          <div className="w-9 h-1 rounded-full bg-black/[0.16]" />
+        </div>
+
+        {/* iOS Sheet Nav Bar */}
+        <header className="px-4 pt-2 pb-3 flex items-center justify-between gap-2">
           <button
             type="button"
             onClick={onClose}
-            className="p-1.5 rounded-lg text-stone-400 hover:text-stone-200 hover:bg-stone-800 transition-colors cursor-pointer"
-            aria-label="Close"
+            disabled={isSubmitting}
+            className="min-w-[64px] text-left text-[15.5px] font-normal text-[#007AFF] hover:opacity-75 transition-opacity cursor-pointer disabled:opacity-40"
           >
-            <X className="w-4 h-4" />
+            Cancel
           </button>
-        </div>
 
-        {/* Lifetime notice */}
-        <div className="flex items-center gap-2 px-3 py-2 rounded-xl bg-stone-950/60 border border-stone-800/80 text-xs text-stone-300">
-          <Clock className="w-3.5 h-3.5 text-amber-400 shrink-0" />
-          <span>Circles last up to <strong>24 hours</strong> for focused, temporary discussion.</span>
-        </div>
+          <h2 className="text-[16.5px] font-semibold tracking-[-0.015em] text-neutral-900">
+            New Circle
+          </h2>
 
-        {/* Error message */}
-        {errorMessage && (
-          <div className="flex items-center gap-2 p-3 rounded-xl bg-rose-950/40 border border-rose-800/60 text-xs text-rose-300">
-            <AlertCircle className="w-4 h-4 shrink-0 text-rose-400" />
-            <span>{errorMessage}</span>
-          </div>
-        )}
+          <button
+            type="button"
+            onClick={() => handleSubmit()}
+            disabled={!canCreate}
+            className={`min-w-[64px] flex items-center justify-end gap-1.5 text-[15.5px] font-semibold transition-opacity ${
+              canCreate
+                ? 'text-[#007AFF] hover:opacity-75 cursor-pointer'
+                : 'text-neutral-400 cursor-not-allowed'
+            }`}
+          >
+            {isSubmitting ? <Loader2 className="w-4 h-4 animate-spin text-[#007AFF]" /> : 'Create'}
+          </button>
+        </header>
 
-        {/* Form */}
-        <form onSubmit={handleSubmit} className="space-y-4">
-          <div className="space-y-1.5">
-            <label className="text-xs font-medium text-stone-300 flex items-center justify-between">
-              <span>Circle Name</span>
-              <span className="text-[10px] text-stone-500">{name.length}/60</span>
-            </label>
-            <input
-              type="text"
-              value={name}
-              onChange={(e) => setName(e.target.value)}
-              placeholder="e.g. Weekend Plans, Tech Talk, Coffee"
-              maxLength={60}
-              disabled={isSubmitting}
-              autoFocus
-              className="w-full px-3.5 py-2.5 rounded-xl bg-stone-950 border border-stone-800 text-sm text-stone-100 placeholder:text-stone-600 focus:outline-none focus:border-stone-600 transition-colors"
-            />
-          </div>
+        {/* Form Body */}
+        <form onSubmit={handleSubmit} className="px-4 pt-1 space-y-2.5">
+          {errorMessage && (
+            <div className="flex items-center gap-2 px-3.5 py-2.5 rounded-[16px] bg-rose-50 text-[13px] text-rose-700">
+              <AlertCircle className="w-4 h-4 shrink-0 text-[#FF3B30]" />
+              <span>{errorMessage}</span>
+            </div>
+          )}
 
-          <div className="space-y-1.5">
-            <label className="text-xs font-medium text-stone-300 flex items-center justify-between">
-              <span>Topic or Reason <span className="text-stone-500 font-normal">(optional)</span></span>
-              <span className="text-[10px] text-stone-500">{reason.length}/200</span>
-            </label>
-            <textarea
-              value={reason}
-              onChange={(e) => setReason(e.target.value)}
-              placeholder="What are we talking about here?"
-              maxLength={200}
-              rows={2}
-              disabled={isSubmitting}
-              className="w-full px-3.5 py-2 rounded-xl bg-stone-950 border border-stone-800 text-sm text-stone-100 placeholder:text-stone-600 focus:outline-none focus:border-stone-600 transition-colors resize-none"
-            />
-          </div>
-
-          <div className="flex items-center justify-end gap-2 pt-2">
-            <button
-              type="button"
-              onClick={onClose}
-              disabled={isSubmitting}
-              className="px-4 py-2 rounded-xl text-xs font-medium text-stone-400 hover:text-stone-200 hover:bg-stone-800 transition-colors cursor-pointer"
-            >
-              Cancel
-            </button>
-            <button
-              type="submit"
-              disabled={isSubmitting || !name.trim()}
-              className="flex items-center gap-1.5 px-4 py-2 rounded-xl bg-amber-600 hover:bg-amber-500 text-stone-950 text-xs font-semibold disabled:opacity-50 disabled:cursor-not-allowed transition-all cursor-pointer"
-            >
-              {isSubmitting ? (
-                <>
-                  <Loader2 className="w-3.5 h-3.5 animate-spin" />
-                  <span>Creating...</span>
-                </>
-              ) : (
-                <span>Create Circle</span>
+          <div className="rounded-[22px] ios-tile overflow-hidden divide-y divide-black/[0.06]">
+            <div className="px-4 py-3 flex items-center gap-3">
+              <input
+                type="text"
+                value={name}
+                onChange={(e) => setName(e.target.value)}
+                placeholder="Circle name"
+                maxLength={60}
+                disabled={isSubmitting}
+                autoFocus
+                className="flex-1 min-w-0 bg-transparent text-[15.5px] text-neutral-900 placeholder:text-neutral-400 focus:outline-none"
+              />
+              {name.length >= 45 && (
+                <span className="text-[11.5px] text-neutral-400 tabular-nums shrink-0">
+                  {name.length}/60
+                </span>
               )}
-            </button>
+            </div>
+
+            <div className="px-4 py-3 flex flex-col gap-1">
+              <textarea
+                value={reason}
+                onChange={(e) => setReason(e.target.value)}
+                placeholder="Topic (optional)"
+                maxLength={200}
+                rows={2}
+                disabled={isSubmitting}
+                className="w-full bg-transparent text-[15px] text-neutral-900 placeholder:text-neutral-400 focus:outline-none resize-none leading-snug"
+              />
+              {reason.length >= 160 && (
+                <span className="text-right text-[11.5px] text-neutral-400 tabular-nums">
+                  {reason.length}/200
+                </span>
+              )}
+            </div>
           </div>
+
+          <p className="px-2 pt-0.5 text-[12.5px] text-neutral-500">
+            Circles last 24 hours.
+          </p>
         </form>
       </div>
     </div>
