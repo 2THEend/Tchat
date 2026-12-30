@@ -1,5 +1,5 @@
 import { useState, useEffect, useCallback, useRef } from 'react';
-import { Loader2, Database, RotateCcw, ShieldAlert, LogOut, Search, Compass, Settings, ChevronLeft } from 'lucide-react';
+import { Loader2, Database, RotateCcw, ShieldAlert, LogOut, Search, CircleDot, Settings, ChevronLeft } from 'lucide-react';
 import { User, Session } from '@supabase/supabase-js';
 import { supabase } from '../../lib/supabase';
 import { NavigationPlace } from '../../types/navigation';
@@ -52,7 +52,8 @@ import { GroupDetailView } from '../groups/GroupDetailView';
 import { ActiveGroupView } from '../groups/ActiveGroupView';
 import { GroupsHubView } from '../groups/GroupsHubView';
 import { DiscoverGroupsModal } from '../groups/DiscoverGroupsModal';
-import { GroupDetails, UserActiveGroupItem } from '../../domains/groups/types';
+import { MyCirclesSheet } from '../groups/MyCirclesSheet';
+import { GroupDetails, TchatCircle, UserActiveGroupItem } from '../../domains/groups/types';
 import { getUserActiveGroups, getGroupDetails } from '../../domains/groups/groupsService';
 import { onGroupEvent } from '../../domains/groups/events';
 import { TchatCall, TchatIncomingCall, TchatCallerProfile } from '../../domains/calls/types';
@@ -74,6 +75,8 @@ export function AppShell() {
   const [viewingGroup, setViewingGroup] = useState<GroupDetails | null>(null);
   const [selectedGroupId, setSelectedGroupId] = useState<string | null>(null);
   const [activeGroupSpace, setActiveGroupSpace] = useState<GroupDetails | null>(null);
+  const [initialCircleToOpen, setInitialCircleToOpen] = useState<TchatCircle | null>(null);
+  const [isMyCirclesOpen, setIsMyCirclesOpen] = useState<boolean>(false);
   const [isDiscoveringGroups, setIsDiscoveringGroups] = useState<boolean>(false);
   const [activeUserGroups, setActiveUserGroups] = useState<UserActiveGroupItem[]>([]);
   const [isLoadingActiveGroups, setIsLoadingActiveGroups] = useState<boolean>(false);
@@ -1003,14 +1006,14 @@ export function AppShell() {
               )}
               {currentPlace === 'groups' && (
                 <button
-                  id="btn-header-browse-groups"
+                  id="btn-header-circles"
                   type="button"
-                  onClick={() => setIsDiscoveringGroups(true)}
-                  aria-label="Browse discoverable groups"
-                  title="Browse groups"
+                  onClick={() => setIsMyCirclesOpen(true)}
+                  aria-label="Open circles"
+                  title="Circles"
                   className="w-10 h-10 rounded-full ios-glass flex items-center justify-center text-neutral-900 transition-transform cursor-pointer active:scale-95"
                 >
-                  <Compass className="w-[18px] h-[18px] stroke-[1.9]" />
+                  <CircleDot className="w-[18px] h-[18px] stroke-[1.9]" />
                 </button>
               )}
               {currentPlace === 'more' && (
@@ -1062,16 +1065,20 @@ export function AppShell() {
             <ActiveGroupView
               group={activeGroupSpace}
               currentUserId={user.id}
+              initialCircle={initialCircleToOpen}
               onBackToHome={() => {
                 setActiveGroupSpace(null);
+                setInitialCircleToOpen(null);
                 refreshUserGroups(user.id);
               }}
               onViewDetails={() => {
                 setSelectedGroupId(activeGroupSpace.id);
                 setActiveGroupSpace(null);
+                setInitialCircleToOpen(null);
               }}
               onLeaveSuccess={() => {
                 setActiveGroupSpace(null);
+                setInitialCircleToOpen(null);
                 refreshUserGroups(user.id);
               }}
               onRefreshGroup={async () => {
@@ -1173,6 +1180,7 @@ export function AppShell() {
               onSelectGroup={(groupId) => setSelectedGroupId(groupId)}
               onCreateGroup={handleStartCreateGroup}
               onFindGroups={() => setIsDiscoveringGroups(true)}
+              onRefresh={() => refreshUserGroups(user.id)}
             />
           )}
 
@@ -1279,6 +1287,24 @@ export function AppShell() {
           }}
         />
 
+        {/* Quick-Access Circles Sheet (across all active groups) */}
+        <MyCirclesSheet
+          isOpen={isMyCirclesOpen}
+          activeGroups={activeUserGroups}
+          onClose={() => setIsMyCirclesOpen(false)}
+          onSelectCircle={async (circle) => {
+            setIsMyCirclesOpen(false);
+            const detailsRes = await getGroupDetails(circle.group_id);
+            if (detailsRes.data) {
+              setSelectedGroupId(null);
+              setInitialCircleToOpen(circle);
+              setActiveGroupSpace(detailsRes.data);
+            } else {
+              setSelectedGroupId(circle.group_id);
+            }
+          }}
+        />
+
         {/* Find People Discovery Modal */}
         {isFindingPeople && user && (
           <FindPeopleModal
@@ -1304,6 +1330,7 @@ export function AppShell() {
               setViewingGroup(null);
               setSelectedGroupId(null);
               setActiveGroupSpace(null);
+              setInitialCircleToOpen(null);
               setCurrentPlace(place);
             }}
             onPrimaryAction={

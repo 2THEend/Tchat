@@ -1,5 +1,5 @@
-import React from 'react';
-import { ChevronRight, Compass, Loader2, Users } from 'lucide-react';
+import React, { useState, useRef } from 'react';
+import { ChevronRight, Search, Loader2, Users } from 'lucide-react';
 import { UserActiveGroupItem } from '../../domains/groups/types';
 
 interface GroupsHubViewProps {
@@ -8,6 +8,7 @@ interface GroupsHubViewProps {
   onSelectGroup: (groupId: string) => void;
   onCreateGroup: () => void;
   onFindGroups: () => void;
+  onRefresh?: () => Promise<void> | void;
 }
 
 function formatLifetimeLabel(lifetime: string): string {
@@ -31,13 +32,22 @@ function formatTimeRemaining(expiresAt: string): string {
   return `${mins}m left`;
 }
 
+const PULL_THRESHOLD = 52;
+
 export const GroupsHubView: React.FC<GroupsHubViewProps> = ({
   activeGroups,
   isLoading,
   onSelectGroup,
   onCreateGroup,
   onFindGroups,
+  onRefresh,
 }) => {
+  const [pullOffset, setPullOffset] = useState(0);
+  const [isRefreshing, setIsRefreshing] = useState(false);
+  const touchStartYRef = useRef<number | null>(null);
+  const hapticFiredRef = useRef(false);
+  const scrollRef = useRef<HTMLDivElement | null>(null);
+
   const nowMs = Date.now();
   const currentActiveGroups = activeGroups.filter(
     (item) =>
@@ -45,150 +55,199 @@ export const GroupsHubView: React.FC<GroupsHubViewProps> = ({
       new Date(item.group.expires_at).getTime() > nowMs
   );
 
+  const handleTouchStart = (e: React.TouchEvent<HTMLDivElement>) => {
+    if (!onRefresh || isRefreshing) return;
+    if ((scrollRef.current?.scrollTop ?? 0) <= 0) {
+      touchStartYRef.current = e.touches[0].clientY;
+      hapticFiredRef.current = false;
+    } else {
+      touchStartYRef.current = null;
+    }
+  };
+
+  const handleTouchMove = (e: React.TouchEvent<HTMLDivElement>) => {
+    if (touchStartYRef.current === null || isRefreshing) return;
+    const delta = e.touches[0].clientY - touchStartYRef.current;
+    if (delta <= 0) {
+      setPullOffset(0);
+      return;
+    }
+    const damped = Math.min(76, delta * 0.48);
+    setPullOffset(damped);
+    if (damped >= PULL_THRESHOLD && !hapticFiredRef.current) {
+      hapticFiredRef.current = true;
+      try {
+        navigator.vibrate?.(18);
+      } catch {
+        // Ignore on unsupported devices
+      }
+    }
+  };
+
+  const handleTouchEnd = async () => {
+    if (touchStartYRef.current === null) return;
+    touchStartYRef.current = null;
+    if (pullOffset >= PULL_THRESHOLD && onRefresh && !isRefreshing) {
+      setIsRefreshing(true);
+      setPullOffset(40);
+      try {
+        await onRefresh();
+      } finally {
+        setIsRefreshing(false);
+        setPullOffset(0);
+      }
+    } else {
+      setPullOffset(0);
+    }
+  };
+
   return (
     <div
+      ref={scrollRef}
       id="groups-hub-view"
-      className="flex-1 overflow-y-auto bg-[#F2F2F5] text-neutral-900 px-5 pt-4 pb-28 space-y-6"
+      onTouchStart={handleTouchStart}
+      onTouchMove={handleTouchMove}
+      onTouchEnd={handleTouchEnd}
+      className="flex-1 overflow-y-auto overscroll-y-contain bg-[#F2F2F5] text-neutral-900 px-4 pt-2 pb-28 space-y-4"
     >
-      {/* Heading */}
-      <header className="space-y-1">
-        <h1 className="text-[28px] font-semibold tracking-tight text-stone-900 leading-tight">
+      {/* Quiet Pull-to-Refresh Spinner */}
+      {(pullOffset > 6 || isRefreshing) && (
+        <div
+          className="flex items-center justify-center overflow-hidden transition-[height] duration-150"
+          style={{ height: `${isRefreshing ? 36 : Math.min(44, pullOffset)}px` }}
+          aria-hidden="true"
+        >
+          <Loader2
+            className={`w-4 h-4 text-neutral-400 ${
+              isRefreshing || pullOffset >= PULL_THRESHOLD ? 'animate-spin' : ''
+            }`}
+          />
+        </div>
+      )}
+
+      {/* Clean Heading (no dev-style subtitle) */}
+      <header className="px-1">
+        <h1 className="text-[30px] font-bold tracking-[-0.03em] text-neutral-900 leading-tight">
           Groups
         </h1>
-        <p className="text-sm text-stone-500">
-          Temporary spaces with defined lifetimes. Circles live inside each group.
-        </p>
       </header>
+
+      {/* Frosted Browse Pill on top — always reachable even with 20+ groups */}
+      <button
+        id="btn-groups-hub-discover"
+        type="button"
+        onClick={onFindGroups}
+        className="w-full h-12 px-4 rounded-full ios-glass flex items-center gap-2.5 text-left text-[15px] text-neutral-500 hover:text-neutral-800 transition-colors cursor-pointer active:scale-[0.99]"
+      >
+        <Search className="w-[18px] h-[18px] text-neutral-500 shrink-0 stroke-[2]" />
+        <span>Browse groups</span>
+      </button>
 
       {/* Active Groups List */}
       {isLoading ? (
-        <div className="space-y-3" aria-label="Loading active groups">
+        <div className="space-y-2.5" aria-label="Loading active groups">
           {[0, 1].map((idx) => (
             <div
               key={idx}
-              className="h-20 rounded-2xl bg-white/70 border border-stone-200/70 animate-pulse"
+              className="h-[78px] rounded-[22px] bg-white/70 animate-pulse"
             />
           ))}
-          <div className="flex items-center justify-center gap-2 pt-1 text-xs text-stone-500">
-            <Loader2 className="w-3.5 h-3.5 animate-spin" />
-            <span>Loading groups</span>
-          </div>
         </div>
       ) : currentActiveGroups.length === 0 ? (
         <div
           id="groups-hub-empty"
-          className="p-6 rounded-3xl bg-white border border-black/[0.05] shadow-[0_2px_10px_rgba(0,0,0,0.03)] text-center space-y-4"
+          className="py-12 px-6 text-center space-y-4"
         >
-          <div className="w-12 h-12 rounded-2xl bg-stone-100 border border-stone-200/70 flex items-center justify-center mx-auto text-stone-500">
-            <Users className="w-5 h-5" />
-          </div>
-
           <div className="space-y-1">
-            <p className="text-sm font-semibold text-stone-900">
+            <p className="text-[16px] font-semibold text-neutral-900">
               No active groups
             </p>
-            <p className="text-xs text-stone-500 leading-relaxed max-w-[260px] mx-auto">
-              Start a temporary gathering or browse open groups. Use the + button anytime to create one.
+            <p className="text-[13.5px] text-neutral-500 leading-relaxed max-w-[260px] mx-auto">
+              Start a new group with + or browse open groups above.
             </p>
           </div>
 
-          <div className="flex items-center justify-center gap-2.5 pt-1">
-            <button
-              id="btn-groups-empty-browse"
-              type="button"
-              onClick={onFindGroups}
-              className="flex items-center gap-1.5 px-4 py-2 rounded-full bg-stone-100 hover:bg-stone-200 text-stone-800 text-xs font-medium transition-colors cursor-pointer"
-            >
-              <Compass className="w-3.5 h-3.5" />
-              <span>Browse</span>
-            </button>
-
+          <div className="flex items-center justify-center gap-2.5">
             <button
               id="btn-groups-empty-create"
               type="button"
               onClick={onCreateGroup}
-              className="px-4 py-2 rounded-full bg-stone-900 hover:bg-stone-800 text-white text-xs font-medium transition-colors cursor-pointer"
+              className="h-10 px-5 rounded-full bg-[#007AFF] hover:bg-[#006DE6] text-white text-[14px] font-semibold transition-colors cursor-pointer active:scale-95"
             >
               Create group
             </button>
           </div>
         </div>
       ) : (
-        <div className="space-y-2.5">
-          <div className="flex items-center justify-between px-1 text-xs text-stone-500">
-            <span className="font-medium text-stone-700">Your active groups</span>
-            <span className="tabular-nums">{currentActiveGroups.length}</span>
+        <section className="space-y-1.5">
+          <div className="flex items-center justify-between px-2">
+            <h2 className="text-[12px] font-medium uppercase tracking-[0.04em] text-neutral-500">
+              Active Groups
+            </h2>
+            <span className="text-[12px] font-medium text-neutral-400 tabular-nums">
+              {currentActiveGroups.length}
+            </span>
           </div>
 
-          {currentActiveGroups.map((item) => {
-            const grp = item.group;
-            const roleText =
-              item.role === 'admin' ? 'Admin' : item.role === 'mod' ? 'Mod' : null;
-            const remaining = formatTimeRemaining(grp.expires_at);
+          <div className="rounded-[22px] ios-tile overflow-hidden divide-y divide-black/[0.06]">
+            {currentActiveGroups.map((item) => {
+              const grp = item.group;
+              const roleText =
+                item.role === 'admin' ? 'Admin' : item.role === 'mod' ? 'Mod' : null;
+              const remaining = formatTimeRemaining(grp.expires_at);
 
-            return (
-              <button
-                key={item.group_id}
-                id={`groups-hub-item-${item.group_id}`}
-                type="button"
-                onClick={() => onSelectGroup(item.group_id)}
-                className="w-full p-4 rounded-2xl bg-white hover:bg-stone-50 border border-black/[0.05] shadow-[0_2px_10px_rgba(0,0,0,0.03)] flex items-center gap-3.5 text-left transition-colors cursor-pointer active:scale-[0.99]"
-              >
-                <div className="w-12 h-12 rounded-xl bg-stone-100 border border-stone-200/70 overflow-hidden shrink-0 flex items-center justify-center text-stone-500">
-                  {grp.cover_url ? (
-                    <img
-                      src={grp.cover_url}
-                      alt={grp.name}
-                      referrerPolicy="no-referrer"
-                      className="w-full h-full object-cover"
-                    />
-                  ) : (
-                    <Users className="w-5 h-5" />
-                  )}
-                </div>
-
-                <div className="flex-1 min-w-0">
-                  <div className="flex items-center justify-between gap-2">
-                    <span className="text-sm font-semibold text-stone-900 truncate">
-                      {grp.name}
-                    </span>
-                    <span className="text-[11px] text-stone-500 tabular-nums shrink-0">
-                      {remaining}
-                    </span>
-                  </div>
-
-                  <p className="text-xs text-stone-500 truncate mt-0.5">
-                    {grp.reason}
-                  </p>
-
-                  <div className="flex items-center gap-1.5 mt-1 text-[11px] text-stone-400">
-                    <span>{formatLifetimeLabel(grp.lifetime)}</span>
-                    {roleText && (
-                      <>
-                        <span aria-hidden="true">·</span>
-                        <span className="text-stone-600 font-medium">{roleText}</span>
-                      </>
+              return (
+                <button
+                  key={item.group_id}
+                  id={`groups-hub-item-${item.group_id}`}
+                  type="button"
+                  onClick={() => onSelectGroup(item.group_id)}
+                  className="w-full px-4 py-3.5 hover:bg-black/[0.015] flex items-center gap-3.5 text-left transition-colors cursor-pointer active:bg-black/[0.03]"
+                >
+                  <div className="w-[50px] h-[50px] rounded-[13px] bg-neutral-100 ring-[0.5px] ring-black/10 overflow-hidden shrink-0 flex items-center justify-center text-neutral-500">
+                    {grp.cover_url ? (
+                      <img
+                        src={grp.cover_url}
+                        alt={grp.name}
+                        referrerPolicy="no-referrer"
+                        className="w-full h-full object-cover"
+                      />
+                    ) : (
+                      <Users className="w-5 h-5 stroke-[1.8]" />
                     )}
                   </div>
-                </div>
 
-                <ChevronRight className="w-4 h-4 text-stone-400 shrink-0" />
-              </button>
-            );
-          })}
+                  <div className="flex-1 min-w-0">
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="text-[15.5px] font-semibold tracking-[-0.015em] text-neutral-900 truncate">
+                        {grp.name}
+                      </span>
+                      <span className="text-[12px] text-neutral-400 tabular-nums shrink-0">
+                        {remaining}
+                      </span>
+                    </div>
 
-          <div className="pt-2">
-            <button
-              id="btn-groups-hub-discover"
-              type="button"
-              onClick={onFindGroups}
-              className="w-full p-3.5 rounded-2xl bg-stone-200/55 hover:bg-stone-200/80 text-stone-700 text-xs font-medium flex items-center justify-center gap-2 transition-colors cursor-pointer"
-            >
-              <Compass className="w-4 h-4" />
-              <span>Browse discoverable groups</span>
-            </button>
+                    <p className="text-[13.5px] text-neutral-500 truncate mt-0.5 leading-snug">
+                      {grp.reason}
+                    </p>
+
+                    <div className="flex items-center gap-1.5 mt-0.5 text-[12px] text-neutral-400">
+                      <span>{formatLifetimeLabel(grp.lifetime)}</span>
+                      {roleText && (
+                        <>
+                          <span aria-hidden="true">·</span>
+                          <span className="text-neutral-600 font-medium">{roleText}</span>
+                        </>
+                      )}
+                    </div>
+                  </div>
+
+                  <ChevronRight className="w-4 h-4 text-neutral-400 shrink-0" />
+                </button>
+              );
+            })}
           </div>
-        </div>
+        </section>
       )}
     </div>
   );

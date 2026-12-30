@@ -49,19 +49,27 @@ function FeedGlyph({ active }: { active: boolean }) {
 }
 
 function GroupsGlyph({ active }: { active: boolean }) {
-  // Overlapping speech bubbles — distinct from Connections people icon
+  // 3-person group silhouette — distinct from 2-person Connections & Home chats
   if (active) {
     return (
       <svg width="22" height="22" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
-        <path d="M16.5 4C19.538 4 22 6.135 22 8.75c0 1.384-.695 2.63-1.803 3.497l.482 1.98a.6.6 0 0 1-.827.688l-1.912-.864a6.4 6.4 0 0 1-1.44.162c-.34 0-.673-.027-.997-.08A5.4 5.4 0 0 0 15.75 12.5c0-3.176-2.91-5.75-6.5-5.75-.35 0-.692.025-1.026.073C9.046 5.146 12.444 4 16.5 4Z" opacity="0.45" />
-        <path d="M9.25 8C5.246 8 2 10.79 2 14.25c0 1.622.715 3.1 1.888 4.212l-.608 2.277a.65.65 0 0 0 .904.756l2.437-1.158c.823.266 1.709.413 2.629.413 4.004 0 7.25-2.79 7.25-6.5S13.254 8 9.25 8Z" />
+        <circle cx="12" cy="8.25" r="3.35" />
+        <path d="M12 13.1c-3.25 0-5.6 1.72-5.6 4.15v1.1c0 .58.47 1.05 1.05 1.05h9.1c.58 0 1.05-.47 1.05-1.05v-1.1c0-2.43-2.35-4.15-5.6-4.15Z" />
+        <circle cx="5.2" cy="9.6" r="2.2" opacity="0.5" />
+        <path d="M4.85 13.3c-1.82.12-3.35 1.15-3.35 2.95v.9c0 .44.36.8.8.8h2.65v-.95c0-1.45.55-2.72 1.48-3.6-.5-.07-1.03-.12-1.58-.1Z" opacity="0.5" />
+        <circle cx="18.8" cy="9.6" r="2.2" opacity="0.5" />
+        <path d="M19.15 13.3c-.55-.02-1.08.03-1.58.1.93.88 1.48 2.15 1.48 3.6v.95h2.65c.44 0 .8-.36.8-.8v-.9c0-1.8-1.53-2.83-3.35-2.95Z" opacity="0.5" />
       </svg>
     );
   }
   return (
-    <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-      <path d="M15.5 14.25c0 2.9-2.85 5.25-6.35 5.25-.78 0-1.53-.12-2.22-.34l-2.68 1.24.66-2.36C3.73 17.07 3 15.74 3 14.25 3 11.35 5.85 9 9.15 9c3.5 0 6.35 2.35 6.35 5.25Z" />
-      <path d="M10.1 6.35C11.12 4.95 13.1 4 15.35 4c3.12 0 5.65 2.02 5.65 4.5 0 1.27-.66 2.42-1.72 3.24l.51 1.83-1.95-.88" />
+    <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+      <circle cx="12" cy="8.25" r="3" />
+      <path d="M6.75 18.75v-.9c0-2.1 2.2-3.6 5.25-3.6s5.25 1.5 5.25 3.6v.9" />
+      <circle cx="5.25" cy="9.85" r="2" />
+      <path d="M2.25 17.75v-.6c0-1.35 1.15-2.35 2.8-2.55" />
+      <circle cx="18.75" cy="9.85" r="2" />
+      <path d="M21.75 17.75v-.6c0-1.35-1.15-2.35-2.8-2.55" />
     </svg>
   );
 }

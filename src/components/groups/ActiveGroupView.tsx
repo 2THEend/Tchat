@@ -50,6 +50,7 @@ import { onGroupEvent } from '../../domains/groups/events';
 interface ActiveGroupViewProps {
   group: GroupDetails;
   currentUserId: string;
+  initialCircle?: TchatCircle | null;
   onBackToHome: () => void;
   onViewDetails: () => void;
   onLeaveSuccess: () => void;
@@ -59,6 +60,7 @@ interface ActiveGroupViewProps {
 export function ActiveGroupView({
   group,
   currentUserId,
+  initialCircle = null,
   onBackToHome,
   onViewDetails,
   onLeaveSuccess,
@@ -71,7 +73,7 @@ export function ActiveGroupView({
   const [pendingRequestsCount, setPendingRequestsCount] = useState(0);
 
   // Circle states (Phase 6.5)
-  const [selectedCircle, setSelectedCircle] = useState<TchatCircle | null>(null);
+  const [selectedCircle, setSelectedCircle] = useState<TchatCircle | null>(initialCircle);
   const [isCreateCircleModalOpen, setIsCreateCircleModalOpen] = useState(false);
 
   // Profile modal state
