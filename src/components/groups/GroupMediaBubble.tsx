@@ -1,4 +1,5 @@
 import React, { useState, useEffect } from 'react';
+import { createPortal } from 'react-dom';
 import {
   Mic,
   FileText,
@@ -38,7 +39,10 @@ export const GroupMediaBubble: React.FC<GroupMediaBubbleProps> = ({
 }) => {
   const [assetState, setAssetState] = useState<GroupMessageMedia>(media);
   const [signedUrl, setSignedUrl] = useState<string | null>(null);
-  const [isLoadingUrl, setIsLoadingUrl] = useState<boolean>(false);
+  const [isLoadingUrl, setIsLoadingUrl] = useState<boolean>(() =>
+    Boolean(media.storage_path && !isMediaExpired(media.expires_at, media.is_saved))
+  );
+  const [urlFailed, setUrlFailed] = useState<boolean>(false);
   const [isFileMenuOpen, setIsFileMenuOpen] = useState<boolean>(false);
   const [isViewerMenuOpen, setIsViewerMenuOpen] = useState<boolean>(false);
   const [isSaving, setIsSaving] = useState<boolean>(false);
@@ -78,11 +82,14 @@ export const GroupMediaBubble: React.FC<GroupMediaBubbleProps> = ({
 
     if (isExpired) {
       setSignedUrl(null);
+      setIsLoadingUrl(false);
+      setUrlFailed(false);
       return;
     }
 
     if (!signedUrl && assetState.storage_path) {
       setIsLoadingUrl(true);
+      setUrlFailed(false);
       getSignedMediaUrl(
         assetState.storage_path,
         assetState.id,
@@ -91,12 +98,20 @@ export const GroupMediaBubble: React.FC<GroupMediaBubbleProps> = ({
       )
         .then((url) => {
           if (!isCancelled) {
-            setSignedUrl(url);
+            if (url) {
+              setSignedUrl(url);
+              setUrlFailed(false);
+            } else {
+              setUrlFailed(true);
+            }
             setIsLoadingUrl(false);
           }
         })
         .catch(() => {
-          if (!isCancelled) setIsLoadingUrl(false);
+          if (!isCancelled) {
+            setUrlFailed(true);
+            setIsLoadingUrl(false);
+          }
         });
     }
 
@@ -128,6 +143,13 @@ export const GroupMediaBubble: React.FC<GroupMediaBubbleProps> = ({
     }
   };
 
+  const closeViewer = () => {
+    setIsViewerMenuOpen(false);
+    setIsModalOpen(false);
+  };
+
+  const showSpinner = isLoadingUrl || (!signedUrl && !urlFailed && Boolean(assetState.storage_path));
+
   // 1. Expired state
   if (isExpired) {
     return (
@@ -147,15 +169,159 @@ export const GroupMediaBubble: React.FC<GroupMediaBubbleProps> = ({
     );
   }
 
-  // 2. Visual media (Image / Video) — clean frameless bubble with subtle corner badge
+  // 2. Visual media (Image / Video) — clean frameless bubble + portaled full-screen viewer
   if (isVisualMedia) {
+    const viewerModal =
+      isModalOpen && signedUrl && typeof document !== 'undefined'
+        ? createPortal(
+            <div
+              id={`group-media-modal-${assetState.id}`}
+              className="fixed inset-0 z-[100] bg-black/95 backdrop-blur-sm flex flex-col items-center justify-center animate-in fade-in duration-150"
+              onClick={(e) => {
+                e.stopPropagation();
+                closeViewer();
+              }}
+              onPointerDown={(e) => e.stopPropagation()}
+              onPointerUp={(e) => e.stopPropagation()}
+              onContextMenu={(e) => e.stopPropagation()}
+            >
+              {/* Safe-area Top Bar: × · status · ••• */}
+              <div
+                className="absolute top-0 left-0 right-0 px-4 pt-[max(0.75rem,env(safe-area-inset-top,0px))] pb-3 flex items-center justify-between z-[110]"
+                onClick={(e) => e.stopPropagation()}
+                onPointerDown={(e) => e.stopPropagation()}
+                onPointerUp={(e) => e.stopPropagation()}
+              >
+                <button
+                  type="button"
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    closeViewer();
+                  }}
+                  aria-label="Close"
+                  className="w-10 h-10 rounded-full bg-white/15 hover:bg-white/25 backdrop-blur-md text-white flex items-center justify-center transition-colors cursor-pointer active:scale-95"
+                >
+                  <X className="w-5 h-5 stroke-[2]" />
+                </button>
+
+                <span className="text-[13px] font-medium text-white/80 tabular-nums select-none">
+                  {statusLabel}
+                </span>
+
+                <div className="relative">
+                  <button
+                    type="button"
+                    id={`btn-viewer-menu-${assetState.id}`}
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      setIsViewerMenuOpen((prev) => !prev);
+                    }}
+                    onPointerDown={(e) => e.stopPropagation()}
+                    aria-label="Media options"
+                    className="w-10 h-10 rounded-full bg-white/15 hover:bg-white/25 backdrop-blur-md text-white flex items-center justify-center transition-colors cursor-pointer active:scale-95"
+                  >
+                    <MoreHorizontal className="w-5 h-5 stroke-[2]" />
+                  </button>
+
+                  {isViewerMenuOpen && (
+                    <>
+                      <div
+                        className="fixed inset-0 z-[115]"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          setIsViewerMenuOpen(false);
+                        }}
+                      />
+                      <div
+                        id={`group-media-viewer-menu-${assetState.id}`}
+                        className="absolute right-0 top-full mt-2 w-48 rounded-[18px] bg-neutral-900/95 backdrop-blur-xl ring-[0.5px] ring-white/15 shadow-[0_16px_40px_rgba(0,0,0,0.5)] py-1.5 z-[120] animate-in fade-in zoom-in-95 duration-100"
+                        onClick={(e) => e.stopPropagation()}
+                      >
+                        {canSave && (
+                          <button
+                            type="button"
+                            onClick={handleSave}
+                            disabled={isSaving}
+                            className="w-full px-4 py-2.5 text-left text-[14px] text-white hover:bg-white/10 flex items-center gap-2.5 cursor-pointer transition-colors"
+                          >
+                            <Bookmark className="w-4 h-4 text-white/75 shrink-0" />
+                            <span className="truncate">{isSaving ? 'Saving...' : saveLabel}</span>
+                          </button>
+                        )}
+
+                        <a
+                          href={signedUrl}
+                          download={assetState.original_filename || 'media'}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          onClick={() => setIsViewerMenuOpen(false)}
+                          className="w-full px-4 py-2.5 text-left text-[14px] text-white hover:bg-white/10 flex items-center gap-2.5 cursor-pointer transition-colors"
+                        >
+                          <Download className="w-4 h-4 text-white/75 shrink-0" />
+                          <span>Download</span>
+                        </a>
+
+                        {assetState.media_type === 'image' && (
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setIsRotated((prev) => !prev);
+                              setIsViewerMenuOpen(false);
+                            }}
+                            className="w-full px-4 py-2.5 text-left text-[14px] text-white hover:bg-white/10 flex items-center gap-2.5 cursor-pointer transition-colors"
+                          >
+                            <RotateCw className="w-4 h-4 text-white/75 shrink-0" />
+                            <span>Rotate</span>
+                          </button>
+                        )}
+
+                        {feedbackMessage && (
+                          <div className="mx-2 mt-1 px-2.5 py-1.5 rounded-lg bg-white/10 text-[12px] text-white/90 text-center">
+                            {feedbackMessage}
+                          </div>
+                        )}
+                      </div>
+                    </>
+                  )}
+                </div>
+              </div>
+
+              {/* Centered Media */}
+              <div
+                className="max-w-full max-h-full px-4 flex items-center justify-center"
+                onClick={(e) => e.stopPropagation()}
+              >
+                {assetState.media_type === 'video' ? (
+                  <video
+                    src={signedUrl}
+                    controls
+                    autoPlay
+                    playsInline
+                    className="max-h-[82vh] max-w-[94vw] object-contain rounded-xl shadow-2xl"
+                  />
+                ) : (
+                  <img
+                    src={signedUrl}
+                    alt="Media preview"
+                    className={`max-h-[82vh] max-w-[94vw] object-contain rounded-xl transition-transform duration-200 select-none shadow-2xl ${
+                      isRotated ? 'rotate-90' : ''
+                    }`}
+                    referrerPolicy="no-referrer"
+                  />
+                )}
+              </div>
+            </div>,
+            document.body
+          )
+        : null;
+
     return (
       <>
         <div
           id={`group-media-asset-${assetState.id}`}
           className="relative rounded-[20px] overflow-hidden max-w-[260px] sm:max-w-[300px] bg-neutral-200 ring-[0.5px] ring-black/[0.08] shadow-[0_1px_3px_rgba(0,0,0,0.06)]"
         >
-          {isLoadingUrl ? (
+          {showSpinner ? (
             <div className="w-56 h-44 bg-neutral-100 flex items-center justify-center">
               <div className="w-5 h-5 border-2 border-neutral-300 border-t-neutral-600 rounded-full animate-spin" />
             </div>
@@ -198,133 +364,7 @@ export const GroupMediaBubble: React.FC<GroupMediaBubbleProps> = ({
           </div>
         </div>
 
-        {/* Clean Full-Screen Media Viewer */}
-        {isModalOpen && signedUrl && (
-          <div
-            id={`group-media-modal-${assetState.id}`}
-            className="fixed inset-0 z-50 bg-black/95 backdrop-blur-sm flex flex-col items-center justify-center animate-in fade-in duration-150"
-            onClick={() => {
-              setIsViewerMenuOpen(false);
-              setIsModalOpen(false);
-            }}
-          >
-            {/* Safe-area Top Bar: × · status · ••• */}
-            <div
-              className="absolute top-0 left-0 right-0 px-4 pt-[max(0.75rem,env(safe-area-inset-top,0px))] pb-3 flex items-center justify-between z-10"
-              onClick={(e) => e.stopPropagation()}
-            >
-              <button
-                type="button"
-                onClick={() => {
-                  setIsViewerMenuOpen(false);
-                  setIsModalOpen(false);
-                }}
-                aria-label="Close"
-                className="w-10 h-10 rounded-full bg-white/15 hover:bg-white/25 backdrop-blur-md text-white flex items-center justify-center transition-colors cursor-pointer active:scale-95"
-              >
-                <X className="w-5 h-5 stroke-[2]" />
-              </button>
-
-              <span className="text-[13px] font-medium text-white/80 tabular-nums select-none">
-                {statusLabel}
-              </span>
-
-              <div className="relative">
-                <button
-                  type="button"
-                  id={`btn-viewer-menu-${assetState.id}`}
-                  onClick={() => setIsViewerMenuOpen((prev) => !prev)}
-                  aria-label="Media options"
-                  className="w-10 h-10 rounded-full bg-white/15 hover:bg-white/25 backdrop-blur-md text-white flex items-center justify-center transition-colors cursor-pointer active:scale-95"
-                >
-                  <MoreHorizontal className="w-5 h-5 stroke-[2]" />
-                </button>
-
-                {isViewerMenuOpen && (
-                  <>
-                    <div
-                      className="fixed inset-0 z-20"
-                      onClick={() => setIsViewerMenuOpen(false)}
-                    />
-                    <div
-                      id={`group-media-viewer-menu-${assetState.id}`}
-                      className="absolute right-0 top-full mt-2 w-48 rounded-[18px] bg-neutral-900/95 backdrop-blur-xl ring-[0.5px] ring-white/15 shadow-[0_16px_40px_rgba(0,0,0,0.5)] py-1.5 z-30 animate-in fade-in zoom-in-95 duration-100"
-                    >
-                      {canSave && (
-                        <button
-                          type="button"
-                          onClick={handleSave}
-                          disabled={isSaving}
-                          className="w-full px-4 py-2.5 text-left text-[14px] text-white hover:bg-white/10 flex items-center gap-2.5 cursor-pointer transition-colors"
-                        >
-                          <Bookmark className="w-4 h-4 text-white/75 shrink-0" />
-                          <span className="truncate">{isSaving ? 'Saving...' : saveLabel}</span>
-                        </button>
-                      )}
-
-                      <a
-                        href={signedUrl}
-                        download={assetState.original_filename || 'media'}
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        onClick={() => setIsViewerMenuOpen(false)}
-                        className="w-full px-4 py-2.5 text-left text-[14px] text-white hover:bg-white/10 flex items-center gap-2.5 cursor-pointer transition-colors"
-                      >
-                        <Download className="w-4 h-4 text-white/75 shrink-0" />
-                        <span>Download</span>
-                      </a>
-
-                      {assetState.media_type === 'image' && (
-                        <button
-                          type="button"
-                          onClick={() => {
-                            setIsRotated((prev) => !prev);
-                            setIsViewerMenuOpen(false);
-                          }}
-                          className="w-full px-4 py-2.5 text-left text-[14px] text-white hover:bg-white/10 flex items-center gap-2.5 cursor-pointer transition-colors"
-                        >
-                          <RotateCw className="w-4 h-4 text-white/75 shrink-0" />
-                          <span>Rotate</span>
-                        </button>
-                      )}
-
-                      {feedbackMessage && (
-                        <div className="mx-2 mt-1 px-2.5 py-1.5 rounded-lg bg-white/10 text-[12px] text-white/90 text-center">
-                          {feedbackMessage}
-                        </div>
-                      )}
-                    </div>
-                  </>
-                )}
-              </div>
-            </div>
-
-            {/* Centered Media */}
-            <div
-              className="max-w-full max-h-full px-4 flex items-center justify-center"
-              onClick={(e) => e.stopPropagation()}
-            >
-              {assetState.media_type === 'video' ? (
-                <video
-                  src={signedUrl}
-                  controls
-                  autoPlay
-                  playsInline
-                  className="max-h-[82vh] max-w-[94vw] object-contain rounded-xl shadow-2xl"
-                />
-              ) : (
-                <img
-                  src={signedUrl}
-                  alt="Media preview"
-                  className={`max-h-[82vh] max-w-[94vw] object-contain rounded-xl transition-transform duration-200 select-none shadow-2xl ${
-                    isRotated ? 'rotate-90' : ''
-                  }`}
-                  referrerPolicy="no-referrer"
-                />
-              )}
-            </div>
-          </div>
-        )}
+        {viewerModal}
       </>
     );
   }
@@ -357,7 +397,10 @@ export const GroupMediaBubble: React.FC<GroupMediaBubbleProps> = ({
           <button
             type="button"
             id={`btn-media-menu-${assetState.id}`}
-            onClick={() => setIsFileMenuOpen((prev) => !prev)}
+            onClick={(e) => {
+              e.stopPropagation();
+              setIsFileMenuOpen((prev) => !prev);
+            }}
             className="w-7 h-7 rounded-full text-neutral-400 hover:text-neutral-700 hover:bg-black/[0.06] flex items-center justify-center transition-colors cursor-pointer"
             aria-label="More options"
           >
@@ -368,7 +411,10 @@ export const GroupMediaBubble: React.FC<GroupMediaBubbleProps> = ({
             <>
               <div
                 className="fixed inset-0 z-30"
-                onClick={() => setIsFileMenuOpen(false)}
+                onClick={(e) => {
+                  e.stopPropagation();
+                  setIsFileMenuOpen(false);
+                }}
               />
               <div
                 id={`group-media-menu-${assetState.id}`}

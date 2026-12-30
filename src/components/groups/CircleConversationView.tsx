@@ -1,39 +1,34 @@
 import React, { useState, useEffect, useRef, useCallback } from 'react';
-import { 
-  ArrowLeft, 
-  Users, 
-  Clock, 
-  Sparkles, 
-  LogOut, 
-  PowerOff, 
-  AlertCircle, 
-  Loader2, 
-  Send, 
-  Paperclip, 
-  UserPlus, 
-  Check,
+import {
+  ChevronLeft,
+  Users,
+  MoreHorizontal,
+  LogOut,
+  PowerOff,
+  AlertCircle,
+  Loader2,
+  ArrowUp,
+  Paperclip,
   Lock,
-  X,
-  AlertTriangle
+  CircleDot,
 } from 'lucide-react';
-import { 
-  CircleMessage, 
-  GroupDetails, 
-  TchatCircle 
+import {
+  CircleMessage,
+  GroupDetails,
+  TchatCircle,
 } from '../../domains/groups/types';
-import { 
-  getCircleDetails, 
-  getCircleMessages, 
-  joinCircle, 
-  leaveCircle, 
-  endCircle, 
-  sendCircleMessage, 
-  markCircleMessagesRead, 
-  uploadCircleMediaFile 
+import {
+  getCircleMessages,
+  joinCircle,
+  leaveCircle,
+  endCircle,
+  sendCircleMessage,
+  markCircleMessagesRead,
+  uploadCircleMediaFile,
 } from '../../domains/groups/circlesService';
-import { 
-  subscribeToCircleMessages, 
-  resyncCircleMessages 
+import {
+  subscribeToCircleMessages,
+  resyncCircleMessages,
 } from '../../domains/groups/realtime';
 import { CircleMembersModal } from './CircleMembersModal';
 import { GroupMediaBubble } from './GroupMediaBubble';
@@ -59,19 +54,15 @@ export function CircleConversationView({
   const [isLoadingMessages, setIsLoadingMessages] = useState(true);
   const [fetchError, setFetchError] = useState<string | null>(null);
 
-  // Modals & Action States
   const [isMembersModalOpen, setIsMembersModalOpen] = useState(false);
+  const [isHeaderMenuOpen, setIsHeaderMenuOpen] = useState(false);
   const [isActionPending, setIsActionPending] = useState(false);
   const [actionError, setActionError] = useState<string | null>(null);
 
-  // In-app Confirmation Modals (Replacing browser-native window.confirm)
   const [isLeaveModalOpen, setIsLeaveModalOpen] = useState(false);
   const [isEndModalOpen, setIsEndModalOpen] = useState(false);
-
-  // Profile modal state
   const [viewingProfileUserId, setViewingProfileUserId] = useState<string | null>(null);
 
-  // Message input state
   const [inputText, setInputText] = useState('');
   const [isSending, setIsSending] = useState(false);
   const [isUploadingMedia, setIsUploadingMedia] = useState(false);
@@ -80,28 +71,32 @@ export function CircleConversationView({
   const scrollContainerRef = useRef<HTMLDivElement>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
 
-  const isExpired = circle.lifecycle_status === 'expired' || new Date(circle.expires_at).getTime() <= Date.now();
-  const isParentGroupActive = parentGroup.lifecycle_status === 'active' && new Date(parentGroup.expires_at).getTime() > Date.now();
-  const canInteract = circle.lifecycle_status === 'active' && !isExpired && isParentGroupActive && circle.is_member;
+  const isExpired =
+    circle.lifecycle_status === 'expired' ||
+    new Date(circle.expires_at).getTime() <= Date.now();
+  const isParentGroupActive =
+    parentGroup.lifecycle_status === 'active' &&
+    new Date(parentGroup.expires_at).getTime() > Date.now();
+  const canInteract =
+    circle.lifecycle_status === 'active' &&
+    !isExpired &&
+    isParentGroupActive &&
+    circle.is_member;
 
-  const isAdminOrMod = parentGroup.membership?.role === 'admin' || parentGroup.membership?.role === 'mod';
+  const isAdminOrMod =
+    parentGroup.membership?.role === 'admin' ||
+    parentGroup.membership?.role === 'mod';
   const canEndCircle = (circle.created_by === currentUserId || isAdminOrMod) && !isExpired;
+  const hasMenuActions = (circle.is_member && !isExpired) || canEndCircle;
 
-  // Refresh circle details
-  const refreshCircle = useCallback(async () => {
-    const res = await getCircleDetails(circle.id);
-    if (res.data) {
-      setCircle(res.data);
-    }
-  }, [circle.id]);
+  const advanceReadMarker = useCallback(
+    async (msgId: string) => {
+      if (!circle.is_member) return;
+      await markCircleMessagesRead(circle.id, msgId);
+    },
+    [circle.id, circle.is_member]
+  );
 
-  // Advance read marker
-  const advanceReadMarker = useCallback(async (msgId: string) => {
-    if (!circle.is_member) return;
-    await markCircleMessagesRead(circle.id, msgId);
-  }, [circle.id, circle.is_member]);
-
-  // Load messages
   useEffect(() => {
     let isMounted = true;
     setIsLoadingMessages(true);
@@ -124,7 +119,6 @@ export function CircleConversationView({
     };
   }, [circle.id, advanceReadMarker]);
 
-  // Realtime subscription
   useEffect(() => {
     const unsub = subscribeToCircleMessages({
       circleId: circle.id,
@@ -151,12 +145,10 @@ export function CircleConversationView({
     return unsub;
   }, [circle.id, messages, advanceReadMarker]);
 
-  // Scroll to bottom on new messages
   useEffect(() => {
     messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' });
   }, [messages]);
 
-  // Handle Send Text
   const handleSend = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!inputText.trim() || isSending || !canInteract) return;
@@ -180,7 +172,6 @@ export function CircleConversationView({
     }
   };
 
-  // Handle Media Attachment
   const handleFileChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (!file || !canInteract) return;
@@ -206,7 +197,6 @@ export function CircleConversationView({
     if (fileInputRef.current) fileInputRef.current.value = '';
   };
 
-  // Join Circle
   const handleJoinCircle = async () => {
     setIsActionPending(true);
     setActionError(null);
@@ -220,7 +210,6 @@ export function CircleConversationView({
         member_count: res.data.member_count,
       }));
       onCircleUpdated?.();
-      // Reload messages once joined
       getCircleMessages(circle.id, 50).then((mRes) => {
         if (mRes.data) setMessages(mRes.data);
       });
@@ -229,7 +218,6 @@ export function CircleConversationView({
     }
   };
 
-  // In-app Leave Circle Action
   const executeLeaveCircle = async () => {
     setIsActionPending(true);
     setActionError(null);
@@ -249,7 +237,6 @@ export function CircleConversationView({
     }
   };
 
-  // In-app End Circle Action
   const executeEndCircle = async () => {
     setIsActionPending(true);
     setActionError(null);
@@ -269,7 +256,6 @@ export function CircleConversationView({
     }
   };
 
-  // Time remaining format
   const formatRemaining = (expiresAt: string) => {
     const diffMs = new Date(expiresAt).getTime() - Date.now();
     if (diffMs <= 0) return 'Ended';
@@ -280,179 +266,196 @@ export function CircleConversationView({
   };
 
   return (
-    <div 
-      id="circle-conversation-view" 
-      className="flex-1 flex flex-col h-full bg-stone-950 text-stone-100 selection:bg-stone-800 overflow-hidden"
+    <div
+      id="circle-conversation-view"
+      className="flex-1 flex flex-col h-full bg-[#F2F2F5] text-neutral-900 overflow-hidden"
     >
-      {/* 1. Header (Restructured for mobile: title priority, secondary info on line 2, compact actions) */}
-      <header className="shrink-0 bg-stone-950/95 backdrop-blur-md px-3 sm:px-4 py-2.5 border-b border-stone-900 flex items-center justify-between gap-2 z-20">
+      {/* 1. Clean iOS Header */}
+      <header className="shrink-0 bg-[#F2F2F5]/90 backdrop-blur-md px-3.5 pt-[max(0.75rem,env(safe-area-inset-top,0px))] pb-2.5 border-b border-black/[0.06] flex items-center justify-between gap-2.5 z-20">
         <div className="flex items-center gap-2.5 min-w-0 flex-1">
           <button
             type="button"
             onClick={onBackToGroup}
-            className="p-1.5 -ml-1 rounded-xl hover:bg-stone-900 text-stone-400 hover:text-stone-200 transition-colors cursor-pointer shrink-0"
-            title="Back to Group"
-            aria-label="Back to Group"
+            aria-label="Back to group"
+            className="w-10 h-10 rounded-full ios-glass flex items-center justify-center text-neutral-900 transition-transform duration-[120ms] cursor-pointer active:scale-95 shrink-0"
           >
-            <ArrowLeft className="w-4 h-4" />
+            <ChevronLeft className="w-5 h-5 stroke-[2] -ml-0.5" />
           </button>
 
-          <div className="w-8 h-8 rounded-xl bg-amber-950/80 border border-amber-700/60 flex items-center justify-center shrink-0 text-amber-400">
-            <Sparkles className="w-4 h-4" />
-          </div>
-
-          <div className="min-w-0 flex-1">
-            <h1 className="text-sm font-semibold text-stone-100 truncate leading-snug">
-              {circle.name}
-            </h1>
-            <div className="flex items-center gap-1.5 text-[11px] text-stone-400 truncate leading-tight">
-              <span className="truncate text-stone-400">
-                Inside <span className="text-stone-300 font-medium">{parentGroup.name}</span>
-              </span>
-              <span className="text-stone-600 shrink-0">•</span>
-              <span className={`shrink-0 font-mono text-[10px] ${isExpired ? 'text-stone-500' : 'text-amber-400/90'}`}>
-                {formatRemaining(circle.expires_at)}
-              </span>
-              {circle.reason && (
-                <>
-                  <span className="text-stone-600 shrink-0">•</span>
-                  <span className="truncate text-stone-400">{circle.reason}</span>
-                </>
-              )}
-            </div>
-          </div>
-        </div>
-
-        {/* Right Header Actions */}
-        <div className="flex items-center gap-1 shrink-0">
-          {/* Members Button */}
           <button
             type="button"
             onClick={() => setIsMembersModalOpen(true)}
-            className="flex items-center gap-1 px-2 py-1.5 rounded-xl bg-stone-900 hover:bg-stone-800 text-stone-300 text-xs font-medium border border-stone-800 transition-colors cursor-pointer"
-            title="View Circle Members"
+            className="min-w-0 flex-1 text-left cursor-pointer active:opacity-75 transition-opacity"
+            title="View members"
           >
-            <Users className="w-3.5 h-3.5 text-stone-400" />
-            <span>{circle.member_count}</span>
+            <h1 className="text-[16px] font-bold tracking-[-0.02em] text-neutral-900 truncate leading-tight">
+              {circle.name}
+            </h1>
+            <p className="text-[12px] text-neutral-500 truncate tabular-nums leading-tight mt-0.5">
+              {parentGroup.name} · {formatRemaining(circle.expires_at)}
+            </p>
           </button>
+        </div>
 
-          {/* Join button for non-members */}
-          {!circle.is_member && !isExpired && (
+        {/* Right: single ••• menu (or Join button if not a member) */}
+        <div className="flex items-center gap-1.5 shrink-0">
+          {!circle.is_member && !isExpired ? (
             <button
               type="button"
               onClick={handleJoinCircle}
               disabled={isActionPending}
-              className="flex items-center gap-1 px-2.5 py-1.5 rounded-xl bg-amber-600 hover:bg-amber-500 text-stone-950 text-xs font-semibold transition-colors cursor-pointer"
+              className="h-9 px-4 rounded-full bg-[#007AFF] hover:bg-[#006DE6] text-white text-[13.5px] font-semibold transition-colors cursor-pointer disabled:opacity-50"
             >
-              <UserPlus className="w-3.5 h-3.5" />
-              <span>Join</span>
+              Join
             </button>
-          )}
+          ) : (
+            <div className="relative">
+              <button
+                type="button"
+                onClick={() => setIsHeaderMenuOpen((prev) => !prev)}
+                aria-label="Circle options"
+                className="w-10 h-10 rounded-full ios-glass flex items-center justify-center text-neutral-900 transition-transform cursor-pointer active:scale-95"
+              >
+                <MoreHorizontal className="w-5 h-5 stroke-[2]" />
+              </button>
 
-          {/* Leave Button */}
-          {circle.is_member && !isExpired && (
-            <button
-              type="button"
-              onClick={() => setIsLeaveModalOpen(true)}
-              disabled={isActionPending}
-              className="p-1.5 rounded-xl hover:bg-stone-900 text-stone-400 hover:text-stone-200 transition-colors cursor-pointer"
-              title="Leave Circle"
-              aria-label="Leave Circle"
-            >
-              <LogOut className="w-4 h-4" />
-            </button>
-          )}
+              {isHeaderMenuOpen && (
+                <>
+                  <div
+                    className="fixed inset-0 z-30"
+                    onClick={() => setIsHeaderMenuOpen(false)}
+                  />
+                  <div className="absolute right-0 top-full mt-2 w-48 rounded-[18px] bg-white ring-[0.5px] ring-black/[0.1] shadow-[0_12px_32px_rgba(0,0,0,0.14)] py-1 z-40 animate-in fade-in zoom-in-95 duration-100">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setIsHeaderMenuOpen(false);
+                        setIsMembersModalOpen(true);
+                      }}
+                      className="w-full px-4 py-2.5 text-left text-[14px] text-neutral-900 hover:bg-black/[0.04] flex items-center justify-between cursor-pointer"
+                    >
+                      <span>Members</span>
+                      <span className="text-[13px] text-neutral-400 tabular-nums inline-flex items-center gap-1">
+                        <Users className="w-3.5 h-3.5" />
+                        {circle.member_count}
+                      </span>
+                    </button>
 
-          {/* End Button */}
-          {canEndCircle && (
-            <button
-              type="button"
-              onClick={() => setIsEndModalOpen(true)}
-              disabled={isActionPending}
-              className="p-1.5 rounded-xl hover:bg-rose-950/60 text-stone-400 hover:text-rose-300 transition-colors cursor-pointer"
-              title="End Circle Early"
-              aria-label="End Circle Early"
-            >
-              <PowerOff className="w-4 h-4" />
-            </button>
+                    {hasMenuActions && <div className="h-px bg-black/[0.06] my-1" />}
+
+                    {circle.is_member && !isExpired && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setIsHeaderMenuOpen(false);
+                          setIsLeaveModalOpen(true);
+                        }}
+                        className="w-full px-4 py-2.5 text-left text-[14px] text-neutral-900 hover:bg-black/[0.04] flex items-center gap-2.5 cursor-pointer"
+                      >
+                        <LogOut className="w-4 h-4 text-neutral-500" />
+                        <span>Leave Circle</span>
+                      </button>
+                    )}
+
+                    {canEndCircle && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setIsHeaderMenuOpen(false);
+                          setIsEndModalOpen(true);
+                        }}
+                        className="w-full px-4 py-2.5 text-left text-[14px] text-[#FF3B30] hover:bg-rose-50/70 flex items-center gap-2.5 cursor-pointer"
+                      >
+                        <PowerOff className="w-4 h-4" />
+                        <span>End Circle</span>
+                      </button>
+                    )}
+                  </div>
+                </>
+              )}
+            </div>
           )}
         </div>
       </header>
 
       {/* Action / Error Banner */}
       {actionError && (
-        <div className="shrink-0 px-4 py-2 bg-rose-950/40 border-b border-rose-900/40 flex items-center justify-between text-xs text-rose-300">
+        <div className="shrink-0 px-4 py-2 bg-rose-50 border-b border-rose-200/70 flex items-center justify-between text-[12.5px] text-rose-700">
           <div className="flex items-center gap-2 min-w-0">
-            <AlertCircle className="w-4 h-4 text-rose-400 shrink-0" />
+            <AlertCircle className="w-4 h-4 text-[#FF3B30] shrink-0" />
             <span className="truncate">{actionError}</span>
           </div>
-          <button 
-            type="button" 
-            onClick={() => setActionError(null)} 
-            className="text-stone-400 hover:text-stone-200 text-xs font-medium"
+          <button
+            type="button"
+            onClick={() => setActionError(null)}
+            className="text-rose-500 hover:text-rose-800 text-[12px] font-medium cursor-pointer shrink-0"
           >
             Dismiss
           </button>
         </div>
       )}
 
-      {/* Status Warning Banners */}
+      {/* Quiet Status Banners */}
       {isExpired && (
-        <div className="shrink-0 px-4 py-2 bg-stone-900/80 border-b border-stone-800 text-stone-400 text-xs flex items-center gap-2">
-          <Lock className="w-3.5 h-3.5 text-stone-500" />
-          <span>This circle has ended. Message history is preserved for reference.</span>
+        <div className="shrink-0 px-4 py-2 bg-black/[0.04] border-b border-black/[0.06] text-neutral-600 text-[12.5px] flex items-center gap-2">
+          <Lock className="w-3.5 h-3.5 text-neutral-500 shrink-0" />
+          <span>This circle has ended.</span>
         </div>
       )}
 
       {!isParentGroupActive && (
-        <div className="shrink-0 px-4 py-2 bg-amber-950/40 border-b border-amber-900/40 text-amber-300 text-xs flex items-center gap-2">
-          <Lock className="w-3.5 h-3.5 text-amber-400" />
-          <span>The parent group is in closing/read-only mode. New interactions are disabled.</span>
+        <div className="shrink-0 px-4 py-2 bg-orange-50 border-b border-orange-200/60 text-orange-800 text-[12.5px] flex items-center gap-2">
+          <Lock className="w-3.5 h-3.5 text-orange-600 shrink-0" />
+          <span>The group is read-only.</span>
         </div>
       )}
 
       {/* 2. Message Stream */}
-      <div 
+      <div
         ref={scrollContainerRef}
         id="circle-message-stream"
         className="flex-1 overflow-y-auto px-4 py-4 space-y-2"
       >
         {isLoadingMessages ? (
-          <div className="flex flex-col items-center justify-center py-16 text-stone-500 gap-2">
-            <Loader2 className="w-5 h-5 animate-spin" />
-            <p className="text-xs">Loading circle conversation...</p>
+          <div className="flex flex-col items-center justify-center py-16 text-neutral-500 gap-2">
+            <Loader2 className="w-5 h-5 animate-spin text-neutral-400" />
+            <p className="text-[13.5px]">Loading messages...</p>
           </div>
         ) : fetchError ? (
-          <div className="p-4 rounded-2xl bg-rose-950/30 border border-rose-900/50 text-rose-300 text-xs text-center space-y-2">
-            <p>{fetchError}</p>
-            {!circle.is_member && (
+          <div className="p-4 rounded-[22px] ios-tile text-neutral-700 text-[13.5px] text-center space-y-3">
+            <p className="text-neutral-600">{fetchError}</p>
+            {!circle.is_member && !isExpired && (
               <button
                 type="button"
                 onClick={handleJoinCircle}
-                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-amber-600 hover:bg-amber-500 text-stone-950 font-semibold cursor-pointer"
+                className="h-10 px-5 rounded-full bg-[#007AFF] hover:bg-[#006DE6] text-white text-[14px] font-semibold cursor-pointer"
               >
-                <UserPlus className="w-3.5 h-3.5" />
-                <span>Join Circle to View Messages</span>
+                Join Circle
               </button>
             )}
           </div>
         ) : messages.length === 0 ? (
-          <div className="flex flex-col items-center justify-center py-16 text-stone-500 space-y-2 text-center">
-            <div className="w-10 h-10 rounded-2xl bg-stone-900 border border-stone-800 flex items-center justify-center text-amber-400">
-              <Sparkles className="w-5 h-5" />
+          <div className="h-full flex flex-col items-center justify-center p-6 text-center select-none">
+            <div className="w-12 h-12 rounded-[16px] bg-white ring-[0.5px] ring-black/[0.07] shadow-sm flex items-center justify-center text-neutral-400 mb-3">
+              <CircleDot className="w-5 h-5 stroke-[1.8]" />
             </div>
-            <p className="text-xs text-stone-400 font-medium">Welcome to {circle.name}</p>
-            <p className="text-[11px] text-stone-500 max-w-xs">
-              This is a temporary side space for group members. Send the first message!
+            <p className="text-[17px] font-semibold text-neutral-900 mb-1">
+              {circle.name}
+            </p>
+            <p className="text-[13.5px] text-neutral-500 max-w-[240px] leading-snug">
+              {circle.reason || formatRemaining(circle.expires_at)}
             </p>
           </div>
         ) : (
           messages.map((msg) => {
             const isMe = msg.sender_id === currentUserId;
-            const timeStr = new Date(msg.created_at).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
+            const timeStr = new Date(msg.created_at).toLocaleTimeString([], {
+              hour: '2-digit',
+              minute: '2-digit',
+            });
 
             return (
-              <div 
+              <div
                 key={msg.id}
                 className={`flex flex-col ${isMe ? 'items-end' : 'items-start'} space-y-1`}
               >
@@ -460,47 +463,42 @@ export function CircleConversationView({
                   <button
                     type="button"
                     onClick={() => setViewingProfileUserId(msg.sender_id)}
-                    className="text-[10px] text-stone-500 hover:text-stone-300 px-1 text-left cursor-pointer transition-colors"
-                    title={`View ${msg.sender_display_name || msg.sender_username || 'Member'}'s profile`}
+                    className="text-[12px] font-semibold text-neutral-600 hover:text-neutral-900 px-1.5 text-left cursor-pointer transition-colors"
                   >
                     {msg.sender_display_name || msg.sender_username || 'Member'}
                   </button>
                 )}
 
-                {/* Message Bubble Container: Clean, unpadded media + neutral text bubble */}
                 <div className={`max-w-[85%] sm:max-w-[75%] flex flex-col ${isMe ? 'items-end' : 'items-start'}`}>
-                  {/* Standalone Ephemeral Media Attachment */}
                   {msg.media && (
                     <div className="mb-1">
-                      <GroupMediaBubble 
-                        media={msg.media} 
+                      <GroupMediaBubble
+                        media={msg.media}
                         groupId={parentGroup.id}
-                        isMine={isMe} 
+                        isMine={isMe}
                         currentUserId={currentUserId}
                         context="circle"
                       />
                     </div>
                   )}
 
-                  {/* Neutral Text Bubble (Neutral Tchat visual language) */}
-                  {msg.content && msg.content.trim().length > 0 && (!msg.media || msg.content !== msg.media.original_filename) && (
-                    <div
-                      className={`px-3.5 py-2.5 rounded-2xl text-xs sm:text-sm leading-relaxed break-words ${
-                        isMe
-                          ? 'bg-stone-800 text-stone-100 border border-stone-700/60 rounded-br-sm'
-                          : 'bg-stone-900/90 text-stone-200 border border-stone-800/80 rounded-bl-sm'
-                      }`}
-                    >
-                      {msg.content}
-                    </div>
-                  )}
+                  {msg.content &&
+                    msg.content.trim().length > 0 &&
+                    (!msg.media || msg.content !== msg.media.original_filename) && (
+                      <div
+                        className={`px-3.5 py-2 rounded-[20px] text-[15px] leading-[1.38] break-words ${
+                          isMe
+                            ? 'bg-[#007AFF] text-white rounded-br-[6px]'
+                            : 'bg-white text-neutral-900 ring-[0.5px] ring-black/[0.07] rounded-bl-[6px] shadow-[0_1px_2px_rgba(0,0,0,0.03)]'
+                        }`}
+                      >
+                        {msg.content}
+                      </div>
+                    )}
 
-                  {/* Timestamp */}
-                  <div className="flex items-center gap-1 mt-0.5 px-1">
-                    <span className="text-[10px] text-stone-500 select-none">
-                      {timeStr}
-                    </span>
-                  </div>
+                  <span className="text-[10.5px] text-neutral-400 select-none px-1.5 tabular-nums">
+                    {timeStr}
+                  </span>
                 </div>
               </div>
             );
@@ -509,48 +507,50 @@ export function CircleConversationView({
         <div ref={messagesEndRef} />
       </div>
 
-      {/* 3. Composer or Join Prompt */}
+      {/* 3. Composer or Join Bar */}
       {!circle.is_member ? (
-        <div className="shrink-0 p-4 bg-stone-900/90 border-t border-stone-800/80 flex items-center justify-between">
-          <div>
-            <p className="text-xs font-medium text-stone-200">Join {circle.name}</p>
-            <p className="text-[11px] text-stone-500">Participate in this spontaneous side space</p>
+        <div className="shrink-0 px-4 pt-3 pb-[max(1rem,env(safe-area-inset-bottom,0px))] bg-white/85 backdrop-blur-md border-t border-black/[0.06] flex items-center justify-between gap-3">
+          <div className="min-w-0">
+            <p className="text-[15px] font-semibold text-neutral-900 truncate">
+              Join {circle.name}
+            </p>
+            <p className="text-[12.5px] text-neutral-500">
+              {formatRemaining(circle.expires_at)}
+            </p>
           </div>
           <button
             type="button"
             onClick={handleJoinCircle}
             disabled={isActionPending || isExpired}
-            className="flex items-center gap-1.5 px-4 py-2 rounded-xl bg-amber-600 hover:bg-amber-500 text-stone-950 text-xs font-semibold disabled:opacity-50 transition-colors cursor-pointer"
+            className="h-10 px-5 rounded-full bg-[#007AFF] hover:bg-[#006DE6] text-white text-[14.5px] font-semibold disabled:opacity-50 transition-colors cursor-pointer shrink-0"
           >
-            <UserPlus className="w-3.5 h-3.5" />
-            <span>Join Circle</span>
+            Join
           </button>
         </div>
       ) : canInteract ? (
-        <form 
+        <form
           onSubmit={handleSend}
-          className="shrink-0 p-3 bg-stone-950/95 border-t border-stone-900 flex items-center gap-2"
+          className="shrink-0 px-3 pt-2.5 pb-[max(0.75rem,env(safe-area-inset-bottom,0px))] bg-[#F2F2F5]/90 backdrop-blur-md border-t border-black/[0.06] flex items-center gap-2"
         >
-          <input 
-            type="file" 
-            ref={fileInputRef} 
+          <input
+            type="file"
+            ref={fileInputRef}
             onChange={handleFileChange}
             accept="image/*,video/*,audio/*,.pdf,.txt"
-            className="hidden" 
+            className="hidden"
           />
 
           <button
             type="button"
             onClick={() => fileInputRef.current?.click()}
             disabled={isUploadingMedia || isSending}
-            className="p-2.5 rounded-xl bg-stone-900 border border-stone-800 text-stone-400 hover:text-stone-200 transition-colors cursor-pointer disabled:opacity-50"
-            title="Attach media"
+            className="w-[38px] h-[38px] rounded-full bg-white ring-[0.5px] ring-black/[0.08] text-neutral-600 hover:text-neutral-900 flex items-center justify-center transition-colors cursor-pointer disabled:opacity-50 shrink-0 active:scale-95"
             aria-label="Attach media"
           >
             {isUploadingMedia ? (
-              <Loader2 className="w-4 h-4 animate-spin text-amber-400" />
+              <Loader2 className="w-4 h-4 animate-spin text-[#007AFF]" />
             ) : (
-              <Paperclip className="w-4 h-4" />
+              <Paperclip className="w-[18px] h-[18px] stroke-[2]" />
             )}
           </button>
 
@@ -558,28 +558,32 @@ export function CircleConversationView({
             type="text"
             value={inputText}
             onChange={(e) => setInputText(e.target.value)}
-            placeholder={`Message ${circle.name}...`}
+            placeholder="Message"
             maxLength={1000}
             disabled={isSending}
-            className="flex-1 px-4 py-2.5 bg-stone-900 border border-stone-800 rounded-xl text-stone-100 placeholder-stone-500 text-xs sm:text-sm focus:outline-none focus:border-stone-700 transition-colors"
+            className="flex-1 h-[38px] px-4 bg-white ring-[0.5px] ring-black/[0.1] rounded-full text-neutral-900 placeholder:text-neutral-400 text-[15px] focus:outline-none focus:ring-2 focus:ring-[#007AFF]/35 transition-shadow"
           />
 
           <button
             type="submit"
             disabled={!inputText.trim() || isSending}
-            className="p-2.5 rounded-xl bg-stone-800 hover:bg-stone-700 text-stone-200 disabled:opacity-40 disabled:hover:bg-stone-800 transition-colors cursor-pointer shrink-0"
+            className={`w-[38px] h-[38px] rounded-full flex items-center justify-center transition-all shrink-0 ${
+              inputText.trim()
+                ? 'bg-[#007AFF] hover:bg-[#006DE6] text-white cursor-pointer active:scale-95 shadow-sm'
+                : 'bg-black/[0.07] text-neutral-400 cursor-not-allowed'
+            }`}
             aria-label="Send message"
           >
             {isSending ? (
               <Loader2 className="w-4 h-4 animate-spin" />
             ) : (
-              <Send className="w-4 h-4" />
+              <ArrowUp className="w-[19px] h-[19px] stroke-[2.4]" />
             )}
           </button>
         </form>
       ) : null}
 
-      {/* 4. Circle Members Modal */}
+      {/* Circle Members Sheet */}
       {isMembersModalOpen && (
         <CircleMembersModal
           circleId={circle.id}
@@ -590,133 +594,96 @@ export function CircleConversationView({
         />
       )}
 
-      {/* 5. In-App Confirmation Modal: Leave Circle */}
+      {/* Leave Circle Sheet */}
       {isLeaveModalOpen && (
-        <div 
+        <div
           id="leave-circle-modal-overlay"
-          className="fixed inset-0 z-50 bg-black/80 backdrop-blur-sm flex items-end sm:items-center justify-center p-0 sm:p-4 animate-in fade-in duration-200"
+          className="fixed inset-0 z-50 bg-black/35 backdrop-blur-[2px] flex items-end sm:items-center justify-center p-0 sm:p-4 animate-in fade-in duration-150"
           onClick={() => setIsLeaveModalOpen(false)}
         >
-          <div 
+          <div
             id="leave-circle-modal-container"
-            className="w-full sm:max-w-md bg-stone-900 border-t sm:border border-stone-800 rounded-t-3xl sm:rounded-2xl p-6 shadow-2xl space-y-5 animate-in slide-in-from-bottom duration-200 text-stone-100"
+            className="w-full sm:max-w-md bg-[#F2F2F5] rounded-t-[28px] sm:rounded-[28px] px-4 pt-2.5 pb-[max(1.25rem,env(safe-area-inset-bottom,0px))] shadow-[0_12px_40px_rgba(0,0,0,0.18)] space-y-4 text-neutral-900 animate-in slide-in-from-bottom-4 sm:slide-in-from-bottom-0 duration-200"
             onClick={(e) => e.stopPropagation()}
           >
-            <div className="flex items-center justify-between pb-1 border-b border-stone-800">
-              <div className="flex items-center gap-2.5">
-                <div className="w-8 h-8 rounded-xl bg-stone-800 border border-stone-700 flex items-center justify-center text-stone-300">
-                  <LogOut className="w-4 h-4" />
-                </div>
-                <div>
-                  <h2 className="text-base font-semibold text-stone-100">Leave Circle</h2>
-                  <p className="text-xs text-stone-400">Exit this temporary side space</p>
-                </div>
-              </div>
-              <button
-                type="button"
-                onClick={() => setIsLeaveModalOpen(false)}
-                className="p-1.5 rounded-lg text-stone-400 hover:text-stone-200 hover:bg-stone-800 transition-colors cursor-pointer"
-                aria-label="Close"
-              >
-                <X className="w-4 h-4" />
-              </button>
+            <div className="flex justify-center sm:hidden" aria-hidden="true">
+              <div className="w-9 h-1 rounded-full bg-black/[0.16]" />
             </div>
 
-            <p className="text-xs text-stone-300 leading-relaxed">
-              Are you sure you want to leave <strong>{circle.name}</strong>? You can rejoin anytime while it remains active, and your parent group membership is untouched.
-            </p>
+            <div className="px-2 text-center space-y-1">
+              <h2 className="text-[18px] font-bold tracking-[-0.02em] text-neutral-900">
+                Leave {circle.name}?
+              </h2>
+              <p className="text-[13.5px] text-neutral-500">
+                You can rejoin while this circle is still active.
+              </p>
+            </div>
 
-            <div className="flex items-center gap-3 pt-2">
-              <button
-                type="button"
-                onClick={() => setIsLeaveModalOpen(false)}
-                disabled={isActionPending}
-                className="flex-1 py-2.5 rounded-xl bg-stone-800 hover:bg-stone-700 text-stone-300 text-xs font-medium transition-colors cursor-pointer"
-              >
-                Cancel
-              </button>
+            <div className="space-y-2">
               <button
                 type="button"
                 onClick={executeLeaveCircle}
                 disabled={isActionPending}
-                className="flex-1 py-2.5 rounded-xl bg-rose-600 hover:bg-rose-500 text-white text-xs font-semibold transition-colors cursor-pointer flex items-center justify-center gap-1.5"
+                className="w-full h-12 rounded-full bg-[#FF3B30] hover:bg-[#E6352B] text-white text-[15.5px] font-semibold transition-colors cursor-pointer flex items-center justify-center gap-2"
               >
-                {isActionPending ? (
-                  <>
-                    <Loader2 className="w-3.5 h-3.5 animate-spin" />
-                    <span>Leaving...</span>
-                  </>
-                ) : (
-                  <span>Leave Circle</span>
-                )}
+                {isActionPending && <Loader2 className="w-4 h-4 animate-spin" />}
+                <span>Leave Circle</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => setIsLeaveModalOpen(false)}
+                disabled={isActionPending}
+                className="w-full h-12 rounded-full bg-white ring-[0.5px] ring-black/[0.08] hover:bg-[#FAFAFC] text-neutral-900 text-[15.5px] font-medium transition-colors cursor-pointer"
+              >
+                Cancel
               </button>
             </div>
           </div>
         </div>
       )}
 
-      {/* 6. In-App Confirmation Modal: End Circle Early */}
+      {/* End Circle Sheet */}
       {isEndModalOpen && (
-        <div 
+        <div
           id="end-circle-modal-overlay"
-          className="fixed inset-0 z-50 bg-black/80 backdrop-blur-sm flex items-end sm:items-center justify-center p-0 sm:p-4 animate-in fade-in duration-200"
+          className="fixed inset-0 z-50 bg-black/35 backdrop-blur-[2px] flex items-end sm:items-center justify-center p-0 sm:p-4 animate-in fade-in duration-150"
           onClick={() => setIsEndModalOpen(false)}
         >
-          <div 
+          <div
             id="end-circle-modal-container"
-            className="w-full sm:max-w-md bg-stone-900 border-t sm:border border-stone-800 rounded-t-3xl sm:rounded-2xl p-6 shadow-2xl space-y-5 animate-in slide-in-from-bottom duration-200 text-stone-100"
+            className="w-full sm:max-w-md bg-[#F2F2F5] rounded-t-[28px] sm:rounded-[28px] px-4 pt-2.5 pb-[max(1.25rem,env(safe-area-inset-bottom,0px))] shadow-[0_12px_40px_rgba(0,0,0,0.18)] space-y-4 text-neutral-900 animate-in slide-in-from-bottom-4 sm:slide-in-from-bottom-0 duration-200"
             onClick={(e) => e.stopPropagation()}
           >
-            <div className="flex items-center justify-between pb-1 border-b border-stone-800">
-              <div className="flex items-center gap-2.5">
-                <div className="w-8 h-8 rounded-xl bg-rose-950/80 border border-rose-800/60 flex items-center justify-center text-rose-400">
-                  <PowerOff className="w-4 h-4" />
-                </div>
-                <div>
-                  <h2 className="text-base font-semibold text-stone-100">End Circle Early</h2>
-                  <p className="text-xs text-stone-400">Close this space for all members</p>
-                </div>
-              </div>
-              <button
-                type="button"
-                onClick={() => setIsEndModalOpen(false)}
-                className="p-1.5 rounded-lg text-stone-400 hover:text-stone-200 hover:bg-stone-800 transition-colors cursor-pointer"
-                aria-label="Close"
-              >
-                <X className="w-4 h-4" />
-              </button>
+            <div className="flex justify-center sm:hidden" aria-hidden="true">
+              <div className="w-9 h-1 rounded-full bg-black/[0.16]" />
             </div>
 
-            <div className="flex items-start gap-2.5 p-3 rounded-xl bg-rose-950/30 border border-rose-900/40 text-xs text-rose-300">
-              <AlertTriangle className="w-4 h-4 shrink-0 text-rose-400 mt-0.5" />
-              <p className="leading-relaxed">
-                Ending <strong>{circle.name}</strong> will immediately stop new messages for all participants. Existing message history will remain preserved for reference.
+            <div className="px-2 text-center space-y-1">
+              <h2 className="text-[18px] font-bold tracking-[-0.02em] text-neutral-900">
+                End {circle.name}?
+              </h2>
+              <p className="text-[13.5px] text-neutral-500">
+                No new messages can be sent once it ends.
               </p>
             </div>
 
-            <div className="flex items-center gap-3 pt-2">
-              <button
-                type="button"
-                onClick={() => setIsEndModalOpen(false)}
-                disabled={isActionPending}
-                className="flex-1 py-2.5 rounded-xl bg-stone-800 hover:bg-stone-700 text-stone-300 text-xs font-medium transition-colors cursor-pointer"
-              >
-                Cancel
-              </button>
+            <div className="space-y-2">
               <button
                 type="button"
                 onClick={executeEndCircle}
                 disabled={isActionPending}
-                className="flex-1 py-2.5 rounded-xl bg-rose-600 hover:bg-rose-500 text-white text-xs font-semibold transition-colors cursor-pointer flex items-center justify-center gap-1.5"
+                className="w-full h-12 rounded-full bg-[#FF3B30] hover:bg-[#E6352B] text-white text-[15.5px] font-semibold transition-colors cursor-pointer flex items-center justify-center gap-2"
               >
-                {isActionPending ? (
-                  <>
-                    <Loader2 className="w-3.5 h-3.5 animate-spin" />
-                    <span>Ending...</span>
-                  </>
-                ) : (
-                  <span>End Circle</span>
-                )}
+                {isActionPending && <Loader2 className="w-4 h-4 animate-spin" />}
+                <span>End Circle</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => setIsEndModalOpen(false)}
+                disabled={isActionPending}
+                className="w-full h-12 rounded-full bg-white ring-[0.5px] ring-black/[0.08] hover:bg-[#FAFAFC] text-neutral-900 text-[15.5px] font-medium transition-colors cursor-pointer"
+              >
+                Cancel
               </button>
             </div>
           </div>

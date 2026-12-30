@@ -3,11 +3,14 @@ import { ArrowUp, Paperclip, AlertCircle, X, Lock } from 'lucide-react';
 import { GroupLifecycleStatus, GroupMessageMedia } from '../../domains/groups/types';
 import { MediaAttachmentPreview } from '../conversations/MediaAttachmentPreview';
 import { validateMediaFile } from '../../domains/media/validation';
+import { ReplyTarget } from '../../domains/groups/replyFormat';
 
 interface GroupMessageComposerProps {
   groupId: string;
   isGroupActive: boolean;
   lifecycleStatus: GroupLifecycleStatus;
+  replyingTo?: ReplyTarget | null;
+  onCancelReply?: () => void;
   onSendMessage: (content: string, mediaAssetId?: string) => Promise<{ error: string | null }>;
   onUploadMedia: (file: File, options?: { allowRecipientSave?: boolean }) => Promise<{ data: GroupMessageMedia | null; error: string | null }>;
 }
@@ -17,6 +20,8 @@ const MAX_MESSAGE_LENGTH = 2000;
 export const GroupMessageComposer: React.FC<GroupMessageComposerProps> = ({
   isGroupActive,
   lifecycleStatus,
+  replyingTo = null,
+  onCancelReply,
   onSendMessage,
   onUploadMedia,
 }) => {
@@ -38,6 +43,13 @@ export const GroupMessageComposer: React.FC<GroupMessageComposerProps> = ({
       textareaRef.current.style.height = `${Math.max(newHeight, 38)}px`;
     }
   }, [content]);
+
+  // Auto-focus when entering reply mode
+  useEffect(() => {
+    if (replyingTo) {
+      textareaRef.current?.focus();
+    }
+  }, [replyingTo]);
 
   // Clean up object URL
   useEffect(() => {
@@ -186,6 +198,31 @@ export const GroupMessageComposer: React.FC<GroupMessageComposerProps> = ({
             className="p-1 text-rose-500 hover:text-rose-800 cursor-pointer"
           >
             <X className="w-3.5 h-3.5" />
+          </button>
+        </div>
+      )}
+
+      {/* Active Reply Banner */}
+      {replyingTo && (
+        <div
+          id="group-composer-reply-banner"
+          className="mb-2 pl-3 pr-2 py-2 rounded-[16px] bg-white ring-[0.5px] ring-black/[0.08] flex items-center justify-between gap-2 animate-in fade-in slide-in-from-bottom-1 duration-150"
+        >
+          <div className="min-w-0 flex-1 pl-2.5 border-l-2 border-[#007AFF]">
+            <p className="text-[12px] font-semibold text-[#007AFF] truncate">
+              Replying to {replyingTo.senderName}
+            </p>
+            <p className="text-[12.5px] text-neutral-500 truncate">
+              {replyingTo.preview}
+            </p>
+          </div>
+          <button
+            type="button"
+            onClick={onCancelReply}
+            aria-label="Cancel reply"
+            className="w-7 h-7 rounded-full hover:bg-black/[0.06] text-neutral-400 hover:text-neutral-700 flex items-center justify-center shrink-0 cursor-pointer transition-colors"
+          >
+            <X className="w-4 h-4" />
           </button>
         </div>
       )}

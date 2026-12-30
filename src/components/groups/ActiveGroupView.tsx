@@ -38,6 +38,7 @@ import {
   resyncGroupMessages,
 } from '../../domains/groups/realtime';
 import { onGroupEvent } from '../../domains/groups/events';
+import { ReplyTarget, encodeReplyMessage } from '../../domains/groups/replyFormat';
 
 interface ActiveGroupViewProps {
   group: GroupDetails;
@@ -79,6 +80,7 @@ export function ActiveGroupView({
 
   // Message stream states
   const [messages, setMessages] = useState<GroupMessage[]>([]);
+  const [replyingTo, setReplyingTo] = useState<ReplyTarget | null>(null);
   const [isLoadingMessages, setIsLoadingMessages] = useState<boolean>(true);
   const [isLoadingOlder, setIsLoadingOlder] = useState<boolean>(false);
   const [hasMoreOlder, setHasMoreOlder] = useState<boolean>(false);
@@ -329,9 +331,13 @@ export function ActiveGroupView({
 
   // 8. Send message handler
   const handleSendMessage = async (content: string, mediaAssetId?: string) => {
+    const finalContent = replyingTo
+      ? encodeReplyMessage(replyingTo, content)
+      : content;
+
     const res = await sendGroupMessage(
       group.id,
-      content,
+      finalContent,
       mediaAssetId ? 'media' : 'text',
       mediaAssetId
     );
@@ -339,6 +345,8 @@ export function ActiveGroupView({
     if (res.error) {
       return { error: res.error };
     }
+
+    setReplyingTo(null);
 
     if (res.data) {
       const authoritativeMsg: GroupMessage = res.data;
@@ -605,6 +613,7 @@ export function ActiveGroupView({
                 showSenderHeader={showSenderHeader}
                 onMediaSaved={handleMediaSaved}
                 onOpenProfile={setViewingProfileUserId}
+                onReply={isGroupActive ? setReplyingTo : undefined}
               />
             );
           })}
@@ -618,6 +627,8 @@ export function ActiveGroupView({
           groupId={group.id}
           isGroupActive={isGroupActive}
           lifecycleStatus={group.lifecycle_status}
+          replyingTo={replyingTo}
+          onCancelReply={() => setReplyingTo(null)}
           onSendMessage={handleSendMessage}
           onUploadMedia={handleUploadMedia}
         />

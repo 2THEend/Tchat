@@ -1,10 +1,16 @@
 import React, { useState, useRef, useEffect } from 'react';
-import { Copy, Check, Bookmark, Download } from 'lucide-react';
+import { createPortal } from 'react-dom';
+import { Copy, Check, Bookmark, Download, Reply } from 'lucide-react';
 import { GroupMessage, GroupMessageMedia } from '../../domains/groups/types';
 import { GroupMediaBubble } from './GroupMediaBubble';
 import { isMediaExpired } from '../../domains/media/validation';
 import { getSignedMediaUrl } from '../../domains/media/mediaService';
 import { saveGroupMediaAsset } from '../../domains/groups/groupsService';
+import {
+  ReplyTarget,
+  parseReplyMessage,
+  getReplyPreviewText,
+} from '../../domains/groups/replyFormat';
 
 interface GroupMessageBubbleProps {
   message: GroupMessage;
@@ -13,6 +19,7 @@ interface GroupMessageBubbleProps {
   showSenderHeader: boolean;
   onMediaSaved?: (updatedAsset: GroupMessageMedia) => void;
   onOpenProfile?: (userId: string) => void;
+  onReply?: (target: ReplyTarget) => void;
 }
 
 function formatTime(isoString: string): string {
@@ -37,6 +44,9 @@ function formatFullTimestamp(isoString: string): string {
   }
 }
 
+const SWIPE_TRIGGER_PX = 56;
+const SWIPE_MAX_PX = 72;
+
 export const GroupMessageBubble: React.FC<GroupMessageBubbleProps> = ({
   message,
   currentUserId,
@@ -44,15 +54,19 @@ export const GroupMessageBubble: React.FC<GroupMessageBubbleProps> = ({
   showSenderHeader,
   onMediaSaved,
   onOpenProfile,
+  onReply,
 }) => {
   const [isMenuOpen, setIsMenuOpen] = useState(false);
   const [isPressing, setIsPressing] = useState(false);
+  const [swipeX, setSwipeX] = useState(0);
   const [copied, setCopied] = useState(false);
   const [isSaving, setIsSaving] = useState(false);
   const [menuNotice, setMenuNotice] = useState<string | null>(null);
 
   const longPressTimerRef = useRef<number | null>(null);
   const startPosRef = useRef<{ x: number; y: number } | null>(null);
+  const swipeAxisRef = useRef<'none' | 'horizontal' | 'vertical'>('none');
+  const swipeXRef = useRef(0);
 
   const clearLongPress = () => {
     if (longPressTimerRef.current !== null) {
@@ -60,11 +74,22 @@ export const GroupMessageBubble: React.FC<GroupMessageBubbleProps> = ({
       longPressTimerRef.current = null;
     }
     setIsPressing(false);
+  };
+
+  const resetGesture = () => {
+    clearLongPress();
     startPosRef.current = null;
+    swipeAxisRef.current = 'none';
+    swipeXRef.current = 0;
+    setSwipeX(0);
   };
 
   useEffect(() => {
-    return () => clearLongPress();
+    return () => {
+      if (longPressTimerRef.current !== null) {
+        window.clearTimeout(longPressTimerRef.current);
+      }
+    };
   }, []);
 
   useEffect(() => {
@@ -80,7 +105,6 @@ export const GroupMessageBubble: React.FC<GroupMessageBubbleProps> = ({
   const timeFormatted = formatTime(message.created_at);
   const isSystem = message.message_type === 'system';
 
-  // 1. System messages
   if (isSystem) {
     return (
       <div
@@ -97,7 +121,10 @@ export const GroupMessageBubble: React.FC<GroupMessageBubbleProps> = ({
   const senderName = message.sender?.display_name || message.sender?.username || 'Member';
   const senderRole = message.sender?.role || 'member';
   const initials = (message.sender?.username || message.sender?.display_name || 'M').slice(0, 2);
-  const hasText = Boolean(message.content && message.content.trim().length > 0);
+
+  const parsedReply = parseReplyMessage(message.content || '');
+  const displayContent = parsedReply ? parsedReply.body : (message.content || '');
+  const hasText = Boolean(displayContent && displayContent.trim().length > 0);
   const hasActiveMedia = Boolean(
     message.media && !isMediaExpired(message.media.expires_at, message.media.is_saved)
   );
@@ -108,9 +135,26 @@ export const GroupMessageBubble: React.FC<GroupMessageBubbleProps> = ({
       !message.media.is_saved
   );
 
+  const triggerReply = () => {
+    if (!onReply) return;
+    onReply({
+      id: message.id,
+      senderName: isMine ? 'You' : senderName,
+      preview: getReplyPreviewText(message),
+    });
+    if (typeof navigator !== 'undefined' && 'vibrate' in navigator) {
+      try {
+        navigator.vibrate(10);
+      } catch {
+        // Ignore unsupported haptic
+      }
+    }
+  };
+
   const handlePointerDown = (e: React.PointerEvent) => {
     if (e.button !== undefined && e.button !== 0) return;
     startPosRef.current = { x: e.clientX, y: e.clientY };
+    swipeAxisRef.current = 'none';
     setIsPressing(true);
     longPressTimerRef.current = window.setTimeout(() => {
       setIsPressing(false);
@@ -129,17 +173,38 @@ export const GroupMessageBubble: React.FC<GroupMessageBubbleProps> = ({
 
   const handlePointerMove = (e: React.PointerEvent) => {
     if (!startPosRef.current) return;
-    const dx = Math.abs(e.clientX - startPosRef.current.x);
-    const dy = Math.abs(e.clientY - startPosRef.current.y);
-    if (dx > 10 || dy > 10) {
+    const dx = e.clientX - startPosRef.current.x;
+    const dy = e.clientY - startPosRef.current.y;
+
+    if (Math.abs(dx) > 10 || Math.abs(dy) > 10) {
       clearLongPress();
+    }
+
+    if (!onReply) return;
+
+    if (swipeAxisRef.current === 'none' && (Math.abs(dx) > 12 || Math.abs(dy) > 12)) {
+      swipeAxisRef.current = dx > 12 && Math.abs(dx) > Math.abs(dy) * 1.4 ? 'horizontal' : 'vertical';
+    }
+
+    if (swipeAxisRef.current === 'horizontal') {
+      const clamped = Math.max(0, Math.min(dx, SWIPE_MAX_PX));
+      swipeXRef.current = clamped;
+      setSwipeX(clamped);
+    }
+  };
+
+  const handlePointerUpOrCancel = () => {
+    const shouldReply = swipeAxisRef.current === 'horizontal' && swipeXRef.current >= SWIPE_TRIGGER_PX;
+    resetGesture();
+    if (shouldReply) {
+      triggerReply();
     }
   };
 
   const handleCopy = async () => {
     if (!hasText) return;
     try {
-      await navigator.clipboard.writeText(message.content);
+      await navigator.clipboard.writeText(displayContent);
       setCopied(true);
       setTimeout(() => {
         setIsMenuOpen(false);
@@ -190,14 +255,121 @@ export const GroupMessageBubble: React.FC<GroupMessageBubbleProps> = ({
     setIsMenuOpen(false);
   };
 
+  const swipeProgress = Math.min(1, swipeX / SWIPE_TRIGGER_PX);
+
+  const contextMenu =
+    isMenuOpen && typeof document !== 'undefined'
+      ? createPortal(
+          <div
+            className="fixed inset-0 z-[100] bg-black/25 backdrop-blur-[6px] flex items-center justify-center p-6 animate-in fade-in duration-100"
+            onClick={() => setIsMenuOpen(false)}
+          >
+            <div
+              className="w-full max-w-[260px] flex flex-col gap-2 animate-in zoom-in-95 duration-150"
+              onClick={(e) => e.stopPropagation()}
+            >
+              {/* Message preview header */}
+              <div className="px-3.5 py-2.5 rounded-[18px] bg-white/95 ring-[0.5px] ring-black/[0.08] shadow-lg">
+                <p className="text-[12px] font-semibold text-neutral-500">
+                  {isMine ? 'You' : senderName} · {formatFullTimestamp(message.created_at)}
+                </p>
+                {hasText && (
+                  <p className="text-[14px] text-neutral-900 mt-1 line-clamp-3 leading-snug">
+                    {displayContent}
+                  </p>
+                )}
+              </div>
+
+              {/* Action Menu */}
+              <div className="rounded-[18px] bg-white/95 ring-[0.5px] ring-black/[0.08] shadow-[0_12px_36px_rgba(0,0,0,0.16)] overflow-hidden divide-y divide-black/[0.06]">
+                {onReply && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setIsMenuOpen(false);
+                      triggerReply();
+                    }}
+                    className="w-full h-11 px-4 flex items-center justify-between text-[15px] text-neutral-900 hover:bg-black/[0.04] transition-colors cursor-pointer"
+                  >
+                    <span>Reply</span>
+                    <Reply className="w-4 h-4 text-neutral-500" />
+                  </button>
+                )}
+
+                {hasText && (
+                  <button
+                    type="button"
+                    onClick={handleCopy}
+                    className="w-full h-11 px-4 flex items-center justify-between text-[15px] text-neutral-900 hover:bg-black/[0.04] transition-colors cursor-pointer"
+                  >
+                    <span>{copied ? 'Copied' : 'Copy'}</span>
+                    {copied ? (
+                      <Check className="w-4 h-4 text-[#007AFF]" />
+                    ) : (
+                      <Copy className="w-4 h-4 text-neutral-500" />
+                    )}
+                  </button>
+                )}
+
+                {canSaveMedia && (
+                  <button
+                    type="button"
+                    onClick={handleSaveMedia}
+                    disabled={isSaving}
+                    className="w-full h-11 px-4 flex items-center justify-between text-[15px] text-neutral-900 hover:bg-black/[0.04] transition-colors cursor-pointer disabled:opacity-50"
+                  >
+                    <span>{isSaving ? 'Saving...' : 'Save to group'}</span>
+                    <Bookmark className="w-4 h-4 text-neutral-500" />
+                  </button>
+                )}
+
+                {hasActiveMedia && (
+                  <button
+                    type="button"
+                    onClick={handleDownloadMedia}
+                    className="w-full h-11 px-4 flex items-center justify-between text-[15px] text-neutral-900 hover:bg-black/[0.04] transition-colors cursor-pointer"
+                  >
+                    <span>Download</span>
+                    <Download className="w-4 h-4 text-neutral-500" />
+                  </button>
+                )}
+
+                {menuNotice && (
+                  <div className="px-4 py-2 text-[12.5px] text-[#007AFF] text-center bg-[#007AFF]/[0.05]">
+                    {menuNotice}
+                  </div>
+                )}
+              </div>
+            </div>
+          </div>,
+          document.body
+        )
+      : null;
+
   return (
     <>
       <div
         id={`group-message-${message.id}`}
-        className={`flex flex-col ${isMine ? 'items-end' : 'items-start'} ${
+        className={`relative flex flex-col ${isMine ? 'items-end' : 'items-start'} ${
           showSenderHeader ? 'mt-3' : 'mt-1'
         }`}
       >
+        {/* Sliding Reply Indicator while swiping right */}
+        {swipeX > 8 && (
+          <div
+            aria-hidden="true"
+            className="pointer-events-none absolute left-1 top-1/2 -translate-y-1/2 w-8 h-8 rounded-full flex items-center justify-center transition-colors"
+            style={{
+              opacity: swipeProgress,
+              transform: `translateY(-50%) scale(${0.7 + 0.3 * swipeProgress})`,
+              backgroundColor: swipeX >= SWIPE_TRIGGER_PX ? 'rgba(0,122,255,0.14)' : 'rgba(0,0,0,0.06)',
+              color: swipeX >= SWIPE_TRIGGER_PX ? '#007AFF' : '#6b7280',
+            }}
+          >
+            <Reply className="w-4 h-4 stroke-[2.2]" />
+          </div>
+        )}
+
         {/* Sender Header for Other Members */}
         {!isMine && showSenderHeader && (
           <button
@@ -245,27 +417,32 @@ export const GroupMessageBubble: React.FC<GroupMessageBubbleProps> = ({
           </button>
         )}
 
-        {/* Message Content Container (supports press-and-hold / right-click context menu) */}
+        {/* Message Content Container (supports swipe-to-reply + long-press/right-click menu) */}
         <div
-          className={`max-w-[85%] sm:max-w-[75%] flex flex-col transition-transform duration-150 ${
+          className={`max-w-[85%] sm:max-w-[75%] flex flex-col touch-pan-y ${
             isMine ? 'items-end' : 'items-start'
           } ${isPressing ? 'scale-[0.97]' : ''}`}
+          style={
+            swipeX > 0
+              ? { transform: `translateX(${swipeX}px)` }
+              : { transition: 'transform 160ms ease-out' }
+          }
           onPointerDown={handlePointerDown}
           onPointerMove={handlePointerMove}
-          onPointerUp={clearLongPress}
-          onPointerCancel={clearLongPress}
-          onPointerLeave={clearLongPress}
+          onPointerUp={handlePointerUpOrCancel}
+          onPointerCancel={resetGesture}
+          onPointerLeave={resetGesture}
           onContextMenu={(e) => {
             if (!hasText && !hasActiveMedia) return;
             e.preventDefault();
-            clearLongPress();
+            resetGesture();
             setMenuNotice(null);
             setCopied(false);
             setIsMenuOpen(true);
           }}
         >
           {message.media && (
-            <div className={hasText ? 'mb-1' : ''}>
+            <div className={hasText || parsedReply ? 'mb-1' : ''}>
               <GroupMediaBubble
                 media={message.media}
                 currentUserId={currentUserId}
@@ -276,7 +453,7 @@ export const GroupMessageBubble: React.FC<GroupMessageBubbleProps> = ({
             </div>
           )}
 
-          {hasText && (
+          {(hasText || parsedReply) && (
             <div
               className={`px-3.5 py-2 rounded-[20px] text-[15px] leading-[1.38] break-words select-none ${
                 isMine
@@ -284,7 +461,21 @@ export const GroupMessageBubble: React.FC<GroupMessageBubbleProps> = ({
                   : 'bg-white text-neutral-900 ring-[0.5px] ring-black/[0.07] rounded-bl-[6px] shadow-[0_1px_2px_rgba(0,0,0,0.03)]'
               }`}
             >
-              {message.content}
+              {parsedReply && (
+                <div
+                  className={`mb-1.5 pl-2.5 pr-2 py-1 rounded-[10px] border-l-2 text-[12.5px] leading-snug ${
+                    isMine
+                      ? 'bg-white/15 border-white/70 text-white/90'
+                      : 'bg-black/[0.04] border-[#007AFF] text-neutral-600'
+                  }`}
+                >
+                  <p className={`font-semibold text-[11.5px] truncate ${isMine ? 'text-white' : 'text-[#007AFF]'}`}>
+                    {parsedReply.senderName}
+                  </p>
+                  <p className="truncate opacity-90">{parsedReply.preview}</p>
+                </div>
+              )}
+              {hasText && <span>{displayContent}</span>}
             </div>
           )}
 
@@ -296,77 +487,7 @@ export const GroupMessageBubble: React.FC<GroupMessageBubbleProps> = ({
         </div>
       </div>
 
-      {/* Frosted iOS Long-Press Context Menu */}
-      {isMenuOpen && (
-        <div
-          className="fixed inset-0 z-50 bg-black/25 backdrop-blur-[6px] flex items-center justify-center p-6 animate-in fade-in duration-100"
-          onClick={() => setIsMenuOpen(false)}
-        >
-          <div
-            className="w-full max-w-[260px] flex flex-col gap-2 animate-in zoom-in-95 duration-150"
-            onClick={(e) => e.stopPropagation()}
-          >
-            {/* Subtle message preview header */}
-            <div className="px-3.5 py-2.5 rounded-[18px] bg-white/95 ring-[0.5px] ring-black/[0.08] shadow-lg">
-              <p className="text-[12px] font-semibold text-neutral-500">
-                {isMine ? 'You' : senderName} · {formatFullTimestamp(message.created_at)}
-              </p>
-              {hasText && (
-                <p className="text-[14px] text-neutral-900 mt-1 line-clamp-3 leading-snug">
-                  {message.content}
-                </p>
-              )}
-            </div>
-
-            {/* Action Menu */}
-            <div className="rounded-[18px] bg-white/95 ring-[0.5px] ring-black/[0.08] shadow-[0_12px_36px_rgba(0,0,0,0.16)] overflow-hidden divide-y divide-black/[0.06]">
-              {hasText && (
-                <button
-                  type="button"
-                  onClick={handleCopy}
-                  className="w-full h-11 px-4 flex items-center justify-between text-[15px] text-neutral-900 hover:bg-black/[0.04] transition-colors cursor-pointer"
-                >
-                  <span>{copied ? 'Copied' : 'Copy'}</span>
-                  {copied ? (
-                    <Check className="w-4 h-4 text-[#007AFF]" />
-                  ) : (
-                    <Copy className="w-4 h-4 text-neutral-500" />
-                  )}
-                </button>
-              )}
-
-              {canSaveMedia && (
-                <button
-                  type="button"
-                  onClick={handleSaveMedia}
-                  disabled={isSaving}
-                  className="w-full h-11 px-4 flex items-center justify-between text-[15px] text-neutral-900 hover:bg-black/[0.04] transition-colors cursor-pointer disabled:opacity-50"
-                >
-                  <span>{isSaving ? 'Saving...' : 'Save to group'}</span>
-                  <Bookmark className="w-4 h-4 text-neutral-500" />
-                </button>
-              )}
-
-              {hasActiveMedia && (
-                <button
-                  type="button"
-                  onClick={handleDownloadMedia}
-                  className="w-full h-11 px-4 flex items-center justify-between text-[15px] text-neutral-900 hover:bg-black/[0.04] transition-colors cursor-pointer"
-                >
-                  <span>Download</span>
-                  <Download className="w-4 h-4 text-neutral-500" />
-                </button>
-              )}
-
-              {menuNotice && (
-                <div className="px-4 py-2 text-[12.5px] text-[#007AFF] text-center bg-[#007AFF]/[0.05]">
-                  {menuNotice}
-                </div>
-              )}
-            </div>
-          </div>
-        </div>
-      )}
+      {contextMenu}
     </>
   );
 };

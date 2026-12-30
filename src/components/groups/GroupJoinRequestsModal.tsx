@@ -1,19 +1,10 @@
 import React, { useEffect, useState } from 'react';
-import { 
-  X, 
-  Inbox, 
-  Check, 
-  X as XIcon, 
-  Loader2, 
-  HelpCircle,
-  Clock,
-  User as UserIcon 
-} from 'lucide-react';
+import { X, Loader2, Inbox } from 'lucide-react';
 import { TchatGroupJoinRequest } from '../../domains/groups/types';
-import { 
-  getGroupJoinRequests, 
-  approveGroupJoinRequest, 
-  declineGroupJoinRequest 
+import {
+  getGroupJoinRequests,
+  approveGroupJoinRequest,
+  declineGroupJoinRequest,
 } from '../../domains/groups/groupsService';
 import { formatGroupError } from '../../domains/groups/validation';
 
@@ -56,11 +47,20 @@ export function GroupJoinRequestsModal({
     fetchRequests();
   }, [groupId, isOpen]);
 
+  useEffect(() => {
+    if (!isOpen) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') onClose();
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [isOpen, onClose]);
+
   if (!isOpen) return null;
 
   const handleApprove = async (requestId: string) => {
     if (!requestId) {
-      setActionError('Invalid join request identifier.');
+      setActionError('Invalid request.');
       return;
     }
 
@@ -80,7 +80,7 @@ export function GroupJoinRequestsModal({
 
   const handleDecline = async (requestId: string) => {
     if (!requestId) {
-      setActionError('Invalid join request identifier.');
+      setActionError('Invalid request.');
       return;
     }
 
@@ -99,51 +99,51 @@ export function GroupJoinRequestsModal({
   };
 
   return (
-    <div 
+    <div
       id="group-join-requests-modal-backdrop"
-      className="fixed inset-0 z-50 bg-black/80 backdrop-blur-sm flex items-end sm:items-center justify-center p-0 sm:p-4 animate-in fade-in duration-200"
+      className="fixed inset-0 z-50 bg-black/35 backdrop-blur-[2px] flex items-end sm:items-center justify-center p-0 sm:p-4 animate-in fade-in duration-150"
       onClick={onClose}
     >
-      <div 
+      <div
         id="group-join-requests-modal-container"
-        className="w-full max-w-md bg-stone-950 border border-stone-800/80 rounded-t-3xl sm:rounded-3xl max-h-[85vh] flex flex-col overflow-hidden text-stone-100 shadow-2xl shadow-black animate-in slide-in-from-bottom-4 sm:slide-in-from-bottom-0 duration-200"
+        className="w-full max-w-md bg-[#F2F2F5] rounded-t-[28px] sm:rounded-[28px] max-h-[82vh] flex flex-col overflow-hidden text-neutral-900 shadow-[0_12px_40px_rgba(0,0,0,0.18)] animate-in slide-in-from-bottom-4 sm:slide-in-from-bottom-0 duration-200"
         onClick={(e) => e.stopPropagation()}
       >
+        {/* Grab Handle */}
+        <div className="flex justify-center pt-2.5 pb-1 shrink-0 sm:hidden" aria-hidden="true">
+          <div className="w-9 h-1 rounded-full bg-black/[0.16]" />
+        </div>
+
         {/* Header */}
-        <header className="px-5 py-4 border-b border-stone-900/80 flex items-center justify-between bg-stone-950/90 backdrop-blur-md">
-          <div className="flex items-center gap-2 min-w-0">
-            <div className="w-8 h-8 rounded-xl bg-amber-950/60 border border-amber-800/60 flex items-center justify-center text-amber-300 shrink-0">
-              <Inbox className="w-4 h-4" />
-            </div>
-            <div className="min-w-0">
-              <h2 className="text-sm font-semibold text-stone-100 truncate">
-                Join Requests
-              </h2>
-              <p className="text-[11px] text-stone-400">
-                {groupName} • {requests.length} pending
-              </p>
-            </div>
+        <header className="px-5 pt-3 pb-3 flex items-center justify-between gap-3 shrink-0">
+          <div className="min-w-0">
+            <h2 className="text-[18px] font-bold tracking-[-0.02em] text-neutral-900 truncate">
+              Join Requests
+            </h2>
+            <p className="text-[12.5px] text-neutral-500 truncate tabular-nums">
+              {groupName} · {requests.length} pending
+            </p>
           </div>
 
           <button
             id="btn-close-requests-modal"
             type="button"
             onClick={onClose}
-            className="p-1.5 rounded-xl hover:bg-stone-900 text-stone-400 hover:text-stone-200 transition-colors cursor-pointer"
+            className="w-8 h-8 rounded-full bg-black/[0.06] hover:bg-black/[0.1] flex items-center justify-center text-neutral-600 transition-colors cursor-pointer shrink-0 active:scale-95"
             aria-label="Close join requests"
           >
-            <X className="w-4 h-4" />
+            <X className="w-4 h-4 stroke-[2.2]" />
           </button>
         </header>
 
         {/* Action Error Banner */}
         {actionError && (
-          <div className="mx-5 mt-4 p-3 rounded-xl bg-rose-950/50 border border-rose-800/60 text-xs text-rose-300 flex items-center justify-between gap-2">
+          <div className="mx-4 mb-2 px-3.5 py-2.5 rounded-[16px] bg-rose-50 text-[13px] text-rose-700 flex items-center justify-between gap-2 shrink-0">
             <span>{actionError}</span>
             <button
               type="button"
               onClick={() => setActionError(null)}
-              className="text-rose-400 hover:text-rose-200 cursor-pointer text-[10px]"
+              className="text-rose-500 hover:text-rose-800 cursor-pointer text-[12px] font-medium shrink-0"
             >
               Dismiss
             </button>
@@ -151,25 +151,27 @@ export function GroupJoinRequestsModal({
         )}
 
         {/* Content */}
-        <div className="flex-1 overflow-y-auto p-5 space-y-3">
+        <div className="flex-1 overflow-y-auto px-4 pb-[max(1.5rem,env(safe-area-inset-bottom,0px))]">
           {isLoading ? (
-            <div className="py-12 flex flex-col items-center justify-center gap-2 text-stone-400">
-              <Loader2 className="w-6 h-6 animate-spin text-stone-300" />
-              <span className="text-xs">Loading pending requests...</span>
+            <div className="py-12 flex flex-col items-center justify-center gap-2 text-neutral-500">
+              <Loader2 className="w-5 h-5 animate-spin text-neutral-400" />
+              <span className="text-[13.5px]">Loading requests...</span>
             </div>
           ) : error ? (
-            <div className="p-4 rounded-2xl bg-rose-950/30 border border-rose-800/50 text-xs text-rose-300 space-y-1">
+            <div className="p-4 rounded-[20px] bg-rose-50 text-[13.5px] text-rose-700 space-y-1">
               <p className="font-semibold">Unable to load requests</p>
-              <p className="text-[11px] text-rose-400/90">{error}</p>
+              <p className="text-[12.5px] text-rose-600">{error}</p>
             </div>
           ) : requests.length === 0 ? (
-            <div className="py-12 flex flex-col items-center justify-center gap-2 text-center text-stone-400">
-              <div className="w-10 h-10 rounded-2xl bg-stone-900 border border-stone-800 flex items-center justify-center text-stone-500">
-                <Inbox className="w-5 h-5" />
+            <div className="py-10 px-4 flex flex-col items-center justify-center text-center">
+              <div className="w-11 h-11 rounded-[15px] bg-white ring-[0.5px] ring-black/[0.07] shadow-sm flex items-center justify-center text-neutral-400 mb-3">
+                <Inbox className="w-5 h-5 stroke-[1.8]" />
               </div>
-              <p className="text-xs font-medium text-stone-300">No pending join requests</p>
-              <p className="text-[11px] text-stone-400">
-                New applicants will appear here for review.
+              <p className="text-[15.5px] font-semibold text-neutral-900 mb-1">
+                All caught up
+              </p>
+              <p className="text-[13.5px] text-neutral-500">
+                No pending join requests.
               </p>
             </div>
           ) : (
@@ -177,80 +179,66 @@ export function GroupJoinRequestsModal({
               {requests.map((req) => {
                 const reqId = req.id || req.request_id || '';
                 const isBusy = processingId === reqId;
+                const displayName = req.display_name || req.username || 'Member';
+                const initials = (req.username || req.display_name || 'M').slice(0, 2);
                 const createdFormatted = new Date(req.created_at).toLocaleDateString(undefined, {
                   month: 'short',
                   day: 'numeric',
-                  hour: 'numeric',
-                  minute: '2-digit',
                 });
 
                 return (
                   <div
                     key={reqId}
                     id={`request-item-${reqId}`}
-                    className="p-4 rounded-2xl bg-stone-900/50 border border-stone-800/70 space-y-3 hover:bg-stone-900/70 transition-colors"
+                    className="p-4 rounded-[22px] ios-tile space-y-3"
                   >
-                    {/* Requester Identity */}
                     <div className="flex items-center justify-between gap-3">
-                      <div className="flex items-center gap-2.5 min-w-0">
+                      <div className="flex items-center gap-3 min-w-0">
                         {req.avatar_url ? (
                           <img
                             src={req.avatar_url}
-                            alt={req.display_name || req.username || 'Applicant'}
-                            className="w-9 h-9 rounded-xl object-cover border border-stone-700/60 shrink-0"
+                            alt={displayName}
+                            referrerPolicy="no-referrer"
+                            className="w-10 h-10 rounded-full object-cover ring-[0.5px] ring-black/[0.08] shrink-0"
                           />
                         ) : (
-                          <div className="w-9 h-9 rounded-xl bg-stone-800 border border-stone-700/60 flex items-center justify-center text-stone-400 shrink-0">
-                            <UserIcon className="w-4 h-4" />
+                          <div className="w-10 h-10 rounded-full bg-black/[0.06] flex items-center justify-center text-[13px] font-semibold uppercase text-neutral-600 shrink-0">
+                            {initials}
                           </div>
                         )}
 
                         <div className="min-w-0">
-                          <p className="text-xs font-semibold text-stone-200 truncate">
-                            {req.display_name || req.username || 'Applicant'}
+                          <p className="text-[15px] font-semibold text-neutral-900 truncate">
+                            {displayName}
                           </p>
                           {req.username && (
-                            <p className="text-[11px] text-stone-400 font-mono truncate">
+                            <p className="text-[12.5px] text-neutral-500 truncate">
                               @{req.username}
                             </p>
                           )}
                         </div>
                       </div>
 
-                      <span className="text-[10px] text-stone-400 font-mono shrink-0 flex items-center gap-1">
-                        <Clock className="w-3 h-3 text-stone-400" />
-                        <span>{createdFormatted}</span>
+                      <span className="text-[11.5px] text-neutral-400 shrink-0 tabular-nums">
+                        {createdFormatted}
                       </span>
                     </div>
 
-                    {/* Question Answer (if present) */}
                     {req.question_answer && (
-                      <div className="p-2.5 rounded-xl bg-stone-950/60 border border-stone-800/80 space-y-1">
-                        <span className="text-[10px] text-amber-400 font-medium uppercase tracking-wide flex items-center gap-1">
-                          <HelpCircle className="w-3 h-3" />
-                          <span>Submitted Answer</span>
-                        </span>
-                        <p className="text-xs text-stone-200 italic leading-relaxed">
-                          "{req.question_answer}"
-                        </p>
-                      </div>
+                      <p className="text-[13.5px] text-neutral-700 bg-black/[0.04] px-3.5 py-2.5 rounded-[14px] leading-relaxed">
+                        {req.question_answer}
+                      </p>
                     )}
 
-                    {/* Action Controls */}
-                    <div className="flex items-center justify-end gap-2 pt-1 border-t border-stone-800/50">
+                    <div className="flex items-center gap-2 pt-0.5">
                       <button
                         id={`btn-decline-request-${reqId}`}
                         type="button"
                         disabled={isBusy}
                         onClick={() => handleDecline(reqId)}
-                        className="px-3 py-1.5 rounded-xl bg-stone-900 hover:bg-stone-800 text-stone-300 hover:text-rose-300 text-xs font-medium transition-colors cursor-pointer disabled:opacity-50 flex items-center gap-1"
+                        className="flex-1 h-10 rounded-full bg-black/[0.06] hover:bg-black/[0.1] text-neutral-800 text-[14px] font-semibold transition-colors cursor-pointer disabled:opacity-50"
                       >
-                        {isBusy ? (
-                          <Loader2 className="w-3.5 h-3.5 animate-spin" />
-                        ) : (
-                          <XIcon className="w-3.5 h-3.5" />
-                        )}
-                        <span>Decline</span>
+                        Decline
                       </button>
 
                       <button
@@ -258,13 +246,9 @@ export function GroupJoinRequestsModal({
                         type="button"
                         disabled={isBusy}
                         onClick={() => handleApprove(reqId)}
-                        className="px-3.5 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-semibold tracking-tight transition-colors cursor-pointer disabled:opacity-50 flex items-center gap-1 shadow-sm shadow-emerald-950"
+                        className="flex-1 h-10 rounded-full bg-[#007AFF] hover:bg-[#006DE6] text-white text-[14px] font-semibold transition-colors cursor-pointer disabled:opacity-50 flex items-center justify-center gap-1.5"
                       >
-                        {isBusy ? (
-                          <Loader2 className="w-3.5 h-3.5 animate-spin" />
-                        ) : (
-                          <Check className="w-3.5 h-3.5" />
-                        )}
+                        {isBusy && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
                         <span>Approve</span>
                       </button>
                     </div>
@@ -274,18 +258,6 @@ export function GroupJoinRequestsModal({
             </div>
           )}
         </div>
-
-        {/* Footer */}
-        <footer className="p-4 border-t border-stone-900/80 bg-stone-950/80">
-          <button
-            id="btn-dismiss-requests-modal"
-            type="button"
-            onClick={onClose}
-            className="w-full py-2.5 rounded-xl bg-stone-900 hover:bg-stone-800 text-stone-300 hover:text-stone-100 text-xs font-medium transition-colors cursor-pointer text-center"
-          >
-            Close
-          </button>
-        </footer>
       </div>
     </div>
   );

@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { X, Users, Loader2, User as UserIcon } from 'lucide-react';
+import { X, Loader2 } from 'lucide-react';
 import { CircleMember } from '../../domains/groups/types';
 import { listCircleMembers } from '../../domains/groups/circlesService';
 
@@ -41,77 +41,108 @@ export function CircleMembersModal({
     };
   }, [circleId, isOpen]);
 
+  useEffect(() => {
+    if (!isOpen) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') onClose();
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [isOpen, onClose]);
+
   if (!isOpen) return null;
 
   return (
-    <div 
+    <div
       id="circle-members-modal-overlay"
-      className="fixed inset-0 z-50 bg-stone-950/80 backdrop-blur-sm flex items-end sm:items-center justify-center p-0 sm:p-4 animate-in fade-in duration-200"
+      className="fixed inset-0 z-50 bg-black/35 backdrop-blur-[2px] flex items-end sm:items-center justify-center p-0 sm:p-4 animate-in fade-in duration-150"
+      onClick={onClose}
     >
-      <div 
+      <div
         id="circle-members-modal-container"
-        className="w-full sm:max-w-md bg-stone-900 border-t sm:border border-stone-800 rounded-t-3xl sm:rounded-2xl p-6 shadow-2xl space-y-4 max-h-[80vh] flex flex-col animate-in slide-in-from-bottom duration-200"
+        className="w-full sm:max-w-md bg-[#F2F2F5] rounded-t-[28px] sm:rounded-[28px] max-h-[80vh] flex flex-col overflow-hidden text-neutral-900 shadow-[0_12px_40px_rgba(0,0,0,0.18)] animate-in slide-in-from-bottom-4 sm:slide-in-from-bottom-0 duration-200"
+        onClick={(e) => e.stopPropagation()}
       >
-        <div className="flex items-center justify-between shrink-0">
-          <div className="flex items-center gap-2">
-            <Users className="w-4 h-4 text-amber-400" />
-            <h2 className="text-sm font-semibold text-stone-100">
-              Members in {circleName}
+        {/* Grab Handle */}
+        <div className="flex justify-center pt-2.5 pb-1 shrink-0 sm:hidden" aria-hidden="true">
+          <div className="w-9 h-1 rounded-full bg-black/[0.16]" />
+        </div>
+
+        {/* Header */}
+        <header className="px-5 pt-3 pb-3 flex items-center justify-between gap-3 shrink-0">
+          <div className="min-w-0">
+            <h2 className="text-[18px] font-bold tracking-[-0.02em] text-neutral-900 truncate">
+              Members
             </h2>
+            <p className="text-[12.5px] text-neutral-500 truncate tabular-nums">
+              {circleName} · {members.length}
+            </p>
           </div>
           <button
             type="button"
             onClick={onClose}
-            className="p-1.5 rounded-lg text-stone-400 hover:text-stone-200 hover:bg-stone-800 transition-colors cursor-pointer"
+            className="w-8 h-8 rounded-full bg-black/[0.06] hover:bg-black/[0.1] flex items-center justify-center text-neutral-600 transition-colors cursor-pointer shrink-0 active:scale-95"
             aria-label="Close"
           >
-            <X className="w-4 h-4" />
+            <X className="w-4 h-4 stroke-[2.2]" />
           </button>
-        </div>
+        </header>
 
-        <div className="flex-1 overflow-y-auto space-y-2 pr-1">
+        <div className="flex-1 overflow-y-auto px-4 pb-[max(1.5rem,env(safe-area-inset-bottom,0px))]">
           {isLoading ? (
-            <div className="flex items-center justify-center py-8 text-stone-500 gap-2">
-              <Loader2 className="w-4 h-4 animate-spin" />
-              <span className="text-xs">Loading members...</span>
+            <div className="flex flex-col items-center justify-center py-10 text-neutral-500 gap-2">
+              <Loader2 className="w-5 h-5 animate-spin text-neutral-400" />
+              <span className="text-[13.5px]">Loading members...</span>
             </div>
           ) : error ? (
-            <div className="p-3 rounded-xl bg-rose-950/30 text-rose-300 text-xs">
+            <div className="p-4 rounded-[20px] bg-rose-50 text-rose-700 text-[13px]">
               {error}
             </div>
           ) : members.length === 0 ? (
-            <p className="text-xs text-stone-500 text-center py-6">No members in this circle yet.</p>
+            <p className="text-[13.5px] text-neutral-500 text-center py-10">
+              No members yet.
+            </p>
           ) : (
-            members.map((m) => (
-              <button 
-                key={m.user_id}
-                type="button"
-                onClick={() => onOpenProfile?.(m.user_id)}
-                className="w-full flex items-center gap-3 p-2.5 rounded-xl bg-stone-950/60 hover:bg-stone-950 border border-stone-800/80 text-left transition-colors cursor-pointer"
-                title={`View ${m.display_name}'s profile`}
-              >
-                <div className="w-8 h-8 rounded-full bg-stone-800 border border-stone-700 overflow-hidden flex items-center justify-center shrink-0">
-                  {m.avatar_url ? (
-                    <img 
-                      src={m.avatar_url} 
-                      alt={m.display_name} 
-                      className="w-full h-full object-cover"
-                      referrerPolicy="no-referrer"
-                    />
-                  ) : (
-                    <UserIcon className="w-4 h-4 text-stone-400" />
-                  )}
-                </div>
-                <div className="min-w-0 flex-1">
-                  <div className="text-xs font-semibold text-stone-200 truncate">
-                    {m.display_name}
-                  </div>
-                  <div className="text-[10px] text-stone-500 truncate">
-                    @{m.username}
-                  </div>
-                </div>
-              </button>
-            ))
+            <div className="rounded-[22px] ios-tile overflow-hidden divide-y divide-black/[0.06]">
+              {members.map((m) => {
+                const displayName = m.display_name || m.username || 'Member';
+                const initials = (m.username || m.display_name || 'M').slice(0, 2);
+
+                return (
+                  <button
+                    key={m.user_id}
+                    type="button"
+                    onClick={() => onOpenProfile?.(m.user_id)}
+                    className="w-full flex items-center gap-3 px-4 py-3 text-left hover:bg-black/[0.02] transition-colors cursor-pointer"
+                  >
+                    <div className="w-10 h-10 rounded-full bg-black/[0.06] overflow-hidden flex items-center justify-center shrink-0 ring-[0.5px] ring-black/[0.08]">
+                      {m.avatar_url ? (
+                        <img
+                          src={m.avatar_url}
+                          alt={displayName}
+                          className="w-full h-full object-cover"
+                          referrerPolicy="no-referrer"
+                        />
+                      ) : (
+                        <span className="text-[13px] font-semibold uppercase text-neutral-600">
+                          {initials}
+                        </span>
+                      )}
+                    </div>
+                    <div className="min-w-0 flex-1">
+                      <div className="text-[15px] font-semibold text-neutral-900 truncate">
+                        {displayName}
+                      </div>
+                      {m.username && (
+                        <div className="text-[12.5px] text-neutral-500 truncate">
+                          @{m.username}
+                        </div>
+                      )}
+                    </div>
+                  </button>
+                );
+              })}
+            </div>
           )}
         </div>
       </div>

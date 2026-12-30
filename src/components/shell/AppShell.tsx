@@ -660,9 +660,7 @@ export function AppShell() {
     !schemaPending &&
     !(account && (account.status === 'suspended' || account.status === 'deactivated')) &&
     Boolean(profile) &&
-    !activeConversation &&
-    !isCreatingGroup &&
-    !viewingGroup;
+    !activeConversation;
 
   useEffect(() => {
     const color = isLightChromeActive ? '#F2F2F5' : '#0c0a09';
@@ -919,7 +917,9 @@ export function AppShell() {
     isViewingConnections ||
     isViewingSettings ||
     Boolean(selectedGroupId) ||
-    Boolean(activeGroupSpace);
+    Boolean(activeGroupSpace) ||
+    isCreatingGroup ||
+    Boolean(viewingGroup);
 
   const handleStartCreateGroup = () => {
     setIsViewingConnections(false);
