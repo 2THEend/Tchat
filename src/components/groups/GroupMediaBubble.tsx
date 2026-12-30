@@ -1,25 +1,23 @@
 import React, { useState, useEffect } from 'react';
-import { 
-  Camera, 
-  Video, 
-  Mic, 
-  FileText, 
-  Clock, 
-  Bookmark, 
-  BookmarkCheck, 
-  MoreVertical, 
+import {
+  Mic,
+  FileText,
+  Clock,
+  Bookmark,
+  BookmarkCheck,
+  MoreVertical,
   Download,
-  Lock, 
-  Info, 
+  Lock,
+  Info,
   X,
   Maximize2,
-  RotateCw
+  RotateCw,
 } from 'lucide-react';
 import { GroupMessageMedia } from '../../domains/groups/types';
-import { 
-  isMediaExpired, 
-  formatMediaTimeRemaining, 
-  formatFileSize 
+import {
+  isMediaExpired,
+  formatMediaTimeRemaining,
+  formatFileSize,
 } from '../../domains/media/validation';
 import { getSignedMediaUrl } from '../../domains/media/mediaService';
 import { saveGroupMediaAsset } from '../../domains/groups/groupsService';
@@ -37,7 +35,6 @@ export const GroupMediaBubble: React.FC<GroupMediaBubbleProps> = ({
   media,
   currentUserId,
   groupId,
-  isMine,
   context = 'group',
   onMediaSaved,
 }) => {
@@ -59,10 +56,9 @@ export const GroupMediaBubble: React.FC<GroupMediaBubbleProps> = ({
 
   const isCircle = context === 'circle';
   const saveLabel = isCircle ? 'Save Media' : 'Save to group';
-  const infoTitle = isCircle ? 'Ephemeral Circle Media' : 'Ephemeral Group Media';
+  const infoTitle = isCircle ? 'Circle Media' : 'Group Media';
   const savedToast = isCircle ? 'Saved to circle' : 'Saved to group';
 
-  // Retrieve temporary signed URL from Supabase Storage
   useEffect(() => {
     let isCancelled = false;
 
@@ -120,19 +116,19 @@ export const GroupMediaBubble: React.FC<GroupMediaBubbleProps> = ({
   // 1. Expired state representation
   if (isExpired) {
     return (
-      <div 
+      <div
         id={`group-media-expired-${assetState.id}`}
-        className="px-3.5 py-3 rounded-2xl bg-stone-900/60 border border-stone-800/80 flex items-center gap-3 text-stone-500 max-w-sm select-none"
+        className="px-3.5 py-2.5 rounded-2xl ios-tile flex items-center gap-3 text-neutral-500 max-w-sm select-none"
       >
-        <div className="w-8 h-8 rounded-xl bg-stone-900 border border-stone-800 flex items-center justify-center shrink-0">
-          <Clock className="w-4 h-4 text-stone-500" />
+        <div className="w-8 h-8 rounded-full bg-black/[0.05] flex items-center justify-center shrink-0">
+          <Clock className="w-4 h-4 text-neutral-400" />
         </div>
         <div className="min-w-0 flex-1">
-          <p className="text-xs font-medium text-stone-400">
-            [Expired Media]
+          <p className="text-[13px] font-medium text-neutral-700">
+            Media expired
           </p>
-          <p className="text-[11px] text-stone-500 truncate">
-            {isCircle ? 'Ephemeral circle media expires after 24 hours' : 'Ephemeral group media expires after 24 hours'}
+          <p className="text-[11.5px] text-neutral-400 truncate">
+            Expires after 24 hours
           </p>
         </div>
       </div>
@@ -142,41 +138,37 @@ export const GroupMediaBubble: React.FC<GroupMediaBubbleProps> = ({
   // 2. Active Unexpired State
   return (
     <>
-      <div 
+      <div
         id={`group-media-asset-${assetState.id}`}
-        className={`relative group rounded-2xl border transition-all ${
-          isMine 
-            ? 'bg-stone-900/90 border-stone-800/90' 
-            : 'bg-stone-900 border-stone-800/80'
-        }`}
+        className="relative group rounded-[20px] ios-tile transition-all"
       >
         {/* Media Content Display */}
-        <div className="relative rounded-t-2xl overflow-hidden max-w-xs sm:max-w-sm">
+        <div className="relative rounded-t-[20px] overflow-hidden max-w-xs sm:max-w-sm">
           {isLoadingUrl ? (
-            <div className="w-64 h-44 bg-stone-950 flex flex-col items-center justify-center gap-2">
-              <div className="w-5 h-5 border-2 border-stone-700 border-t-stone-300 rounded-full animate-spin" />
-              <span className="text-[11px] text-stone-500">Loading ephemeral media...</span>
+            <div className="w-64 h-44 bg-neutral-100 flex flex-col items-center justify-center gap-2">
+              <div className="w-5 h-5 border-2 border-neutral-300 border-t-neutral-600 rounded-full animate-spin" />
+              <span className="text-[12px] text-neutral-500">Loading media...</span>
             </div>
           ) : signedUrl && assetState.media_type === 'image' ? (
-            <div 
-              className="relative cursor-pointer overflow-hidden bg-stone-950 flex items-center justify-center"
+            <div
+              className="relative cursor-pointer overflow-hidden bg-neutral-100 flex items-center justify-center"
               onClick={() => setIsModalOpen(true)}
             >
               <img
                 src={signedUrl}
                 alt={assetState.original_filename || (isCircle ? 'Circle photo' : 'Group photo')}
-                className="max-h-72 w-auto object-contain rounded-t-2xl select-none"
+                className="max-h-72 w-auto object-contain rounded-t-[20px] select-none"
                 referrerPolicy="no-referrer"
                 loading="lazy"
               />
               <div className="absolute inset-0 bg-black/0 hover:bg-black/10 transition-colors flex items-center justify-center opacity-0 hover:opacity-100">
-                <span className="p-2 rounded-full bg-stone-900/80 text-stone-200 border border-stone-700/60 shadow-lg">
+                <span className="p-2 rounded-full bg-black/60 text-white backdrop-blur-md shadow-lg">
                   <Maximize2 className="w-4 h-4" />
                 </span>
               </div>
             </div>
           ) : assetState.media_type === 'video' ? (
-            <div className="w-64 sm:w-72 rounded-t-2xl overflow-hidden bg-stone-950 relative group/video">
+            <div className="w-64 sm:w-72 rounded-t-[20px] overflow-hidden bg-black relative group/video">
               {signedUrl ? (
                 <div className="relative">
                   <video
@@ -189,7 +181,7 @@ export const GroupMediaBubble: React.FC<GroupMediaBubbleProps> = ({
                   <button
                     type="button"
                     onClick={() => setIsModalOpen(true)}
-                    className="absolute top-2 right-2 p-1.5 rounded-lg bg-stone-900/80 hover:bg-stone-800 text-stone-200 backdrop-blur-sm opacity-80 group-hover/video:opacity-100 transition-opacity cursor-pointer"
+                    className="absolute top-2 right-2 p-1.5 rounded-full bg-black/60 hover:bg-black/80 text-white backdrop-blur-sm opacity-80 group-hover/video:opacity-100 transition-opacity cursor-pointer"
                     title="Open full view"
                     aria-label="Open video in full view"
                   >
@@ -197,36 +189,36 @@ export const GroupMediaBubble: React.FC<GroupMediaBubbleProps> = ({
                   </button>
                 </div>
               ) : (
-                <div className="w-full h-36 flex items-center justify-center bg-stone-900 text-stone-500 text-xs">
+                <div className="w-full h-36 flex items-center justify-center bg-neutral-100 text-neutral-500 text-xs">
                   Loading video...
                 </div>
               )}
             </div>
           ) : assetState.media_type === 'audio' ? (
-            <div className="w-64 p-3 rounded-t-2xl bg-stone-950">
+            <div className="w-64 p-3 rounded-t-[20px] bg-white">
               <div className="flex items-center gap-2 mb-2">
-                <Mic className="w-4 h-4 text-stone-400" />
-                <span className="text-xs text-stone-300 truncate font-medium">
+                <Mic className="w-4 h-4 text-neutral-500" />
+                <span className="text-[13px] text-neutral-800 truncate font-medium">
                   {assetState.original_filename || 'Audio Message'}
                 </span>
               </div>
               {signedUrl ? (
                 <audio src={signedUrl} controls className="w-full h-8" />
               ) : (
-                <div className="text-[11px] text-stone-500">Loading audio...</div>
+                <div className="text-[11.5px] text-neutral-400">Loading audio...</div>
               )}
             </div>
           ) : (
-            <div className="w-64 p-3 rounded-t-2xl flex items-center gap-3 bg-stone-950">
-              <div className="w-8 h-8 rounded-lg bg-stone-900 border border-stone-800 flex items-center justify-center text-stone-300 shrink-0">
+            <div className="w-64 p-3 rounded-t-[20px] flex items-center gap-3 bg-white">
+              <div className="w-9 h-9 rounded-xl bg-black/[0.05] flex items-center justify-center text-neutral-600 shrink-0">
                 <FileText className="w-4 h-4" />
               </div>
               <div className="min-w-0 flex-1">
-                <p className="text-xs font-medium text-stone-200 truncate">
+                <p className="text-[13px] font-medium text-neutral-900 truncate">
                   {assetState.original_filename || 'Attachment'}
                 </p>
                 {assetState.file_size_bytes && (
-                  <p className="text-[10px] text-stone-500">
+                  <p className="text-[11px] text-neutral-500">
                     {formatFileSize(assetState.file_size_bytes)}
                   </p>
                 )}
@@ -237,7 +229,7 @@ export const GroupMediaBubble: React.FC<GroupMediaBubbleProps> = ({
                   download={assetState.original_filename || 'download'}
                   target="_blank"
                   rel="noopener noreferrer"
-                  className="p-1.5 rounded-lg bg-stone-800 hover:bg-stone-700 text-stone-300 transition-colors"
+                  className="p-2 rounded-full bg-black/[0.05] hover:bg-black/[0.1] text-neutral-700 transition-colors"
                   title="Download file"
                   aria-label="Download attachment"
                 >
@@ -248,38 +240,38 @@ export const GroupMediaBubble: React.FC<GroupMediaBubbleProps> = ({
           )}
         </div>
 
-        {/* Ephemeral Metadata Footer */}
-        <div className="px-3 py-1.5 flex items-center justify-between gap-2 text-[10px] text-stone-400 bg-stone-950/60 rounded-b-2xl border-t border-stone-800/50">
+        {/* Metadata Footer */}
+        <div className="px-3 py-1.5 flex items-center justify-between gap-2 text-[11px] text-neutral-500 bg-black/[0.025] rounded-b-[20px] border-t border-black/[0.05]">
           <div className="flex items-center gap-1.5 min-w-0">
             {assetState.is_saved ? (
-              <span className="inline-flex items-center gap-1 text-emerald-400 font-medium">
+              <span className="inline-flex items-center gap-1 text-[#007AFF] font-medium">
                 <BookmarkCheck className="w-3 h-3" />
                 <span>Saved</span>
               </span>
             ) : (
-              <span className="inline-flex items-center gap-1 text-stone-400" title="Expires 24 hours after upload">
-                <Clock className="w-3 h-3 text-stone-500" />
+              <span className="inline-flex items-center gap-1 text-neutral-500 tabular-nums" title="Expires 24 hours after upload">
+                <Clock className="w-3 h-3 text-neutral-400" />
                 <span>{formatMediaTimeRemaining(assetState.expires_at, assetState.is_saved)}</span>
               </span>
             )}
 
             {!assetState.allow_recipient_save && !assetState.is_saved && (
-              <span className="inline-flex items-center gap-0.5 text-stone-500" title="Sender restricted saving">
-                <Lock className="w-2.5 h-2.5 text-stone-500 ml-1" />
-                <span className="text-[9px]">Restricted</span>
+              <span className="inline-flex items-center gap-0.5 text-neutral-400" title="Sender restricted saving">
+                <Lock className="w-2.5 h-2.5 ml-1" />
+                <span className="text-[10px]">Restricted</span>
               </span>
             )}
           </div>
 
           {/* Quick Actions & Menu */}
-          <div className="relative flex items-center gap-1">
+          <div className="relative flex items-center gap-0.5">
             {canSave && (
               <button
                 type="button"
                 id={`btn-save-media-${assetState.id}`}
                 disabled={isSaving}
                 onClick={handleSave}
-                className="p-1 rounded-md text-stone-400 hover:text-stone-200 hover:bg-stone-800 transition-colors cursor-pointer"
+                className="p-1 rounded-full text-neutral-500 hover:text-neutral-900 hover:bg-black/[0.06] transition-colors cursor-pointer"
                 title={saveLabel}
               >
                 <Bookmark className="w-3.5 h-3.5" />
@@ -290,22 +282,21 @@ export const GroupMediaBubble: React.FC<GroupMediaBubbleProps> = ({
               type="button"
               id={`btn-media-menu-${assetState.id}`}
               onClick={() => setIsMenuOpen(!isMenuOpen)}
-              className="p-1 rounded-md text-stone-500 hover:text-stone-300 hover:bg-stone-800 transition-colors cursor-pointer"
+              className="p-1 rounded-full text-neutral-500 hover:text-neutral-900 hover:bg-black/[0.06] transition-colors cursor-pointer"
               title="More options"
             >
               <MoreVertical className="w-3.5 h-3.5" />
             </button>
 
-            {/* Context Menu Dropdown: Positioned above button with transparent backdrop, completely unclipped */}
             {isMenuOpen && (
               <>
-                <div 
-                  className="fixed inset-0 z-30" 
-                  onClick={() => setIsMenuOpen(false)} 
+                <div
+                  className="fixed inset-0 z-30"
+                  onClick={() => setIsMenuOpen(false)}
                 />
-                <div 
+                <div
                   id={`group-media-menu-${assetState.id}`}
-                  className="absolute right-0 bottom-full mb-1.5 w-48 rounded-xl bg-stone-900 border border-stone-800 shadow-2xl py-1 z-40 animate-in fade-in zoom-in-95"
+                  className="absolute right-0 bottom-full mb-1.5 w-48 rounded-2xl bg-white ring-[0.5px] ring-black/[0.1] shadow-[0_12px_32px_rgba(0,0,0,0.14)] py-1 z-40 animate-in fade-in zoom-in-95"
                   onClick={(e) => e.stopPropagation()}
                 >
                   {canSave && (
@@ -313,9 +304,9 @@ export const GroupMediaBubble: React.FC<GroupMediaBubbleProps> = ({
                       type="button"
                       onClick={handleSave}
                       disabled={isSaving}
-                      className="w-full px-3 py-2 text-left text-xs text-stone-200 hover:bg-stone-800 flex items-center gap-2 cursor-pointer transition-colors"
+                      className="w-full px-3.5 py-2 text-left text-[13px] text-neutral-900 hover:bg-black/[0.04] flex items-center gap-2 cursor-pointer transition-colors"
                     >
-                      <Bookmark className="w-3.5 h-3.5 text-stone-400 shrink-0" />
+                      <Bookmark className="w-3.5 h-3.5 text-neutral-500 shrink-0" />
                       <span className="truncate">{isSaving ? 'Saving...' : saveLabel}</span>
                     </button>
                   )}
@@ -326,23 +317,23 @@ export const GroupMediaBubble: React.FC<GroupMediaBubbleProps> = ({
                       download={assetState.original_filename || 'download'}
                       target="_blank"
                       rel="noopener noreferrer"
-                      className="w-full px-3 py-2 text-left text-xs text-stone-200 hover:bg-stone-800 flex items-center gap-2 cursor-pointer transition-colors"
+                      className="w-full px-3.5 py-2 text-left text-[13px] text-neutral-900 hover:bg-black/[0.04] flex items-center gap-2 cursor-pointer transition-colors"
                     >
-                      <Download className="w-3.5 h-3.5 text-stone-400 shrink-0" />
+                      <Download className="w-3.5 h-3.5 text-neutral-500 shrink-0" />
                       <span>Download</span>
                     </a>
                   )}
 
-                  <div className="px-3 py-1.5 text-[10px] text-stone-500 border-t border-stone-800 flex flex-col gap-0.5">
+                  <div className="px-3.5 py-1.5 text-[11px] text-neutral-500 border-t border-black/[0.06] flex flex-col gap-0.5">
                     <div className="flex items-center gap-1">
-                      <Info className="w-3 h-3 text-stone-500 shrink-0" />
+                      <Info className="w-3 h-3 text-neutral-400 shrink-0" />
                       <span className="truncate">{infoTitle}</span>
                     </div>
                     <span>Expires 24h after send</span>
                   </div>
 
                   {feedbackMessage && (
-                    <div className="px-3 py-1 text-[10px] text-emerald-400 bg-emerald-950/40 border-t border-emerald-900/50">
+                    <div className="px-3.5 py-1.5 text-[11px] text-[#007AFF] bg-[#007AFF]/[0.06] border-t border-black/[0.05]">
                       {feedbackMessage}
                     </div>
                   )}
@@ -353,24 +344,23 @@ export const GroupMediaBubble: React.FC<GroupMediaBubbleProps> = ({
         </div>
       </div>
 
-      {/* Fullscreen Preview Modal */}
+      {/* Fullscreen Preview Modal (kept dark for viewing media) */}
       {isModalOpen && signedUrl && (
-        <div 
+        <div
           id={`group-media-modal-${assetState.id}`}
           className="fixed inset-0 z-50 bg-black/95 backdrop-blur-sm flex flex-col items-center justify-center p-4 animate-in fade-in"
           onClick={() => setIsModalOpen(false)}
         >
-          {/* Header controls */}
-          <div 
-            className="absolute top-4 left-4 right-4 flex items-center justify-between text-stone-300 z-10"
+          <div
+            className="absolute top-4 left-4 right-4 flex items-center justify-between text-white/90 z-10"
             onClick={(e) => e.stopPropagation()}
           >
             <div className="flex items-center gap-2 min-w-0 pr-4">
-              <span className="text-xs text-stone-300 font-medium truncate">
+              <span className="text-xs font-medium truncate">
                 {assetState.original_filename || (isCircle ? 'Circle Media' : 'Group Media')}
               </span>
-              <span className="text-xs text-stone-600 shrink-0">•</span>
-              <span className="text-xs text-stone-400 shrink-0">
+              <span className="text-xs text-white/40 shrink-0">•</span>
+              <span className="text-xs text-white/60 shrink-0">
                 {assetState.is_saved ? 'Saved' : formatMediaTimeRemaining(assetState.expires_at, assetState.is_saved)}
               </span>
             </div>
@@ -380,7 +370,7 @@ export const GroupMediaBubble: React.FC<GroupMediaBubbleProps> = ({
                 <button
                   type="button"
                   onClick={() => setIsRotated(!isRotated)}
-                  className="p-2 rounded-xl bg-stone-900/80 hover:bg-stone-800 text-stone-300 border border-stone-800 transition-colors cursor-pointer"
+                  className="p-2 rounded-full bg-white/10 hover:bg-white/20 text-white transition-colors cursor-pointer"
                   title="Rotate image"
                 >
                   <RotateCw className="w-4 h-4" />
@@ -392,7 +382,7 @@ export const GroupMediaBubble: React.FC<GroupMediaBubbleProps> = ({
                   type="button"
                   onClick={handleSave}
                   disabled={isSaving}
-                  className="px-3 py-1.5 rounded-xl bg-stone-800 hover:bg-stone-700 text-stone-200 text-xs font-medium border border-stone-700 flex items-center gap-1.5 transition-colors cursor-pointer"
+                  className="px-3.5 py-1.5 rounded-full bg-white/15 hover:bg-white/25 text-white text-xs font-medium flex items-center gap-1.5 transition-colors cursor-pointer"
                 >
                   <Bookmark className="w-3.5 h-3.5" />
                   <span>{isSaving ? 'Saving...' : 'Save'}</span>
@@ -404,7 +394,7 @@ export const GroupMediaBubble: React.FC<GroupMediaBubbleProps> = ({
                 download={assetState.original_filename || 'download'}
                 target="_blank"
                 rel="noopener noreferrer"
-                className="p-2 rounded-xl bg-stone-900/80 hover:bg-stone-800 text-stone-300 border border-stone-800 transition-colors cursor-pointer"
+                className="p-2 rounded-full bg-white/10 hover:bg-white/20 text-white transition-colors cursor-pointer"
                 title="Download"
               >
                 <Download className="w-4 h-4" />
@@ -413,7 +403,7 @@ export const GroupMediaBubble: React.FC<GroupMediaBubbleProps> = ({
               <button
                 type="button"
                 onClick={() => setIsModalOpen(false)}
-                className="p-2 rounded-xl bg-stone-900/80 hover:bg-stone-800 text-stone-300 border border-stone-800 transition-colors cursor-pointer"
+                className="p-2 rounded-full bg-white/10 hover:bg-white/20 text-white transition-colors cursor-pointer"
                 title="Close"
               >
                 <X className="w-4 h-4" />
@@ -421,8 +411,7 @@ export const GroupMediaBubble: React.FC<GroupMediaBubbleProps> = ({
             </div>
           </div>
 
-          {/* Centered Media (Image or Video) */}
-          <div 
+          <div
             className="max-w-full max-h-full p-2 flex items-center justify-center"
             onClick={(e) => e.stopPropagation()}
           >

@@ -1,27 +1,20 @@
 import React, { useState, useEffect, useRef, useCallback } from 'react';
-import { 
-  ArrowLeft, 
-  Users, 
-  Clock, 
-  ShieldCheck, 
-  Shield, 
-  Star, 
-  User as UserIcon, 
-  Inbox, 
-  MessageSquare, 
-  Info, 
-  Lock, 
-  Globe,
+import {
+  ChevronLeft,
+  Users,
+  Inbox,
+  MessageSquare,
+  Info,
   RefreshCw,
-  AlertCircle
+  AlertCircle,
 } from 'lucide-react';
-import { 
-  GroupDetails, 
-  GroupMessage, 
-  GroupMessageMedia, 
-  GroupRole, 
+import {
+  GroupDetails,
+  GroupMessage,
+  GroupMessageMedia,
+  GroupRole,
   TchatCircle,
-  TchatGroupMember 
+  TchatGroupMember,
 } from '../../domains/groups/types';
 import { GroupMembersModal } from './GroupMembersModal';
 import { GroupJoinRequestsModal } from './GroupJoinRequestsModal';
@@ -32,18 +25,17 @@ import { GroupCirclesContextBar } from './GroupCirclesContextBar';
 import { CreateCircleModal } from './CreateCircleModal';
 import { CircleConversationView } from './CircleConversationView';
 import { OtherUserProfileModal } from '../profile/OtherUserProfileModal';
-import { 
-  getGroupDetails, 
-  getGroupJoinRequests, 
-  listGroupMembers, 
-  getGroupMessages, 
-  markGroupMessagesRead, 
-  sendGroupMessage, 
-  uploadGroupMediaFile 
+import {
+  getGroupJoinRequests,
+  listGroupMembers,
+  getGroupMessages,
+  markGroupMessagesRead,
+  sendGroupMessage,
+  uploadGroupMediaFile,
 } from '../../domains/groups/groupsService';
-import { 
-  subscribeToGroupMessages, 
-  resyncGroupMessages 
+import {
+  subscribeToGroupMessages,
+  resyncGroupMessages,
 } from '../../domains/groups/realtime';
 import { onGroupEvent } from '../../domains/groups/events';
 
@@ -72,7 +64,7 @@ export function ActiveGroupView({
   const [isLeaveModalOpen, setIsLeaveModalOpen] = useState(false);
   const [pendingRequestsCount, setPendingRequestsCount] = useState(0);
 
-  // Circle states (Phase 6.5)
+  // Circle states
   const [selectedCircle, setSelectedCircle] = useState<TchatCircle | null>(initialCircle);
   const [isCreateCircleModalOpen, setIsCreateCircleModalOpen] = useState(false);
 
@@ -97,7 +89,7 @@ export function ActiveGroupView({
   const isExpired = new Date(group.expires_at).getTime() <= Date.now();
   const isGroupActive = group.lifecycle_status === 'active' && !isExpired;
 
-  // Formatted date/lifetime
+  // Formatted expiry
   const expiresDate = new Date(group.expires_at);
   const expiresFormatted = expiresDate.toLocaleDateString(undefined, {
     weekday: 'short',
@@ -106,12 +98,6 @@ export function ActiveGroupView({
     hour: 'numeric',
     minute: '2-digit',
   });
-
-  const lifetimeLabel = group.lifetime === '1_day' 
-    ? '1 Day' 
-    : group.lifetime === '3_days' 
-    ? '3 Days' 
-    : '1 Week';
 
   // 1. Fetch group members to populate member cache for sender resolution
   useEffect(() => {
@@ -172,7 +158,6 @@ export function ActiveGroupView({
         setMessages(res.data);
         setHasMoreOlder(res.data.length >= 50);
 
-        // Mark latest message as read if present
         if (res.data.length > 0) {
           const latest = res.data[res.data.length - 1];
           advanceReadMarker(latest.id);
@@ -217,13 +202,11 @@ export function ActiveGroupView({
       groupId: group.id,
       onMessage: (rawMessage) => {
         setMessages((prev) => {
-          // Avoid duplicate insertions
           if (prev.some((m) => m.id === rawMessage.id)) {
             return prev;
           }
 
-          // Enrich sender if missing
-          let enriched = { ...rawMessage };
+          const enriched = { ...rawMessage };
           if (!enriched.sender) {
             const cachedMember = memberCacheRef.current.get(rawMessage.sender_id);
             if (cachedMember) {
@@ -237,7 +220,6 @@ export function ActiveGroupView({
             }
           }
 
-          // If message has media attachment without full media payload, trigger catchup
           if (rawMessage.media_asset_id && !rawMessage.media) {
             getGroupMessages(group.id, 5, undefined, rawMessage.sequence_number - 1).then((res) => {
               if (res.data && res.data.length > 0) {
@@ -258,11 +240,9 @@ export function ActiveGroupView({
           return [...prev, enriched];
         });
 
-        // Advance read marker
         advanceReadMarker(rawMessage.id);
       },
       onResyncRequired: async () => {
-        // Resync from last known sequence number
         const lastSeq = messages.length > 0 ? messages[messages.length - 1].sequence_number : 0;
         const catchup = await resyncGroupMessages(group.id, lastSeq);
         if (catchup.length > 0) {
@@ -329,7 +309,6 @@ export function ActiveGroupView({
     }
 
     if (res.data) {
-      // Authoritative message returned by RPC
       const authoritativeMsg: GroupMessage = res.data;
       setMessages((prev) => {
         if (prev.some((m) => m.id === authoritativeMsg.id)) {
@@ -364,39 +343,6 @@ export function ActiveGroupView({
     );
   };
 
-  const renderRoleBadge = (role: GroupRole) => {
-    switch (role) {
-      case 'admin':
-        return (
-          <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-emerald-950/80 border border-emerald-700/60 text-[10px] font-semibold text-emerald-300">
-            <ShieldCheck className="w-3 h-3 text-emerald-400" />
-            <span>Admin</span>
-          </span>
-        );
-      case 'mod':
-        return (
-          <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-blue-950/80 border border-blue-700/60 text-[10px] font-semibold text-blue-300">
-            <Shield className="w-3 h-3 text-blue-400" />
-            <span>Mod</span>
-          </span>
-        );
-      case 'special':
-        return (
-          <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-amber-950/80 border border-amber-700/60 text-[10px] font-semibold text-amber-300">
-            <Star className="w-3 h-3 text-amber-400" />
-            <span>Special</span>
-          </span>
-        );
-      default:
-        return (
-          <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-stone-900 border border-stone-800 text-[10px] font-medium text-stone-300">
-            <UserIcon className="w-3 h-3 text-stone-400" />
-            <span>Member</span>
-          </span>
-        );
-    }
-  };
-
   // If viewing a Circle, render CircleConversationView
   if (selectedCircle) {
     return (
@@ -413,109 +359,102 @@ export function ActiveGroupView({
   }
 
   return (
-    <div 
-      id="active-group-view" 
-      className="flex-1 flex flex-col h-full bg-stone-950 text-stone-100 selection:bg-stone-800 overflow-hidden"
+    <div
+      id="active-group-view"
+      className="flex-1 flex flex-col h-full bg-[#F2F2F5] text-neutral-900 overflow-hidden"
     >
-      {/* 1. Header (Group metadata, member count, lifecycle, back navigation) */}
-      <header className="shrink-0 bg-stone-950/95 backdrop-blur-md px-4 py-3 border-b border-stone-900 flex items-center justify-between z-20">
-        <div className="flex items-center gap-3 min-w-0">
+      {/* 1. Header */}
+      <header className="shrink-0 bg-[#F2F2F5]/90 backdrop-blur-md px-3 pt-[max(0.75rem,env(safe-area-inset-top,0px))] pb-2.5 border-b border-black/[0.06] flex items-center justify-between gap-2 z-20">
+        <div className="flex items-center gap-2.5 min-w-0 flex-1">
           <button
             id="btn-back-to-home-from-group"
             type="button"
             onClick={onBackToHome}
-            className="p-2 -ml-1.5 rounded-xl hover:bg-stone-900 text-stone-400 hover:text-stone-200 transition-colors cursor-pointer"
-            title="Back to Home"
+            aria-label="Go back"
+            className="w-10 h-10 rounded-full ios-glass flex items-center justify-center text-neutral-900 transition-transform duration-[120ms] cursor-pointer active:scale-95 shrink-0"
           >
-            <ArrowLeft className="w-4 h-4" />
+            <ChevronLeft className="w-5 h-5 stroke-[2] -ml-0.5" />
           </button>
 
-          {/* Group Avatar / Cover */}
-          <div 
-            className="w-9 h-9 rounded-xl bg-stone-900 border border-stone-800 overflow-hidden flex items-center justify-center shrink-0 cursor-pointer"
+          {/* Tappable Group Identity -> opens Group Info */}
+          <button
+            type="button"
             onClick={onViewDetails}
-            title="View group details"
+            className="flex items-center gap-2.5 min-w-0 flex-1 text-left cursor-pointer active:opacity-75 transition-opacity"
+            title="Group info"
           >
-            {group.cover_url ? (
-              <img 
-                src={group.cover_url} 
-                alt={group.name} 
-                className="w-full h-full object-cover"
-                referrerPolicy="no-referrer"
-              />
-            ) : (
-              <Users className="w-4 h-4 text-stone-400" />
-            )}
-          </div>
+            <div className="w-9 h-9 rounded-[12px] bg-white ring-[0.5px] ring-black/[0.08] overflow-hidden flex items-center justify-center shrink-0">
+              {group.cover_url ? (
+                <img
+                  src={group.cover_url}
+                  alt={group.name}
+                  className="w-full h-full object-cover"
+                  referrerPolicy="no-referrer"
+                />
+              ) : (
+                <Users className="w-4 h-4 text-neutral-400" />
+              )}
+            </div>
 
-          {/* Name & Reason summary */}
-          <div 
-            className="min-w-0 cursor-pointer"
-            onClick={onViewDetails}
-          >
-            <div className="flex items-center gap-1.5">
-              <h1 className="text-sm font-semibold text-stone-100 truncate">
+            <div className="min-w-0 flex-1">
+              <h1 className="text-[16px] font-bold tracking-[-0.02em] text-neutral-900 truncate leading-tight">
                 {group.name}
               </h1>
-              {renderRoleBadge(userRole)}
+              <p className="text-[12px] text-neutral-500 truncate tabular-nums leading-tight mt-0.5">
+                {isExpired ? 'Ended' : `Ends ${expiresFormatted}`}
+              </p>
             </div>
-            <div className="flex items-center gap-2 text-[11px] text-stone-400">
-              <span className="inline-flex items-center gap-1 text-stone-400">
-                <Clock className="w-3 h-3 text-amber-400" />
-                <span>Expires {expiresFormatted}</span>
-              </span>
-            </div>
-          </div>
+          </button>
         </div>
 
         {/* Right Header Actions */}
         <div className="flex items-center gap-1.5 shrink-0">
-          {/* Members Button */}
           <button
             id="btn-open-group-members-header"
             type="button"
             onClick={() => setIsMembersModalOpen(true)}
-            className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl bg-stone-900 hover:bg-stone-800 text-stone-300 text-xs font-medium border border-stone-800 transition-colors cursor-pointer"
-            title="View Members"
+            className="h-9 px-3 rounded-full bg-white ring-[0.5px] ring-black/[0.08] hover:bg-[#FAFAFC] text-neutral-800 text-[13px] font-semibold flex items-center gap-1.5 transition-colors cursor-pointer tabular-nums active:scale-95"
+            title="View members"
+            aria-label={`${group.member_count} members`}
           >
-            <Users className="w-3.5 h-3.5 text-stone-400" />
+            <Users className="w-3.5 h-3.5 text-neutral-500 stroke-[2]" />
             <span>{group.member_count}</span>
           </button>
 
-          {/* Details / Settings Button */}
           <button
             id="btn-open-group-details-header"
             type="button"
             onClick={onViewDetails}
-            className="p-2 rounded-xl hover:bg-stone-900 text-stone-400 hover:text-stone-200 transition-colors cursor-pointer"
-            title="Group Information"
-            aria-label="Group Information"
+            className="w-9 h-9 rounded-full bg-white ring-[0.5px] ring-black/[0.08] hover:bg-[#FAFAFC] text-neutral-700 flex items-center justify-center transition-colors cursor-pointer active:scale-95"
+            title="Group info"
+            aria-label="Group info"
           >
-            <Info className="w-4 h-4" />
+            <Info className="w-[17px] h-[17px] stroke-[2]" />
           </button>
         </div>
       </header>
 
       {/* Admin/Mod Pending Requests Notification Banner */}
       {isAdminOrMod && pendingRequestsCount > 0 && (
-        <div
+        <button
           id="active-group-pending-requests-banner"
+          type="button"
           onClick={() => setIsRequestsModalOpen(true)}
-          className="shrink-0 px-4 py-2 bg-amber-950/40 border-b border-amber-900/40 flex items-center justify-between text-xs text-amber-300 cursor-pointer hover:bg-amber-950/60 transition-colors select-none"
+          className="shrink-0 px-4 py-2.5 bg-orange-50/90 border-b border-orange-200/70 flex items-center justify-between text-[13px] text-orange-800 cursor-pointer hover:bg-orange-100/70 transition-colors select-none text-left"
         >
           <div className="flex items-center gap-2 min-w-0">
-            <Inbox className="w-4 h-4 text-amber-400 shrink-0" />
-            <span className="truncate">
-              {pendingRequestsCount} join {pendingRequestsCount === 1 ? 'request' : 'requests'} waiting for review
+            <Inbox className="w-4 h-4 text-orange-600 shrink-0" />
+            <span className="truncate font-medium">
+              {pendingRequestsCount} join {pendingRequestsCount === 1 ? 'request' : 'requests'} waiting
             </span>
           </div>
-          <span className="px-2 py-0.5 rounded-lg bg-amber-900/60 text-[11px] font-medium text-amber-200 shrink-0">
+          <span className="px-2.5 py-0.5 rounded-full bg-white/80 text-[12px] font-semibold text-orange-700 shrink-0">
             Review
           </span>
-        </div>
+        </button>
       )}
 
-      {/* Circles Context Bar (Temporary side spaces inside group) */}
+      {/* Circles Context Bar */}
       <GroupCirclesContextBar
         groupId={group.id}
         isGroupActive={isGroupActive}
@@ -524,24 +463,24 @@ export function ActiveGroupView({
       />
 
       {/* 2. Message Stream Container */}
-      <div 
+      <div
         ref={scrollContainerRef}
         id="group-message-stream"
         className="flex-1 overflow-y-auto px-4 py-4 space-y-1"
       >
         {/* Loading State */}
         {isLoadingMessages && (
-          <div className="flex flex-col items-center justify-center py-12 text-stone-500 gap-2">
-            <div className="w-5 h-5 border-2 border-stone-700 border-t-stone-300 rounded-full animate-spin" />
-            <p className="text-xs">Loading conversation...</p>
+          <div className="flex flex-col items-center justify-center py-12 text-neutral-500 gap-2">
+            <div className="w-5 h-5 border-2 border-black/[0.12] border-t-neutral-600 rounded-full animate-spin" />
+            <p className="text-[13.5px]">Loading messages...</p>
           </div>
         )}
 
         {/* Fetch Error State */}
         {!isLoadingMessages && fetchError && (
-          <div className="my-6 p-4 rounded-2xl bg-rose-950/30 border border-rose-900/50 text-rose-300 text-xs flex flex-col items-center text-center gap-2">
-            <AlertCircle className="w-5 h-5 text-rose-400" />
-            <p>{fetchError}</p>
+          <div className="my-6 p-4 rounded-[22px] ios-tile text-neutral-800 text-[13.5px] flex flex-col items-center text-center gap-2">
+            <AlertCircle className="w-5 h-5 text-[#FF3B30]" />
+            <p className="text-neutral-600">{fetchError}</p>
             <button
               type="button"
               onClick={() => {
@@ -553,7 +492,7 @@ export function ActiveGroupView({
                   if (res.error) setFetchError(res.error);
                 });
               }}
-              className="mt-1 px-3 py-1 rounded-xl bg-stone-900 text-stone-200 border border-stone-800 hover:bg-stone-800 text-xs font-medium flex items-center gap-1.5 cursor-pointer"
+              className="mt-1 h-9 px-4 rounded-full bg-black/[0.06] hover:bg-black/[0.1] text-neutral-900 text-[13.5px] font-semibold flex items-center gap-1.5 cursor-pointer"
             >
               <RefreshCw className="w-3.5 h-3.5" />
               <span>Retry</span>
@@ -569,67 +508,62 @@ export function ActiveGroupView({
               id="btn-load-older-group-messages"
               onClick={handleLoadOlder}
               disabled={isLoadingOlder}
-              className="px-3.5 py-1.5 rounded-full bg-stone-900 hover:bg-stone-800 text-stone-400 hover:text-stone-200 text-xs border border-stone-800/80 transition-colors cursor-pointer flex items-center gap-2"
+              className="h-8 px-4 rounded-full bg-white ring-[0.5px] ring-black/[0.08] hover:bg-[#FAFAFC] text-neutral-600 text-[12.5px] font-medium transition-colors cursor-pointer flex items-center gap-2"
             >
-              {isLoadingOlder ? (
-                <div className="w-3.5 h-3.5 border-2 border-stone-600 border-t-stone-300 rounded-full animate-spin" />
-              ) : null}
+              {isLoadingOlder && (
+                <div className="w-3.5 h-3.5 border-2 border-black/[0.15] border-t-neutral-600 rounded-full animate-spin" />
+              )}
               <span>Load earlier messages</span>
             </button>
           </div>
         )}
 
-        {/* Empty State (Intentional, Calm temporary space context) */}
+        {/* Calm Empty State */}
         {!isLoadingMessages && !fetchError && messages.length === 0 && (
-          <div 
+          <div
             id="group-empty-state"
             className="h-full flex flex-col items-center justify-center p-6 text-center select-none"
           >
-            <div className="w-12 h-12 rounded-2xl bg-stone-900 border border-stone-800 flex items-center justify-center text-stone-400 mb-3">
-              <MessageSquare className="w-5 h-5" />
+            <div className="w-12 h-12 rounded-[16px] bg-white ring-[0.5px] ring-black/[0.07] shadow-sm flex items-center justify-center text-neutral-400 mb-3">
+              <MessageSquare className="w-5 h-5 stroke-[1.8]" />
             </div>
-            <h2 className="text-sm font-semibold text-stone-200 mb-1">
+            <h2 className="text-[17px] font-semibold text-neutral-900 mb-1">
               Welcome to {group.name}
             </h2>
-            <p className="text-xs text-stone-400 max-w-xs leading-relaxed mb-3">
-              This space is active until <span className="text-stone-300 font-medium">{expiresFormatted}</span>.
-              Share intentional thoughts, ideas, or ephemeral media with your fellow members.
+            <p className="text-[13.5px] text-neutral-500 tabular-nums">
+              {isExpired ? 'This group has ended.' : `Ends ${expiresFormatted}`}
             </p>
-            <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-stone-900/60 border border-stone-800 text-[11px] text-amber-400">
-              <Clock className="w-3 h-3" />
-              <span>{lifetimeLabel} Lifetime</span>
-            </div>
           </div>
         )}
 
         {/* Message Stream */}
-        {!isLoadingMessages && messages.map((msg, index) => {
-          const prevMsg = index > 0 ? messages[index - 1] : null;
-          const isSameSender = prevMsg ? prevMsg.sender_id === msg.sender_id : false;
-          const isCloseInTime = prevMsg 
-            ? new Date(msg.created_at).getTime() - new Date(prevMsg.created_at).getTime() < 5 * 60 * 1000 
-            : false;
-          
-          // Show sender info if first message or different sender or significant time gap
-          const showSenderHeader = !isSameSender || !isCloseInTime || msg.message_type === 'system';
+        {!isLoadingMessages &&
+          messages.map((msg, index) => {
+            const prevMsg = index > 0 ? messages[index - 1] : null;
+            const isSameSender = prevMsg ? prevMsg.sender_id === msg.sender_id : false;
+            const isCloseInTime = prevMsg
+              ? new Date(msg.created_at).getTime() - new Date(prevMsg.created_at).getTime() < 5 * 60 * 1000
+              : false;
 
-          return (
-            <GroupMessageBubble
-              key={msg.id}
-              message={msg}
-              currentUserId={currentUserId}
-              groupId={group.id}
-              showSenderHeader={showSenderHeader}
-              onMediaSaved={handleMediaSaved}
-              onOpenProfile={setViewingProfileUserId}
-            />
-          );
-        })}
+            const showSenderHeader = !isSameSender || !isCloseInTime || msg.message_type === 'system';
+
+            return (
+              <GroupMessageBubble
+                key={msg.id}
+                message={msg}
+                currentUserId={currentUserId}
+                groupId={group.id}
+                showSenderHeader={showSenderHeader}
+                onMediaSaved={handleMediaSaved}
+                onOpenProfile={setViewingProfileUserId}
+              />
+            );
+          })}
 
         <div ref={messagesEndRef} />
       </div>
 
-      {/* 3. Composer (Lifecycle-aware, text & ephemeral media) */}
+      {/* 3. Composer */}
       <div className="shrink-0">
         <GroupMessageComposer
           groupId={group.id}

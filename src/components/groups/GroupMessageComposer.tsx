@@ -1,5 +1,5 @@
 import React, { useState, useRef, useEffect, ChangeEvent, KeyboardEvent } from 'react';
-import { Send, Paperclip, AlertCircle, X, Lock } from 'lucide-react';
+import { ArrowUp, Paperclip, AlertCircle, X, Lock } from 'lucide-react';
 import { GroupLifecycleStatus, GroupMessageMedia } from '../../domains/groups/types';
 import { MediaAttachmentPreview } from '../conversations/MediaAttachmentPreview';
 import { validateMediaFile } from '../../domains/media/validation';
@@ -15,7 +15,6 @@ interface GroupMessageComposerProps {
 const MAX_MESSAGE_LENGTH = 2000;
 
 export const GroupMessageComposer: React.FC<GroupMessageComposerProps> = ({
-  groupId,
   isGroupActive,
   lifecycleStatus,
   onSendMessage,
@@ -53,21 +52,21 @@ export const GroupMessageComposer: React.FC<GroupMessageComposerProps> = ({
   if (!isGroupActive) {
     const isReadOnly = lifecycleStatus === 'read_only';
     return (
-      <div 
+      <div
         id="group-composer-disabled"
-        className="p-4 bg-stone-900/90 border-t border-stone-800/80 flex items-center gap-3 text-stone-400 select-none"
+        className="px-4 pt-3 pb-[max(0.9rem,env(safe-area-inset-bottom,0px))] bg-white/85 backdrop-blur-md border-t border-black/[0.06] flex items-center gap-3 text-neutral-600 select-none"
       >
-        <div className="w-8 h-8 rounded-xl bg-stone-950 border border-stone-800 flex items-center justify-center shrink-0">
-          <Lock className="w-4 h-4 text-stone-500" />
+        <div className="w-9 h-9 rounded-full bg-black/[0.05] flex items-center justify-center shrink-0">
+          <Lock className="w-4 h-4 text-neutral-500" />
         </div>
         <div className="min-w-0 flex-1">
-          <p className="text-xs font-medium text-stone-300">
-            {isReadOnly ? 'Group in Read-Only Mode' : 'Group Closed'}
+          <p className="text-[13.5px] font-semibold text-neutral-900">
+            {isReadOnly ? 'Read-only' : 'Group ended'}
           </p>
-          <p className="text-[11px] text-stone-500 leading-relaxed">
-            {isReadOnly 
-              ? 'This group has entered its closing grace window. Messages remain visible for review, but new messages cannot be sent.'
-              : 'This group has ended its active lifetime. New messages cannot be sent.'}
+          <p className="text-[12.5px] text-neutral-500 leading-snug">
+            {isReadOnly
+              ? 'This group is closing soon. Messages are still visible, but you can no longer send new ones.'
+              : 'This group has ended. New messages cannot be sent.'}
           </p>
         </div>
       </div>
@@ -79,7 +78,6 @@ export const GroupMessageComposer: React.FC<GroupMessageComposerProps> = ({
     const file = e.target.files?.[0];
     if (!file) return;
 
-    // Validate media file
     const validation = validateMediaFile(file);
     if (!validation.isValid) {
       setErrorMessage(validation.error || 'Invalid media file');
@@ -127,7 +125,6 @@ export const GroupMessageComposer: React.FC<GroupMessageComposerProps> = ({
     try {
       let mediaAssetId: string | undefined = undefined;
 
-      // 1. If media attachment present, upload first
       if (selectedFile) {
         const uploadRes = await onUploadMedia(selectedFile, { allowRecipientSave });
         if (uploadRes.error || !uploadRes.data) {
@@ -138,7 +135,6 @@ export const GroupMessageComposer: React.FC<GroupMessageComposerProps> = ({
         mediaAssetId = uploadRes.data.id;
       }
 
-      // 2. Dispatch group message via authoritative RPC
       const sendRes = await onSendMessage(trimmed, mediaAssetId);
 
       if (sendRes.error) {
@@ -147,7 +143,6 @@ export const GroupMessageComposer: React.FC<GroupMessageComposerProps> = ({
         return;
       }
 
-      // 3. Clear state on success
       setContent('');
       handleRemoveAttachment();
       if (textareaRef.current) {
@@ -168,25 +163,27 @@ export const GroupMessageComposer: React.FC<GroupMessageComposerProps> = ({
     }
   };
 
+  const canSend = Boolean(content.trim() || selectedFile);
+
   return (
-    <div 
+    <div
       id="group-message-composer"
-      className="bg-stone-900/90 border-t border-stone-800/80 p-3 relative"
+      className="bg-[#F2F2F5]/90 backdrop-blur-md border-t border-black/[0.06] px-3 pt-2.5 pb-[max(0.75rem,env(safe-area-inset-bottom,0px))] relative"
     >
       {/* Non-blocking Error Banner */}
       {errorMessage && (
-        <div 
+        <div
           id="group-composer-error"
-          className="mb-2 p-2 rounded-xl bg-rose-950/40 border border-rose-900/60 flex items-center justify-between text-rose-300 text-xs animate-in fade-in"
+          className="mb-2 px-3 py-2 rounded-2xl bg-rose-50 border border-rose-200/80 flex items-center justify-between text-rose-700 text-[12.5px] animate-in fade-in"
         >
           <div className="flex items-center gap-2 min-w-0">
-            <AlertCircle className="w-4 h-4 shrink-0 text-rose-400" />
+            <AlertCircle className="w-4 h-4 shrink-0 text-[#FF3B30]" />
             <span className="truncate">{errorMessage}</span>
           </div>
           <button
             type="button"
             onClick={() => setErrorMessage(null)}
-            className="p-1 text-rose-400 hover:text-rose-200"
+            className="p-1 text-rose-500 hover:text-rose-800 cursor-pointer"
           >
             <X className="w-3.5 h-3.5" />
           </button>
@@ -195,7 +192,7 @@ export const GroupMessageComposer: React.FC<GroupMessageComposerProps> = ({
 
       {/* Attachment Preview */}
       {selectedFile && (
-        <div className="mb-2">
+        <div className="mb-1">
           <MediaAttachmentPreview
             file={selectedFile}
             mediaType={validateMediaFile(selectedFile).mediaType || 'image'}
@@ -204,6 +201,7 @@ export const GroupMessageComposer: React.FC<GroupMessageComposerProps> = ({
             onToggleAllowSave={setAllowRecipientSave}
             onRemove={handleRemoveAttachment}
             disabled={isSending}
+            variant="light"
           />
         </div>
       )}
@@ -225,13 +223,14 @@ export const GroupMessageComposer: React.FC<GroupMessageComposerProps> = ({
           id="btn-group-attach-media"
           onClick={() => fileInputRef.current?.click()}
           disabled={isSending}
-          className="p-2.5 rounded-xl bg-stone-950 border border-stone-800 text-stone-400 hover:text-stone-200 hover:border-stone-700 transition-colors cursor-pointer shrink-0 disabled:opacity-50"
-          title="Attach ephemeral photo or media (24h lifespan)"
+          className="w-[38px] h-[38px] rounded-full bg-white ring-[0.5px] ring-black/[0.08] text-neutral-600 hover:text-neutral-900 flex items-center justify-center transition-colors cursor-pointer shrink-0 disabled:opacity-50 active:scale-95"
+          title="Attach photo or media"
+          aria-label="Attach photo or media"
         >
-          <Paperclip className="w-4 h-4" />
+          <Paperclip className="w-[18px] h-[18px] stroke-[2]" />
         </button>
 
-        {/* Textarea */}
+        {/* Pill Textarea */}
         <div className="flex-1 min-w-0 relative">
           <textarea
             ref={textareaRef}
@@ -239,11 +238,11 @@ export const GroupMessageComposer: React.FC<GroupMessageComposerProps> = ({
             value={content}
             onChange={(e) => setContent(e.target.value)}
             onKeyDown={handleKeyDown}
-            placeholder="Send an intentional message..."
+            placeholder="Message"
             rows={1}
             maxLength={MAX_MESSAGE_LENGTH}
             disabled={isSending}
-            className="w-full resize-none px-3.5 py-2 rounded-xl bg-stone-950 border border-stone-800 text-stone-100 placeholder-stone-500 text-xs sm:text-sm focus:outline-none focus:border-stone-600 transition-colors leading-relaxed disabled:opacity-50"
+            className="block w-full resize-none px-4 py-[8px] rounded-[20px] bg-white ring-[0.5px] ring-black/[0.1] text-neutral-900 placeholder:text-neutral-400 text-[15px] focus:outline-none focus:ring-2 focus:ring-[#007AFF]/35 transition-shadow leading-[1.35] disabled:opacity-50"
           />
         </div>
 
@@ -252,18 +251,19 @@ export const GroupMessageComposer: React.FC<GroupMessageComposerProps> = ({
           type="button"
           id="btn-group-send-message"
           onClick={handleSend}
-          disabled={isSending || (!content.trim() && !selectedFile)}
-          className={`p-2.5 rounded-xl border transition-colors shrink-0 cursor-pointer ${
-            content.trim() || selectedFile
-              ? 'bg-stone-100 text-stone-900 border-stone-100 hover:bg-white'
-              : 'bg-stone-950 text-stone-600 border-stone-800/80 cursor-not-allowed'
-          } disabled:opacity-50`}
+          disabled={isSending || !canSend}
+          className={`w-[38px] h-[38px] rounded-full flex items-center justify-center transition-all shrink-0 ${
+            canSend
+              ? 'bg-[#007AFF] hover:bg-[#006DE6] text-white cursor-pointer active:scale-95 shadow-sm'
+              : 'bg-black/[0.07] text-neutral-400 cursor-not-allowed'
+          } disabled:opacity-60`}
           title="Send message"
+          aria-label="Send message"
         >
           {isSending ? (
-            <div className="w-4 h-4 border-2 border-stone-900 border-t-transparent rounded-full animate-spin" />
+            <div className="w-4 h-4 border-2 border-white/80 border-t-transparent rounded-full animate-spin" />
           ) : (
-            <Send className="w-4 h-4" />
+            <ArrowUp className="w-[19px] h-[19px] stroke-[2.4]" />
           )}
         </button>
       </div>

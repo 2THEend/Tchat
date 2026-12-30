@@ -75,6 +75,7 @@ export function AppShell() {
   const [viewingGroup, setViewingGroup] = useState<GroupDetails | null>(null);
   const [selectedGroupId, setSelectedGroupId] = useState<string | null>(null);
   const [activeGroupSpace, setActiveGroupSpace] = useState<GroupDetails | null>(null);
+  const [returnToGroupSpace, setReturnToGroupSpace] = useState<GroupDetails | null>(null);
   const [initialCircleToOpen, setInitialCircleToOpen] = useState<TchatCircle | null>(null);
   const [isMyCirclesOpen, setIsMyCirclesOpen] = useState<boolean>(false);
   const [isDiscoveringGroups, setIsDiscoveringGroups] = useState<boolean>(false);
@@ -249,6 +250,24 @@ export function AppShell() {
     return unsub;
   }, [user, refreshUserGroups]);
 
+  // Open an already-joined group directly into its chat space
+  const handleOpenJoinedGroup = useCallback(async (groupId: string) => {
+    setReturnToGroupSpace(null);
+    setInitialCircleToOpen(null);
+    try {
+      const res = await getGroupDetails(groupId);
+      if (res.data && res.data.membership?.status === 'active') {
+        setSelectedGroupId(null);
+        setActiveGroupSpace(res.data);
+        return;
+      }
+    } catch {
+      // Fall back to detail view below
+    }
+    setActiveGroupSpace(null);
+    setSelectedGroupId(groupId);
+  }, []);
+
   const handleOpenConversation = useCallback((conv: TchatConversation) => {
     setActiveConversation(conv);
     storeActiveConversationId(conv.id);
@@ -321,6 +340,7 @@ export function AppShell() {
       setViewingGroup(null);
       setSelectedGroupId(null);
       setActiveGroupSpace(null);
+      setReturnToGroupSpace(null);
       setIsDiscoveringGroups(false);
       setIsFindingPeople(false);
 
@@ -642,9 +662,7 @@ export function AppShell() {
     Boolean(profile) &&
     !activeConversation &&
     !isCreatingGroup &&
-    !viewingGroup &&
-    !selectedGroupId &&
-    !activeGroupSpace;
+    !viewingGroup;
 
   useEffect(() => {
     const color = isLightChromeActive ? '#F2F2F5' : '#0c0a09';
@@ -896,7 +914,12 @@ export function AppShell() {
     !isViewingConnections &&
     !isViewingSettings;
 
-  const isLightShellPlace = isInTopLevelPlace || isViewingConnections || isViewingSettings;
+  const isLightShellPlace =
+    isInTopLevelPlace ||
+    isViewingConnections ||
+    isViewingSettings ||
+    Boolean(selectedGroupId) ||
+    Boolean(activeGroupSpace);
 
   const handleStartCreateGroup = () => {
     setIsViewingConnections(false);
@@ -904,6 +927,7 @@ export function AppShell() {
     setViewingGroup(null);
     setSelectedGroupId(null);
     setActiveGroupSpace(null);
+    setReturnToGroupSpace(null);
     setIsCreatingGroup(true);
   };
 
@@ -1068,16 +1092,19 @@ export function AppShell() {
               initialCircle={initialCircleToOpen}
               onBackToHome={() => {
                 setActiveGroupSpace(null);
+                setReturnToGroupSpace(null);
                 setInitialCircleToOpen(null);
                 refreshUserGroups(user.id);
               }}
               onViewDetails={() => {
+                setReturnToGroupSpace(activeGroupSpace);
                 setSelectedGroupId(activeGroupSpace.id);
                 setActiveGroupSpace(null);
                 setInitialCircleToOpen(null);
               }}
               onLeaveSuccess={() => {
                 setActiveGroupSpace(null);
+                setReturnToGroupSpace(null);
                 setInitialCircleToOpen(null);
                 refreshUserGroups(user.id);
               }}
@@ -1095,15 +1122,33 @@ export function AppShell() {
             <GroupDetailView
               groupId={selectedGroupId}
               currentUserId={user.id}
+              initialGroup={
+                returnToGroupSpace && returnToGroupSpace.id === selectedGroupId
+                  ? returnToGroupSpace
+                  : null
+              }
+              hideEnterButton={Boolean(
+                returnToGroupSpace && returnToGroupSpace.id === selectedGroupId
+              )}
               onBack={() => {
-                setSelectedGroupId(null);
+                if (returnToGroupSpace && returnToGroupSpace.id === selectedGroupId) {
+                  const restored = returnToGroupSpace;
+                  setReturnToGroupSpace(null);
+                  setSelectedGroupId(null);
+                  setActiveGroupSpace(restored);
+                } else {
+                  setReturnToGroupSpace(null);
+                  setSelectedGroupId(null);
+                }
                 refreshUserGroups(user.id);
               }}
               onEnterGroup={(grp) => {
+                setReturnToGroupSpace(null);
                 setSelectedGroupId(null);
                 setActiveGroupSpace(grp);
               }}
               onLeaveSuccess={() => {
+                setReturnToGroupSpace(null);
                 setSelectedGroupId(null);
                 refreshUserGroups(user.id);
               }}
@@ -1154,9 +1199,7 @@ export function AppShell() {
               }}
               activeGroups={activeUserGroups}
               isLoadingActiveGroups={isLoadingActiveGroups}
-              onSelectGroup={(groupId) => {
-                setSelectedGroupId(groupId);
-              }}
+              onSelectGroup={handleOpenJoinedGroup}
               onFindGroups={() => {
                 setIsDiscoveringGroups(true);
               }}
@@ -1177,7 +1220,7 @@ export function AppShell() {
             <GroupsHubView
               activeGroups={activeUserGroups}
               isLoading={isLoadingActiveGroups}
-              onSelectGroup={(groupId) => setSelectedGroupId(groupId)}
+              onSelectGroup={handleOpenJoinedGroup}
               onCreateGroup={handleStartCreateGroup}
               onFindGroups={() => setIsDiscoveringGroups(true)}
               onRefresh={() => refreshUserGroups(user.id)}
@@ -1283,6 +1326,7 @@ export function AppShell() {
           isOpen={isDiscoveringGroups}
           onClose={() => setIsDiscoveringGroups(false)}
           onSelectGroup={(groupId) => {
+            setReturnToGroupSpace(null);
             setSelectedGroupId(groupId);
           }}
         />
@@ -1296,10 +1340,12 @@ export function AppShell() {
             setIsMyCirclesOpen(false);
             const detailsRes = await getGroupDetails(circle.group_id);
             if (detailsRes.data) {
+              setReturnToGroupSpace(null);
               setSelectedGroupId(null);
               setInitialCircleToOpen(circle);
               setActiveGroupSpace(detailsRes.data);
             } else {
+              setReturnToGroupSpace(null);
               setSelectedGroupId(circle.group_id);
             }
           }}
@@ -1330,6 +1376,7 @@ export function AppShell() {
               setViewingGroup(null);
               setSelectedGroupId(null);
               setActiveGroupSpace(null);
+              setReturnToGroupSpace(null);
               setInitialCircleToOpen(null);
               setCurrentPlace(place);
             }}

@@ -41,6 +41,7 @@ interface GroupDetailViewProps {
   groupId: string;
   currentUserId: string;
   initialGroup?: GroupDetails | null;
+  hideEnterButton?: boolean;
   onBack: () => void;
   onEnterGroup: (group: GroupDetails) => void;
   onLeaveSuccess: () => void;
@@ -58,6 +59,7 @@ export function GroupDetailView({
   groupId,
   currentUserId,
   initialGroup = null,
+  hideEnterButton = false,
   onBack,
   onEnterGroup,
   onLeaveSuccess,
@@ -353,18 +355,7 @@ export function GroupDetailView({
           <ChevronLeft className="w-5 h-5 stroke-[2] -ml-0.5" />
         </button>
 
-        {isMember && (
-          <button
-            id="btn-open-members-from-detail"
-            type="button"
-            onClick={() => setIsMembersModalOpen(true)}
-            aria-label={`${group.member_count} members`}
-            className="h-10 px-3.5 rounded-full ios-glass flex items-center gap-1.5 text-[13.5px] font-semibold text-neutral-800 transition-transform cursor-pointer active:scale-95 tabular-nums"
-          >
-            <Users className="w-4 h-4 stroke-[2]" />
-            <span>{group.member_count}</span>
-          </button>
-        )}
+        <div className="w-10 shrink-0" aria-hidden="true" />
       </header>
 
       {/* Scrollable Content */}
@@ -453,6 +444,7 @@ export function GroupDetailView({
         )}
 
         {/* Primary Membership Action Area */}
+        {(!isMember || !hideEnterButton) && (
         <div className="space-y-2.5">
           {isMember ? (
             <button
@@ -595,6 +587,7 @@ export function GroupDetailView({
             </form>
           )}
         </div>
+        )}
 
         {/* Clean Grouped Details */}
         <section className="space-y-1.5">

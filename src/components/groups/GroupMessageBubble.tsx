@@ -1,7 +1,6 @@
 import React from 'react';
 import { GroupMessage, GroupMessageMedia } from '../../domains/groups/types';
 import { GroupMediaBubble } from './GroupMediaBubble';
-import { Shield, Sparkles } from 'lucide-react';
 
 interface GroupMessageBubbleProps {
   message: GroupMessage;
@@ -36,11 +35,11 @@ export const GroupMessageBubble: React.FC<GroupMessageBubbleProps> = ({
   // 1. System messages (e.g. membership updates, lifecycle events)
   if (isSystem) {
     return (
-      <div 
+      <div
         id={`group-system-msg-${message.id}`}
-        className="flex justify-center my-2 select-none"
+        className="flex justify-center my-2.5 select-none"
       >
-        <div className="px-3 py-1 rounded-full bg-stone-900/60 border border-stone-800/60 text-[11px] text-stone-500 max-w-sm text-center leading-relaxed">
+        <div className="px-3 py-1 rounded-full bg-black/[0.05] text-[12px] text-neutral-500 max-w-sm text-center leading-snug">
           {message.content}
         </div>
       </div>
@@ -49,7 +48,7 @@ export const GroupMessageBubble: React.FC<GroupMessageBubbleProps> = ({
 
   const senderName = message.sender?.display_name || message.sender?.username || 'Member';
   const senderRole = message.sender?.role || 'member';
-  const initial = senderName.charAt(0).toUpperCase();
+  const initials = (message.sender?.username || message.sender?.display_name || 'M').slice(0, 2);
 
   return (
     <div
@@ -68,8 +67,8 @@ export const GroupMessageBubble: React.FC<GroupMessageBubbleProps> = ({
           }`}
           title={onOpenProfile ? `View ${senderName}'s profile` : undefined}
         >
-          {/* Avatar or Initial */}
-          <div className="w-5 h-5 rounded-full bg-stone-800 border border-stone-700/60 flex items-center justify-center overflow-hidden shrink-0">
+          {/* Avatar or Initials */}
+          <div className="w-5 h-5 rounded-full bg-black/[0.07] flex items-center justify-center overflow-hidden shrink-0">
             {message.sender?.avatar_url ? (
               <img
                 src={message.sender.avatar_url}
@@ -78,33 +77,31 @@ export const GroupMessageBubble: React.FC<GroupMessageBubbleProps> = ({
                 referrerPolicy="no-referrer"
               />
             ) : (
-              <span className="text-[10px] font-medium text-stone-300">
-                {initial}
+              <span className="text-[9.5px] font-semibold uppercase text-neutral-600">
+                {initials}
               </span>
             )}
           </div>
 
           {/* Display Name */}
-          <span className="text-xs font-medium text-stone-300">
+          <span className="text-[12.5px] font-semibold text-neutral-700">
             {senderName}
           </span>
 
-          {/* Subtle Role Indicator (Admin / Mod / Special) */}
+          {/* Subtle Role Indicator */}
           {senderRole === 'admin' && (
-            <span className="inline-flex items-center gap-0.5 px-1.5 py-0.2 rounded text-[9px] font-medium bg-emerald-950/60 text-emerald-300 border border-emerald-800/40">
-              <Shield className="w-2.5 h-2.5" />
-              <span>Admin</span>
+            <span className="px-1.5 py-0.5 rounded-full text-[10px] font-semibold bg-[#007AFF]/10 text-[#007AFF] leading-none">
+              Admin
             </span>
           )}
           {senderRole === 'mod' && (
-            <span className="inline-flex items-center gap-0.5 px-1.5 py-0.2 rounded text-[9px] font-medium bg-blue-950/60 text-blue-300 border border-blue-800/40">
-              <span>Mod</span>
+            <span className="px-1.5 py-0.5 rounded-full text-[10px] font-semibold bg-black/[0.06] text-neutral-600 leading-none">
+              Mod
             </span>
           )}
           {senderRole === 'special' && (
-            <span className="inline-flex items-center gap-0.5 px-1.5 py-0.2 rounded text-[9px] font-medium bg-amber-950/60 text-amber-300 border border-amber-800/40">
-              <Sparkles className="w-2.5 h-2.5" />
-              <span>Special</span>
+            <span className="px-1.5 py-0.5 rounded-full text-[10px] font-semibold bg-amber-50 text-amber-700 leading-none">
+              Special
             </span>
           )}
         </button>
@@ -112,7 +109,7 @@ export const GroupMessageBubble: React.FC<GroupMessageBubbleProps> = ({
 
       {/* Message Content Container */}
       <div className={`max-w-[85%] sm:max-w-[75%] flex flex-col ${isMine ? 'items-end' : 'items-start'}`}>
-        {/* Ephemeral Media Attachment */}
+        {/* Media Attachment */}
         {message.media && (
           <div className="mb-1">
             <GroupMediaBubble
@@ -128,10 +125,10 @@ export const GroupMessageBubble: React.FC<GroupMessageBubbleProps> = ({
         {/* Text Content */}
         {message.content && message.content.trim().length > 0 && (
           <div
-            className={`px-3.5 py-2.5 rounded-2xl text-xs sm:text-sm leading-relaxed break-words ${
+            className={`px-3.5 py-2 rounded-[20px] text-[15px] leading-[1.38] break-words ${
               isMine
-                ? 'bg-stone-800 text-stone-100 border border-stone-700/60 rounded-br-sm'
-                : 'bg-stone-900/90 text-stone-200 border border-stone-800/80 rounded-bl-sm'
+                ? 'bg-[#007AFF] text-white rounded-br-[6px]'
+                : 'bg-white text-neutral-900 ring-[0.5px] ring-black/[0.07] rounded-bl-[6px] shadow-[0_1px_2px_rgba(0,0,0,0.03)]'
             }`}
           >
             {message.content}
@@ -139,8 +136,8 @@ export const GroupMessageBubble: React.FC<GroupMessageBubbleProps> = ({
         )}
 
         {/* Timestamp */}
-        <div className="flex items-center gap-1 mt-0.5 px-1">
-          <span className="text-[10px] text-stone-500 select-none">
+        <div className="flex items-center gap-1 mt-0.5 px-1.5">
+          <span className="text-[10.5px] text-neutral-400 select-none tabular-nums">
             {timeFormatted}
           </span>
         </div>
