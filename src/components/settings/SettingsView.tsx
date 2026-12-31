@@ -1,4 +1,5 @@
 import React, { useState } from 'react';
+import { createPortal } from 'react-dom';
 import {
   ChevronLeft,
   ChevronRight,
@@ -15,6 +16,7 @@ import { TchatProfile } from '../../domains/identity/types';
 import { updateOwnPrivacySettings } from '../../domains/identity/identityService';
 import { PWAInstallButton } from '../pwa/PWAInstallButton';
 import { usePWAInstall } from '../pwa/usePWAInstall';
+import { getFeedInitials } from '../../domains/feed/validation';
 
 interface SettingsViewProps {
   user: User;
@@ -106,7 +108,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
     if (!res.success || !res.profile) {
       setPrivacyError(
         res.isSchemaPending
-          ? 'Run the latest Supabase migration to enable these toggles.'
+          ? 'Privacy settings are temporarily unavailable.'
           : res.error || 'Could not update setting. Please try again.'
       );
       return;
@@ -158,7 +160,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
               />
             ) : (
               <span className="text-[15px] font-semibold uppercase">
-                {profile.username.slice(0, 2)}
+                {getFeedInitials(profile.display_name, profile.username)}
               </span>
             )}
           </div>
@@ -253,7 +255,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
 
           {!hasPrivacyColumns && (
             <p className="px-2 pt-0.5 text-[12px] text-neutral-500 leading-snug">
-              These two privacy switches will turn on once the latest database migration is applied.
+              Privacy settings are temporarily unavailable right now.
             </p>
           )}
 
@@ -280,7 +282,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                   Email
                 </span>
               </div>
-              <span className="text-[14px] text-neutral-500 truncate max-w-[190px]">
+              <span className="text-[14px] text-neutral-500 truncate min-w-0 text-right">
                 {user.email || 'Not linked'}
               </span>
             </div>
@@ -310,44 +312,66 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
 
         {/* Sign Out */}
         <section className="pt-1">
-          {showConfirmSignOut ? (
-            <div className="p-4 rounded-[22px] ios-tile space-y-3">
-              <p className="text-[14.5px] font-semibold text-neutral-900 text-center">
-                Sign out of Tchat?
-              </p>
-              <div className="flex items-center gap-2.5">
-                <button
-                  type="button"
-                  disabled={isSigningOut}
-                  onClick={() => setShowConfirmSignOut(false)}
-                  className="flex-1 h-10 rounded-full bg-transparent hover:bg-black/[0.05] text-[14.5px] font-medium text-neutral-600 transition-colors cursor-pointer disabled:opacity-50"
-                >
-                  Cancel
-                </button>
-                <button
-                  id="btn-confirm-signout"
-                  type="button"
-                  disabled={isSigningOut}
-                  onClick={onSignOut}
-                  className="flex-1 h-10 rounded-full bg-[#FF3B30] hover:bg-[#E0332A] text-white text-[14.5px] font-semibold transition-colors cursor-pointer disabled:opacity-50"
-                >
-                  {isSigningOut ? 'Signing out...' : 'Sign Out'}
-                </button>
-              </div>
-            </div>
-          ) : (
-            <button
-              id="btn-settings-signout"
-              type="button"
-              onClick={() => setShowConfirmSignOut(true)}
-              className="w-full h-12 rounded-[22px] ios-tile hover:bg-rose-50/60 flex items-center justify-center gap-2 text-[15.5px] font-semibold text-[#FF3B30] transition-colors cursor-pointer active:scale-[0.99]"
-            >
-              <LogOut className="w-[17px] h-[17px] stroke-[2]" />
-              <span>Sign Out</span>
-            </button>
-          )}
+          <button
+            id="btn-settings-signout"
+            type="button"
+            onClick={() => setShowConfirmSignOut(true)}
+            className="w-full h-12 rounded-[22px] ios-tile hover:bg-rose-50/60 flex items-center justify-center gap-2 text-[15.5px] font-semibold text-[#FF3B30] transition-colors cursor-pointer active:scale-[0.99]"
+          >
+            <LogOut className="w-[17px] h-[17px] stroke-[2]" />
+            <span>Sign Out</span>
+          </button>
         </section>
       </div>
+
+      {/* Portaled iOS Sign Out Confirmation Sheet */}
+      {showConfirmSignOut && (() => {
+        const sheet = (
+          <div
+            id="settings-signout-sheet"
+            className="fixed inset-0 z-[70] flex flex-col justify-end p-3 bg-black/28 backdrop-blur-[2px]"
+            onClick={() => {
+              if (!isSigningOut) setShowConfirmSignOut(false);
+            }}
+          >
+            <div
+              className="w-full max-w-md mx-auto space-y-2 pb-[env(safe-area-inset-bottom,0px)]"
+              onClick={(e) => e.stopPropagation()}
+            >
+              <div className="rounded-[24px] bg-white/95 backdrop-blur-2xl shadow-[0_14px_40px_rgba(0,0,0,0.16)] overflow-hidden">
+                <div className="px-5 py-4 space-y-3 text-center">
+                  <p className="text-[15.5px] font-semibold text-neutral-900">
+                    Sign out of Tchat?
+                  </p>
+                  <p className="text-[13px] text-neutral-500 leading-relaxed">
+                    You can sign back in anytime with your email and password.
+                  </p>
+                  <button
+                    id="btn-confirm-signout"
+                    type="button"
+                    disabled={isSigningOut}
+                    onClick={onSignOut}
+                    className="w-full h-12 rounded-[14px] bg-[#FF3B30] hover:bg-[#E0332A] text-white text-[15px] font-semibold transition-all cursor-pointer disabled:opacity-50 active:scale-[0.985]"
+                  >
+                    {isSigningOut ? 'Signing out...' : 'Sign Out'}
+                  </button>
+                </div>
+              </div>
+
+              <button
+                type="button"
+                disabled={isSigningOut}
+                onClick={() => setShowConfirmSignOut(false)}
+                className="w-full py-3.5 rounded-[18px] bg-white hover:bg-neutral-50 text-[16px] font-semibold text-[#007AFF] shadow-[0_6px_20px_rgba(0,0,0,0.08)] transition-colors cursor-pointer disabled:opacity-50"
+              >
+                Cancel
+              </button>
+            </div>
+          </div>
+        );
+
+        return typeof document !== 'undefined' ? createPortal(sheet, document.body) : sheet;
+      })()}
     </div>
   );
 };

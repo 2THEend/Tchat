@@ -27,7 +27,7 @@ export const AvatarLightbox: React.FC<AvatarLightboxProps> = ({
       aria-modal="true"
       aria-label={`${alt} profile photo`}
       onClick={onClose}
-      className="fixed inset-0 z-[80] bg-black/85 backdrop-blur-md flex items-center justify-center p-5 animate-in fade-in duration-150"
+      className="fixed inset-0 z-[80] bg-[#1C1C1E]/92 backdrop-blur-md flex items-center justify-center p-5 animate-in fade-in duration-150"
     >
       <button
         id="btn-close-avatar-lightbox"
@@ -46,6 +46,8 @@ export const AvatarLightbox: React.FC<AvatarLightboxProps> = ({
         src={src}
         alt={alt}
         referrerPolicy="no-referrer"
+        draggable={false}
+        onContextMenu={(e) => e.preventDefault()}
         onClick={(e) => e.stopPropagation()}
         className="max-w-full max-h-[82vh] rounded-[24px] object-contain shadow-[0_24px_80px_rgba(0,0,0,0.55)] select-none"
       />

@@ -81,9 +81,9 @@ export function IncomingRequestsList({
           className="w-full max-w-md mx-auto space-y-2 pb-[env(safe-area-inset-bottom,0px)]"
           onClick={(e) => e.stopPropagation()}
         >
-          <div className="rounded-[22px] bg-white/95 backdrop-blur-2xl shadow-[0_14px_40px_rgba(0,0,0,0.16)] overflow-hidden divide-y divide-black/[0.07]">
+          <div className="rounded-[24px] bg-white/95 backdrop-blur-2xl shadow-[0_14px_40px_rgba(0,0,0,0.16)] overflow-hidden">
             {/* Person Header */}
-            <div className="px-5 py-3.5 flex items-center gap-3">
+            <div className="px-5 py-3.5 flex items-center gap-3 border-b border-black/[0.06]">
               <div className="w-10 h-10 rounded-[11px] bg-neutral-100 ring-[0.5px] ring-black/10 overflow-hidden shrink-0 flex items-center justify-center text-neutral-600">
                 {activeSender?.avatar_url ? (
                   <img
@@ -109,7 +109,7 @@ export function IncomingRequestsList({
             </div>
 
             {sheetState.step === 'menu' && (
-              <>
+              <div className="p-3 space-y-2">
                 {activeSender?.id && onOpenProfile && (
                   <button
                     type="button"
@@ -118,9 +118,9 @@ export function IncomingRequestsList({
                       setSheetState(null);
                       onOpenProfile(targetId);
                     }}
-                    className="w-full py-3.5 px-5 flex items-center gap-3.5 text-left text-[15.5px] font-medium text-neutral-900 hover:bg-black/[0.03] transition-colors cursor-pointer"
+                    className="w-full h-12 px-4 rounded-[14px] bg-[#F2F2F5] hover:bg-[#E7E7EC] border border-black/[0.06] text-neutral-900 flex items-center justify-center gap-2.5 text-[15px] font-semibold transition-all duration-[120ms] cursor-pointer active:scale-[0.985]"
                   >
-                    <User className="w-[18px] h-[18px] text-neutral-500 shrink-0" />
+                    <User className="w-[18px] h-[18px] text-neutral-600 shrink-0" />
                     <span>View Profile</span>
                   </button>
                 )}
@@ -129,12 +129,12 @@ export function IncomingRequestsList({
                   id={`btn-menu-ignore-${activeReq.id}`}
                   type="button"
                   onClick={() => setSheetState({ req: activeReq, step: 'confirm_ignore' })}
-                  className="w-full py-3.5 px-5 flex items-center gap-3.5 text-left text-[15.5px] font-medium text-neutral-700 hover:bg-black/[0.03] transition-colors cursor-pointer"
+                  className="w-full h-12 px-4 rounded-[14px] bg-[#F2F2F5] hover:bg-[#E7E7EC] text-neutral-700 flex items-center justify-center gap-2.5 text-[15px] font-semibold transition-all duration-[120ms] cursor-pointer active:scale-[0.985]"
                 >
                   <EyeOff className="w-[18px] h-[18px] text-neutral-500 shrink-0" />
                   <span>Ignore Quietly</span>
                 </button>
-              </>
+              </div>
             )}
 
             {sheetState.step === 'confirm_decline' && (

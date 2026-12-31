@@ -355,7 +355,7 @@ export const AvatarCropModal: React.FC<AvatarCropModalProps> = ({
             value={zoom}
             onChange={(e) => handleZoomChange(parseFloat(e.target.value))}
             aria-label="Zoom level"
-            className="flex-1 accent-[#007AFF] cursor-pointer"
+            className="flex-1 h-1.5 rounded-full bg-black/[0.12] accent-[#007AFF] cursor-pointer"
           />
 
           <button

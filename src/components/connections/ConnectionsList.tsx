@@ -271,9 +271,9 @@ export function ConnectionsList({
               className="w-full max-w-md mx-auto space-y-2 pb-[env(safe-area-inset-bottom,0px)]"
               onClick={(e) => e.stopPropagation()}
             >
-              <div className="rounded-[22px] bg-white/95 backdrop-blur-2xl shadow-[0_14px_40px_rgba(0,0,0,0.16)] overflow-hidden divide-y divide-black/[0.07]">
+              <div className="rounded-[24px] bg-white/95 backdrop-blur-2xl shadow-[0_14px_40px_rgba(0,0,0,0.16)] overflow-hidden">
                 {/* Person Header + Quiet Metadata */}
-                <div className="px-5 py-4 flex items-center gap-3.5">
+                <div className="px-5 py-4 flex items-center gap-3.5 border-b border-black/[0.06]">
                   <div className="w-11 h-11 rounded-[12px] bg-neutral-100 ring-[0.5px] ring-black/10 overflow-hidden shrink-0 flex items-center justify-center text-neutral-600">
                     {sheetOther?.avatar_url ? (
                       <img
@@ -299,7 +299,7 @@ export function ConnectionsList({
                 </div>
 
                 {error && (
-                  <div className="px-5 py-2.5 bg-rose-50 text-[12.5px] text-rose-700 flex items-center gap-2">
+                  <div className="mx-3 mt-3 px-3.5 py-2.5 rounded-[12px] bg-rose-50 text-[12.5px] text-rose-700 flex items-center gap-2">
                     <AlertCircle className="w-4 h-4 shrink-0" />
                     <span>{error}</span>
                   </div>
@@ -318,7 +318,7 @@ export function ConnectionsList({
                       type="button"
                       disabled={sheetBusy}
                       onClick={() => handleUnfriendConfirm(sheetOtherId)}
-                      className="w-full py-3 rounded-[14px] bg-[#FF3B30] hover:bg-[#E0332A] text-white text-[15px] font-semibold transition-colors cursor-pointer disabled:opacity-50"
+                      className="w-full h-12 rounded-[14px] bg-[#FF3B30] hover:bg-[#E0332A] text-white text-[15px] font-semibold transition-colors cursor-pointer disabled:opacity-50 active:scale-[0.985]"
                     >
                       {sheetBusy ? 'Disconnecting...' : 'Disconnect'}
                     </button>
@@ -336,13 +336,13 @@ export function ConnectionsList({
                       type="button"
                       disabled={sheetBusy}
                       onClick={() => handleBlockConfirm(sheetOtherId)}
-                      className="w-full py-3 rounded-[14px] bg-[#FF3B30] hover:bg-[#E0332A] text-white text-[15px] font-semibold transition-colors cursor-pointer disabled:opacity-50"
+                      className="w-full h-12 rounded-[14px] bg-[#FF3B30] hover:bg-[#E0332A] text-white text-[15px] font-semibold transition-colors cursor-pointer disabled:opacity-50 active:scale-[0.985]"
                     >
                       {sheetBusy ? 'Blocking...' : 'Confirm Block'}
                     </button>
                   </div>
                 ) : (
-                  <>
+                  <div className="p-3 space-y-2">
                     {onOpenConversation && (
                       <button
                         type="button"
@@ -351,9 +351,9 @@ export function ConnectionsList({
                           closeSheet();
                           onOpenConversation(sheetOtherId, sheetOther);
                         }}
-                        className="w-full py-3.5 px-5 flex items-center gap-3.5 text-left text-[15.5px] font-medium text-neutral-900 hover:bg-black/[0.03] transition-colors cursor-pointer"
+                        className="w-full h-12 px-4 rounded-[14px] bg-[#007AFF] hover:bg-[#006DE6] text-white flex items-center justify-center gap-2.5 text-[15px] font-semibold transition-all duration-[120ms] cursor-pointer active:scale-[0.985]"
                       >
-                        <MessageCircle className="w-[18px] h-[18px] text-[#007AFF] shrink-0" />
+                        <MessageCircle className="w-[18px] h-[18px] shrink-0" />
                         <span>Send Message</span>
                       </button>
                     )}
@@ -367,9 +367,9 @@ export function ConnectionsList({
                           closeSheet();
                           onOpenProfile(targetId);
                         }}
-                        className="w-full py-3.5 px-5 flex items-center gap-3.5 text-left text-[15.5px] font-medium text-neutral-900 hover:bg-black/[0.03] transition-colors cursor-pointer"
+                        className="w-full h-12 px-4 rounded-[14px] bg-[#F2F2F5] hover:bg-[#E7E7EC] border border-black/[0.06] text-neutral-900 flex items-center justify-center gap-2.5 text-[15px] font-semibold transition-all duration-[120ms] cursor-pointer active:scale-[0.985]"
                       >
-                        <User className="w-[18px] h-[18px] text-neutral-500 shrink-0" />
+                        <User className="w-[18px] h-[18px] text-neutral-600 shrink-0" />
                         <span>View Profile</span>
                       </button>
                     )}
@@ -381,7 +381,7 @@ export function ConnectionsList({
                         triggerTapHaptic();
                         setConfirmMode('unfriend');
                       }}
-                      className="w-full py-3.5 px-5 flex items-center gap-3.5 text-left text-[15.5px] font-medium text-neutral-900 hover:bg-black/[0.03] transition-colors cursor-pointer"
+                      className="w-full h-12 px-4 rounded-[14px] bg-[#F2F2F5] hover:bg-[#E7E7EC] text-neutral-700 flex items-center justify-center gap-2.5 text-[15px] font-semibold transition-all duration-[120ms] cursor-pointer active:scale-[0.985]"
                     >
                       <UserMinus className="w-[18px] h-[18px] text-neutral-500 shrink-0" />
                       <span>Disconnect</span>
@@ -394,12 +394,12 @@ export function ConnectionsList({
                         triggerTapHaptic();
                         setConfirmMode('block');
                       }}
-                      className="w-full py-3.5 px-5 flex items-center gap-3.5 text-left text-[15.5px] font-medium text-[#FF3B30] hover:bg-rose-50/70 transition-colors cursor-pointer"
+                      className="w-full h-12 px-4 rounded-[14px] bg-[#FF3B30]/[0.09] hover:bg-[#FF3B30]/[0.15] text-[#FF3B30] flex items-center justify-center gap-2.5 text-[15px] font-semibold transition-all duration-[120ms] cursor-pointer active:scale-[0.985]"
                     >
                       <ShieldAlert className="w-[18px] h-[18px] text-[#FF3B30] shrink-0" />
                       <span>Block @{sheetOther?.username || 'user'}</span>
                     </button>
-                  </>
+                  </div>
                 )}
               </div>
 

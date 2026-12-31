@@ -395,7 +395,7 @@ export const OtherUserProfileModal: React.FC<OtherUserProfileModalProps> = ({
                     handleBlock();
                   }
                 }}
-                className="w-full py-3 rounded-[14px] bg-[#FF3B30] hover:bg-[#E0332A] text-white text-[15px] font-semibold transition-colors cursor-pointer disabled:opacity-50"
+                className="w-full h-12 rounded-[14px] bg-[#FF3B30] hover:bg-[#E0332A] text-white text-[15px] font-semibold transition-all cursor-pointer disabled:opacity-50 active:scale-[0.985]"
               >
                 {isActionInProgress
                   ? 'Please wait...'
@@ -435,7 +435,7 @@ export const OtherUserProfileModal: React.FC<OtherUserProfileModalProps> = ({
         className="w-full sm:max-w-md bg-[#F2F2F5] text-neutral-900 rounded-t-[28px] sm:rounded-[28px] flex flex-col max-h-[88vh] shadow-[0_24px_60px_rgba(0,0,0,0.22)] ring-[0.5px] ring-black/10 overflow-hidden"
       >
         {/* Mobile Grab Handle + Close */}
-        <div className="relative pt-2.5 pb-1 px-4 flex items-center justify-end shrink-0">
+        <div className="relative pt-3 pb-2 px-4 flex items-center justify-end shrink-0">
           <div
             className="sm:hidden w-9 h-1 rounded-full bg-black/[0.14] absolute left-1/2 -translate-x-1/2 top-2.5"
             aria-hidden="true"
@@ -445,14 +445,14 @@ export const OtherUserProfileModal: React.FC<OtherUserProfileModalProps> = ({
             type="button"
             onClick={onClose}
             aria-label="Close profile"
-            className="w-8 h-8 rounded-full bg-black/[0.06] hover:bg-black/[0.1] flex items-center justify-center text-neutral-600 hover:text-neutral-900 transition-colors cursor-pointer"
+            className="w-8 h-8 rounded-full bg-black/[0.06] hover:bg-black/[0.1] flex items-center justify-center text-neutral-600 hover:text-neutral-900 transition-colors cursor-pointer active:scale-95"
           >
             <X className="w-4 h-4 stroke-[2]" />
           </button>
         </div>
 
         {/* Scrollable Sheet Body */}
-        <div className="flex-1 overflow-y-auto px-4 pt-1 pb-[max(1.5rem,env(safe-area-inset-bottom,0px))] space-y-3.5">
+        <div className="flex-1 min-h-0 overflow-y-auto px-4 pt-2 pb-[max(1.5rem,env(safe-area-inset-bottom,0px))] space-y-3.5">
           {isLoading ? (
             <div className="flex flex-col items-center justify-center py-16 space-y-2.5">
               <Loader2 className="w-5 h-5 animate-spin text-neutral-400" />
@@ -484,7 +484,7 @@ export const OtherUserProfileModal: React.FC<OtherUserProfileModalProps> = ({
               {/* Identity Card (matches own Profile aesthetic) */}
               <div
                 id="other-profile-identity-card"
-                className="px-5 pt-6 pb-5 rounded-[24px] ios-tile flex flex-col items-center text-center space-y-2.5"
+                className="px-5 pt-7 pb-5 rounded-[24px] ios-tile flex flex-col items-center text-center space-y-2.5"
               >
                 {profile.avatar_url ? (
                   <button
@@ -611,7 +611,7 @@ export const OtherUserProfileModal: React.FC<OtherUserProfileModalProps> = ({
                     maxLength={350}
                     disabled={isConnecting}
                     autoFocus
-                    className="w-full px-3.5 py-2.5 rounded-[16px] bg-black/[0.04] text-[15px] text-neutral-900 placeholder:text-neutral-400 focus:outline-none focus:ring-2 focus:ring-black/[0.14] resize-none leading-relaxed"
+                    className="w-full px-3.5 py-2.5 rounded-[16px] bg-black/[0.035] border border-black/[0.06] text-[15px] text-neutral-900 placeholder:text-neutral-400 focus:outline-none focus:border-[#007AFF]/45 focus:ring-2 focus:ring-[#007AFF]/12 resize-none leading-relaxed transition-shadow"
                   />
 
                   {connectError && (
@@ -660,7 +660,7 @@ export const OtherUserProfileModal: React.FC<OtherUserProfileModalProps> = ({
                         type="button"
                         onClick={() => setConfirmAction('cancel_request')}
                         disabled={isActionInProgress}
-                        className="h-8 px-3.5 rounded-full bg-black/[0.06] hover:bg-black/[0.1] text-[13px] font-medium text-neutral-700 transition-colors cursor-pointer"
+                        className="h-9 px-4 rounded-full bg-black/[0.06] hover:bg-black/[0.1] text-[13px] font-medium text-neutral-700 transition-all cursor-pointer active:scale-95"
                       >
                         Cancel
                       </button>

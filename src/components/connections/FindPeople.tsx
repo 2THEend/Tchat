@@ -3,6 +3,7 @@ import { Search, Check, Clock, UserCheck, ShieldOff, Loader2, X } from 'lucide-r
 import { TchatProfileSummary } from '../../domains/connections/types';
 import { searchPeople } from '../../domains/connections/connectionsService';
 import { RequestModal } from './RequestModal';
+import { getFeedInitials } from '../../domains/feed/validation';
 
 interface FindPeopleProps {
   currentUserId: string;
@@ -116,7 +117,7 @@ export function FindPeople({
               <div
                 key={person.id}
                 id={`person-card-${person.username}`}
-                className="px-3.5 py-3 flex items-center justify-between gap-2.5"
+                className="px-3.5 py-3 min-h-[72px] flex items-center justify-between gap-2.5"
               >
                 <button
                   type="button"
@@ -134,7 +135,7 @@ export function FindPeople({
                       />
                     ) : (
                       <span className="text-[13px] font-semibold uppercase">
-                        {person.username.slice(0, 2)}
+                        {getFeedInitials(person.display_name, person.username)}
                       </span>
                     )}
                   </div>

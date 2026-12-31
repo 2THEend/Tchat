@@ -701,6 +701,11 @@ export function AppShell() {
       setProfile(null);
       setAccount(null);
       setActiveConversation(null);
+      setConversations([]);
+      setIncomingCount(0);
+      setConnectionsCount(0);
+      setBlockedCount(0);
+      setConnectionsList([]);
       setIncomingCall(null);
       setIsPasswordRecovery(false);
       setCurrentPlace('home');

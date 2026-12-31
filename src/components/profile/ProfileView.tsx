@@ -25,6 +25,7 @@ import {
 } from '../../domains/identity/identityService';
 import { AvatarCropModal } from './AvatarCropModal';
 import { AvatarLightbox } from './AvatarLightbox';
+import { getFeedInitials } from '../../domains/feed/validation';
 
 interface ProfileViewProps {
   user: User;
@@ -333,7 +334,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
           ) : (
             <div className="w-[88px] h-[88px] rounded-[24px] bg-neutral-100 ring-[0.5px] ring-black/10 flex items-center justify-center text-neutral-600 overflow-hidden shrink-0">
               <span className="text-[24px] font-semibold uppercase">
-                {profile.username.slice(0, 2)}
+                {getFeedInitials(profile.display_name, profile.username)}
               </span>
             </div>
           )}
@@ -369,7 +370,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
             id="btn-edit-profile-trigger"
             type="button"
             onClick={handleStartEditing}
-            className="mt-1 h-10 px-6 rounded-full bg-black/[0.06] hover:bg-black/[0.1] text-neutral-900 text-[14px] font-semibold transition-colors cursor-pointer active:scale-[0.98]"
+            className="mt-1 h-10 px-6 rounded-full bg-white hover:bg-[#007AFF]/[0.06] border border-[#007AFF]/45 text-[#007AFF] text-[14px] font-semibold transition-all cursor-pointer active:scale-[0.98]"
           >
             Edit Profile
           </button>
@@ -447,7 +448,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
                   />
                 ) : (
                   <span className="text-[24px] font-semibold uppercase">
-                    {(editUsername || profile.username).slice(0, 2)}
+                    {getFeedInitials(editDisplayName || profile.display_name, editUsername || profile.username)}
                   </span>
                 )}
               </div>
@@ -464,7 +465,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
                 <button
                   type="button"
                   onClick={() => fileInputRef.current?.click()}
-                  className="h-9 px-4 rounded-full bg-white ring-[0.5px] ring-black/[0.08] shadow-[0_1px_2px_rgba(0,0,0,0.03)] hover:bg-neutral-50 text-[13.5px] font-semibold text-[#007AFF] transition-colors cursor-pointer"
+                  className="h-10 px-5 rounded-full bg-white border border-[#007AFF]/40 shadow-[0_1px_2px_rgba(0,0,0,0.03)] hover:bg-[#007AFF]/[0.06] text-[14px] font-semibold text-[#007AFF] transition-all cursor-pointer active:scale-[0.98]"
                 >
                   Change Photo
                 </button>
@@ -472,7 +473,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
                   <button
                     type="button"
                     onClick={handleRemoveAvatar}
-                    className="h-9 px-3 rounded-full text-[13.5px] font-medium text-[#FF3B30] hover:bg-rose-50 transition-colors cursor-pointer"
+                    className="h-10 px-4 rounded-full text-[14px] font-medium text-[#FF3B30] hover:bg-rose-50 transition-all cursor-pointer active:scale-[0.98]"
                   >
                     Remove
                   </button>

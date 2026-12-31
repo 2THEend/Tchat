@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { X, AlertCircle } from 'lucide-react';
 import { TchatProfileSummary } from '../../domains/connections/types';
 import { validateRequestContext } from '../../domains/connections/validation';
+import { getFeedInitials } from '../../domains/feed/validation';
 
 interface RequestModalProps {
   recipient: TchatProfileSummary;
@@ -89,7 +90,7 @@ export function RequestModal({
               />
             ) : (
               <span className="text-[13px] font-semibold uppercase">
-                {recipient.username.slice(0, 2)}
+                {getFeedInitials(recipient.display_name, recipient.username)}
               </span>
             )}
           </div>
@@ -116,7 +117,7 @@ export function RequestModal({
               placeholder="How do you know each other?"
               rows={3}
               maxLength={350}
-              className="w-full px-4 py-3 rounded-[18px] bg-white text-[15px] text-neutral-900 placeholder:text-neutral-400 ring-[0.5px] ring-black/[0.08] focus:outline-none focus:ring-2 focus:ring-black/[0.14] resize-none transition-shadow leading-relaxed"
+              className="w-full px-4 py-3 rounded-[18px] bg-white border border-black/[0.08] text-[15px] text-neutral-900 placeholder:text-neutral-400 focus:outline-none focus:border-[#007AFF]/45 focus:ring-2 focus:ring-[#007AFF]/12 resize-none transition-shadow leading-relaxed"
               autoFocus
             />
             <div className="flex items-center justify-between px-1 text-[12px] text-neutral-500">
