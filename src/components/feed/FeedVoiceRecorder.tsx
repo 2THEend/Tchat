@@ -162,14 +162,26 @@ export const FeedVoiceRecorder: React.FC<FeedVoiceRecorderProps> = ({
   return (
     <div className="flex items-center justify-between gap-2.5 px-3 py-2 rounded-full bg-red-50 border border-red-200/80 text-neutral-900">
       <div className="flex items-center gap-2 min-w-0">
-        <span className="w-2.5 h-2.5 rounded-full bg-[#FF3B30] animate-pulse shrink-0" />
-        <Mic className="w-3.5 h-3.5 text-[#FF3B30] shrink-0" />
-        <span className="text-xs font-medium tabular-nums">
-          {isActive ? formatFeedDuration(elapsed) : 'Starting...'}
-        </span>
-        <span className="text-[11px] text-neutral-500 tabular-nums">
-          / {formatFeedDuration(MAX_FEED_AUDIO_SECONDS)}
-        </span>
+        {isActive ? (
+          <>
+            <span className="w-2.5 h-2.5 rounded-full bg-[#FF3B30] animate-pulse shrink-0" />
+            <Mic className="w-3.5 h-3.5 text-[#FF3B30] shrink-0" />
+            <span className="text-xs font-medium tabular-nums">
+              {formatFeedDuration(elapsed)}
+            </span>
+            <span className="text-[11px] text-neutral-500 tabular-nums">
+              / {formatFeedDuration(MAX_FEED_AUDIO_SECONDS)}
+            </span>
+          </>
+        ) : (
+          <>
+            <span className="w-2.5 h-2.5 rounded-full bg-neutral-300 shrink-0" />
+            <Mic className="w-3.5 h-3.5 text-neutral-400 shrink-0" />
+            <span className="text-xs font-medium text-neutral-500">
+              Connecting...
+            </span>
+          </>
+        )}
       </div>
 
       <div className="flex items-center gap-1.5 shrink-0">

@@ -28,6 +28,7 @@ interface FeedPostCardProps {
   onRequestReport: (post: TchatFeedPost) => void;
   hideOpenButton?: boolean;
   hideAudienceBadge?: boolean;
+  hideMenuButton?: boolean;
 }
 
 export const FeedPostCard: React.FC<FeedPostCardProps> = ({
@@ -41,14 +42,20 @@ export const FeedPostCard: React.FC<FeedPostCardProps> = ({
   onRequestReport,
   hideOpenButton = false,
   hideAudienceBadge = true,
+  hideMenuButton = false,
 }) => {
   const [menuOpen, setMenuOpen] = useState(false);
   const [menuPos, setMenuPos] = useState<{ top: number; right: number }>({ top: 0, right: 16 });
   const [pickerOpen, setPickerOpen] = useState(false);
+  const [pickerPos, setPickerPos] = useState<{ top: number; left: number }>({ top: 0, left: 16 });
   const [customEmojiOpen, setCustomEmojiOpen] = useState(false);
   const [customEmojiValue, setCustomEmojiValue] = useState('');
   const menuBtnRef = useRef<HTMLButtonElement | null>(null);
+  const reactBtnRef = useRef<HTMLButtonElement | null>(null);
   const emojiInputRef = useRef<HTMLInputElement | null>(null);
+  const reactPressTimerRef = useRef<number | null>(null);
+  const reactPressStartRef = useRef<{ x: number; y: number } | null>(null);
+  const didLongPressRef = useRef(false);
 
   const canMessagePrivately = !Boolean(currentUserId && post.author_id === currentUserId) && post.audience === 'yours' && Boolean(onMessageAuthor);
 
@@ -68,6 +75,67 @@ export const FeedPostCard: React.FC<FeedPostCardProps> = ({
     };
   }, [menuOpen]);
 
+  useEffect(() => {
+    if (!pickerOpen) return;
+    const close = () => {
+      setPickerOpen(false);
+      setCustomEmojiOpen(false);
+      setCustomEmojiValue('');
+    };
+    window.addEventListener('scroll', close, true);
+    window.addEventListener('resize', close);
+    return () => {
+      window.removeEventListener('scroll', close, true);
+      window.removeEventListener('resize', close);
+    };
+  }, [pickerOpen]);
+
+  useEffect(() => {
+    return () => {
+      if (reactPressTimerRef.current !== null) {
+        window.clearTimeout(reactPressTimerRef.current);
+      }
+    };
+  }, []);
+
+  const clearReactPressTimer = () => {
+    if (reactPressTimerRef.current !== null) {
+      window.clearTimeout(reactPressTimerRef.current);
+      reactPressTimerRef.current = null;
+    }
+    reactPressStartRef.current = null;
+  };
+
+  const openEmojiPicker = () => {
+    const rect = reactBtnRef.current?.getBoundingClientRect();
+    if (rect) {
+      const placeAbove = rect.top > 124;
+      setPickerPos({
+        top: placeAbove ? rect.top - 52 : Math.min(window.innerHeight - 60, rect.bottom + 8),
+        left: Math.min(Math.max(12, rect.left), Math.max(12, window.innerWidth - 304)),
+      });
+    }
+    setCustomEmojiOpen(false);
+    setCustomEmojiValue('');
+    setPickerOpen(true);
+  };
+
+  const startReactLongPress = (clientX: number, clientY: number) => {
+    clearReactPressTimer();
+    didLongPressRef.current = false;
+    reactPressStartRef.current = { x: clientX, y: clientY };
+    reactPressTimerRef.current = window.setTimeout(() => {
+      didLongPressRef.current = true;
+      reactPressTimerRef.current = null;
+      try {
+        navigator.vibrate?.(12);
+      } catch {
+        // Ignore on unsupported devices
+      }
+      openEmojiPicker();
+    }, 420);
+  };
+
   const openMenu = (e: React.MouseEvent) => {
     e.stopPropagation();
     const rect = menuBtnRef.current?.getBoundingClientRect();
@@ -86,7 +154,7 @@ export const FeedPostCard: React.FC<FeedPostCardProps> = ({
       onClick={() => {
         if (!hideOpenButton) onOpenPost(post);
       }}
-      className={`p-4 rounded-3xl bg-white border border-black/[0.05] shadow-[0_1px_8px_rgba(0,0,0,0.03)] space-y-3 text-left ${
+      className={`p-4 rounded-3xl ios-tile space-y-3 text-left ${
         !hideOpenButton ? 'cursor-pointer active:bg-neutral-50/70 transition-colors' : ''
       }`}
     >
@@ -116,6 +184,11 @@ export const FeedPostCard: React.FC<FeedPostCardProps> = ({
               <span className="text-[15px] font-semibold text-neutral-900 truncate leading-tight">
                 {displayName}
               </span>
+              {isMine && (
+                <span className="text-[11px] font-medium text-neutral-400 shrink-0 leading-tight">
+                  You
+                </span>
+              )}
               {!hideAudienceBadge && (
                 <span className="text-[10px] font-medium text-neutral-500 bg-neutral-100 px-1.5 py-0.5 rounded-full shrink-0">
                   {post.audience === 'yours' ? 'Yours' : 'Discover'}
@@ -129,15 +202,17 @@ export const FeedPostCard: React.FC<FeedPostCardProps> = ({
           </div>
         </button>
 
-        <button
-          ref={menuBtnRef}
-          type="button"
-          onClick={openMenu}
-          aria-label="Post options"
-          className="w-8 h-8 -mr-1 -mt-0.5 rounded-full hover:bg-neutral-100 flex items-center justify-center text-neutral-400 hover:text-neutral-700 cursor-pointer shrink-0 transition-colors"
-        >
-          <MoreHorizontal className="w-4 h-4" />
-        </button>
+        {!hideMenuButton && (
+          <button
+            ref={menuBtnRef}
+            type="button"
+            onClick={openMenu}
+            aria-label="Post options"
+            className="w-8 h-8 -mr-1 -mt-0.5 rounded-full hover:bg-neutral-100 flex items-center justify-center text-neutral-400 hover:text-neutral-700 cursor-pointer shrink-0 transition-colors"
+          >
+            <MoreHorizontal className="w-4 h-4" />
+          </button>
+        )}
       </div>
 
       {/* Text Content */}
@@ -179,90 +254,131 @@ export const FeedPostCard: React.FC<FeedPostCardProps> = ({
 
         <div className="relative">
           <button
+            ref={reactBtnRef}
             type="button"
-            onClick={() => setPickerOpen((v) => !v)}
-            aria-label="Add reaction"
-            className="h-7 w-7 rounded-full bg-neutral-100/90 hover:bg-neutral-200/80 border border-black/[0.04] text-neutral-500 hover:text-neutral-800 inline-flex items-center justify-center cursor-pointer active:scale-95 transition-colors"
+            onTouchStart={(e) => {
+              const t = e.touches[0];
+              startReactLongPress(t.clientX, t.clientY);
+            }}
+            onTouchMove={(e) => {
+              const start = reactPressStartRef.current;
+              if (!start) return;
+              const t = e.touches[0];
+              if (Math.abs(t.clientX - start.x) > 10 || Math.abs(t.clientY - start.y) > 10) {
+                clearReactPressTimer();
+              }
+            }}
+            onTouchEnd={clearReactPressTimer}
+            onTouchCancel={clearReactPressTimer}
+            onMouseDown={(e) => {
+              if (e.button !== 0) return;
+              startReactLongPress(e.clientX, e.clientY);
+            }}
+            onMouseUp={clearReactPressTimer}
+            onMouseLeave={clearReactPressTimer}
+            onContextMenu={(e) => {
+              e.preventDefault();
+              clearReactPressTimer();
+              didLongPressRef.current = true;
+              openEmojiPicker();
+            }}
+            onClick={() => {
+              if (didLongPressRef.current) {
+                didLongPressRef.current = false;
+                return;
+              }
+              onToggleReaction(post.id, '❤️');
+            }}
+            title="Tap for heart, hold for more"
+            aria-label="React with heart. Hold for more emojis."
+            className="h-7 w-7 rounded-full bg-neutral-100/90 hover:bg-neutral-200/80 border border-black/[0.04] text-neutral-500 hover:text-neutral-800 inline-flex items-center justify-center cursor-pointer active:scale-95 transition-colors select-none"
           >
             <SmilePlus className="w-3.5 h-3.5" />
           </button>
 
-          {pickerOpen && (
-            <>
-              <div
-                className="fixed inset-0 z-[90]"
-                onClick={() => {
-                  setPickerOpen(false);
-                  setCustomEmojiOpen(false);
-                  setCustomEmojiValue('');
-                }}
-              />
-              <div className="absolute left-0 bottom-9 z-[95] px-1.5 py-1 rounded-full bg-white/95 backdrop-blur-xl border border-black/[0.08] shadow-lg flex items-center gap-0.5">
-                {customEmojiOpen ? (
-                  <form
-                    className="flex items-center gap-1 pl-2 pr-1"
-                    onSubmit={(e) => {
-                      e.preventDefault();
-                      const trimmed = customEmojiValue.trim();
-                      if (!trimmed) return;
-                      // Take first grapheme/emoji cluster cleanly
-                      const chars = Array.from(trimmed);
-                      const picked = chars.slice(0, 4).join('');
-                      setPickerOpen(false);
-                      setCustomEmojiOpen(false);
-                      setCustomEmojiValue('');
-                      onToggleReaction(post.id, picked);
-                    }}
-                  >
-                    <input
-                      ref={emojiInputRef}
-                      type="text"
-                      value={customEmojiValue}
-                      onChange={(e) => setCustomEmojiValue(e.target.value)}
-                      placeholder="Emoji..."
-                      maxLength={8}
-                      aria-label="Choose custom emoji reaction"
-                      className="w-20 h-7 text-[15px] bg-transparent text-neutral-900 placeholder:text-neutral-400 focus:outline-none"
-                    />
-                    <button
-                      type="submit"
-                      disabled={!customEmojiValue.trim()}
-                      className="h-7 px-2.5 rounded-full bg-[#007AFF] text-white text-[12px] font-semibold disabled:opacity-40 cursor-pointer"
+          {pickerOpen &&
+            typeof document !== 'undefined' &&
+            createPortal(
+              <>
+                <div
+                  className="fixed inset-0 z-[107]"
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    setPickerOpen(false);
+                    setCustomEmojiOpen(false);
+                    setCustomEmojiValue('');
+                  }}
+                />
+                <div
+                  onClick={(e) => e.stopPropagation()}
+                  style={{ top: `${pickerPos.top}px`, left: `${pickerPos.left}px` }}
+                  className="fixed z-[108] px-1.5 py-1 rounded-full bg-white/95 backdrop-blur-xl border border-black/[0.08] shadow-xl flex items-center gap-0.5"
+                >
+                  {customEmojiOpen ? (
+                    <form
+                      className="flex items-center gap-1.5 pl-2.5 pr-1"
+                      onSubmit={(e) => {
+                        e.preventDefault();
+                        const trimmed = customEmojiValue.trim();
+                        if (!trimmed) return;
+                        const chars = Array.from(trimmed);
+                        const picked = chars.slice(0, 4).join('');
+                        setPickerOpen(false);
+                        setCustomEmojiOpen(false);
+                        setCustomEmojiValue('');
+                        onToggleReaction(post.id, picked);
+                      }}
                     >
-                      Add
-                    </button>
-                  </form>
-                ) : (
-                  <>
-                    {FEED_QUICK_REACTIONS.map((emoji) => (
+                      <input
+                        ref={emojiInputRef}
+                        type="text"
+                        value={customEmojiValue}
+                        onChange={(e) => setCustomEmojiValue(e.target.value)}
+                        placeholder="Pick emoji"
+                        maxLength={8}
+                        aria-label="Choose custom emoji reaction"
+                        className="w-24 h-7 text-[15px] bg-transparent text-neutral-900 placeholder:text-neutral-400 focus:outline-none"
+                      />
                       <button
-                        key={emoji}
+                        type="submit"
+                        disabled={!customEmojiValue.trim()}
+                        className="h-7 px-3 rounded-full bg-[#007AFF] text-white text-[12px] font-semibold disabled:opacity-40 cursor-pointer"
+                      >
+                        Add
+                      </button>
+                    </form>
+                  ) : (
+                    <>
+                      {FEED_QUICK_REACTIONS.map((emoji) => (
+                        <button
+                          key={emoji}
+                          type="button"
+                          onClick={() => {
+                            setPickerOpen(false);
+                            onToggleReaction(post.id, emoji);
+                          }}
+                          className="w-8 h-8 rounded-full hover:bg-neutral-100 text-[17px] flex items-center justify-center cursor-pointer active:scale-90 transition-transform"
+                        >
+                          {emoji}
+                        </button>
+                      ))}
+                      <button
                         type="button"
                         onClick={() => {
-                          setPickerOpen(false);
-                          onToggleReaction(post.id, emoji);
+                          setCustomEmojiOpen(true);
+                          window.setTimeout(() => emojiInputRef.current?.focus(), 40);
                         }}
-                        className="w-8 h-8 rounded-full hover:bg-neutral-100 text-[16px] flex items-center justify-center cursor-pointer active:scale-90 transition-transform"
+                        aria-label="More reactions from emoji keyboard"
+                        className="w-8 h-8 rounded-full bg-neutral-100 hover:bg-neutral-200 text-neutral-700 flex items-center justify-center cursor-pointer active:scale-90 transition-colors"
                       >
-                        {emoji}
+                        <Plus className="w-4 h-4 stroke-[2.2]" />
                       </button>
-                    ))}
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setCustomEmojiOpen(true);
-                        window.setTimeout(() => emojiInputRef.current?.focus(), 40);
-                      }}
-                      aria-label="More reactions from emoji keyboard"
-                      className="w-8 h-8 rounded-full bg-neutral-100 hover:bg-neutral-200 text-neutral-700 flex items-center justify-center cursor-pointer active:scale-90 transition-colors"
-                    >
-                      <Plus className="w-4 h-4 stroke-[2.2]" />
-                    </button>
-                  </>
-                )}
-              </div>
-            </>
-          )}
+                    </>
+                  )}
+                </div>
+              </>,
+              document.body
+            )}
         </div>
 
         <div className="flex-1" />

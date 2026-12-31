@@ -38,6 +38,8 @@ interface ConversationViewProps {
   partner: TchatParticipantProfile;
   onBack: () => void;
   isArchived?: boolean;
+  initialReplyTarget?: ReplyTarget | null;
+  onInitialReplyConsumed?: () => void;
 }
 
 export const ConversationView: React.FC<ConversationViewProps> = ({
@@ -46,11 +48,13 @@ export const ConversationView: React.FC<ConversationViewProps> = ({
   partner,
   onBack,
   isArchived = false,
+  initialReplyTarget = null,
+  onInitialReplyConsumed,
 }) => {
   const [messages, setMessages] = useState<TchatMessage[]>([]);
   const [streaks, setStreaks] = useState<TchatStreak[]>([]);
   const [activeCall, setActiveCall] = useState<TchatCall | null>(null);
-  const [replyingTo, setReplyingTo] = useState<ReplyTarget | null>(null);
+  const [replyingTo, setReplyingTo] = useState<ReplyTarget | null>(initialReplyTarget);
   const [isStreaksModalOpen, setIsStreaksModalOpen] = useState<boolean>(false);
   const [isPartnerProfileOpen, setIsPartnerProfileOpen] = useState<boolean>(false);
   const [isCallModalOpen, setIsCallModalOpen] = useState<boolean>(false);
@@ -63,6 +67,13 @@ export const ConversationView: React.FC<ConversationViewProps> = ({
   useEffect(() => {
     setIsArchivedState(isArchived);
   }, [isArchived]);
+
+  useEffect(() => {
+    if (initialReplyTarget) {
+      setReplyingTo(initialReplyTarget);
+      onInitialReplyConsumed?.();
+    }
+  }, [initialReplyTarget, onInitialReplyConsumed]);
 
   const handleArchive = async () => {
     setIsArchivedState(true);

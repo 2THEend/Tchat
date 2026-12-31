@@ -133,13 +133,32 @@ export const FeedMediaAttachment: React.FC<FeedMediaAttachmentProps> = ({
         </button>
 
         <div className="flex-1 min-w-0 space-y-1">
-          <div className="h-1.5 rounded-full bg-black/[0.08] overflow-hidden">
-            <div
-              className="h-full rounded-full bg-[#007AFF] transition-[width] duration-150"
-              style={{ width: `${progress}%` }}
+          <div className="relative h-4 flex items-center">
+            <div className="w-full h-1.5 rounded-full bg-black/[0.08] overflow-hidden">
+              <div
+                className="h-full rounded-full bg-[#007AFF] transition-[width] duration-75"
+                style={{ width: `${progress}%` }}
+              />
+            </div>
+            <input
+              type="range"
+              min={0}
+              max={total || 1}
+              step={0.1}
+              value={Math.min(currentTime, total || 1)}
+              disabled={!url || isLoading || failed || total <= 0}
+              aria-label="Seek voice note"
+              onChange={(e) => {
+                const nextTime = Number(e.target.value);
+                setCurrentTime(nextTime);
+                if (audioRef.current) {
+                  audioRef.current.currentTime = nextTime;
+                }
+              }}
+              className="absolute inset-0 w-full h-full opacity-0 cursor-pointer disabled:cursor-default"
             />
           </div>
-          <div className="flex items-center justify-between text-[11px] text-neutral-500 tabular-nums">
+          <div className="flex items-center justify-between text-[11px] text-neutral-500 tabular-nums -mt-0.5">
             <span className="inline-flex items-center gap-1">
               <Mic className="w-3 h-3" />
               {failed ? 'Unavailable' : 'Voice note'}
@@ -226,8 +245,8 @@ export const FeedMediaAttachment: React.FC<FeedMediaAttachmentProps> = ({
               }}
               onPointerDown={(e) => e.stopPropagation()}
               onPointerUp={(e) => e.stopPropagation()}
-              onContextMenu={(e) => e.stopPropagation()}
-              className="fixed inset-0 z-[120] bg-black/92 backdrop-blur-md flex flex-col items-center justify-center p-4"
+              onContextMenu={(e) => e.preventDefault()}
+              className="fixed inset-0 z-[120] bg-[#1C1C1E]/94 backdrop-blur-md flex flex-col items-center justify-center p-4"
             >
               <button
                 type="button"
@@ -243,9 +262,11 @@ export const FeedMediaAttachment: React.FC<FeedMediaAttachmentProps> = ({
               <video
                 src={url}
                 controls
+                controlsList="nodownload"
                 autoPlay
                 playsInline
                 onClick={(e) => e.stopPropagation()}
+                onContextMenu={(e) => e.preventDefault()}
                 className="max-w-full max-h-[82vh] rounded-2xl shadow-2xl bg-black"
               />
             </div>,
@@ -272,8 +293,10 @@ export const FeedMediaAttachment: React.FC<FeedMediaAttachmentProps> = ({
           src={url}
           alt={mediaType === 'gif' ? 'Shared GIF' : 'Shared photo'}
           loading="lazy"
+          draggable={false}
+          onContextMenu={(e) => e.preventDefault()}
           onError={() => setFailed(true)}
-          className={`block object-cover ${
+          className={`block object-cover select-none ${
             compact ? 'w-full h-full max-h-40' : 'w-full max-h-80'
           }`}
         />
@@ -296,8 +319,8 @@ export const FeedMediaAttachment: React.FC<FeedMediaAttachmentProps> = ({
             }}
             onPointerDown={(e) => e.stopPropagation()}
             onPointerUp={(e) => e.stopPropagation()}
-            onContextMenu={(e) => e.stopPropagation()}
-            className="fixed inset-0 z-[120] bg-black/92 backdrop-blur-md flex flex-col items-center justify-center p-4"
+            onContextMenu={(e) => e.preventDefault()}
+            className="fixed inset-0 z-[120] bg-[#1C1C1E]/94 backdrop-blur-md flex flex-col items-center justify-center p-4"
           >
             <button
               type="button"
@@ -313,8 +336,10 @@ export const FeedMediaAttachment: React.FC<FeedMediaAttachmentProps> = ({
             <img
               src={url}
               alt={mediaType === 'gif' ? 'Shared GIF' : 'Shared photo'}
+              draggable={false}
               onClick={(e) => e.stopPropagation()}
-              className="max-w-full max-h-[82vh] rounded-2xl object-contain shadow-2xl"
+              onContextMenu={(e) => e.preventDefault()}
+              className="max-w-full max-h-[82vh] rounded-2xl object-contain shadow-2xl select-none"
             />
           </div>,
           document.body

@@ -376,7 +376,7 @@ export async function createFeedPost(params: {
         if (params.media) {
           return {
             isV2Pending: true,
-            error: 'Media posts will be ready once the Feed update finishes applying.',
+            error: 'Media posts are temporarily unavailable.',
           };
         }
         // Text-only fallback to legacy 1-arg RPC

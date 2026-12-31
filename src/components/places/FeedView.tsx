@@ -7,6 +7,7 @@ import {
   Search,
   X,
   Newspaper,
+  Loader2,
 } from 'lucide-react';
 import {
   FeedAudience,
@@ -57,6 +58,12 @@ export const FeedView: React.FC<FeedViewProps> = ({
   const [toast, setToast] = useState<string | null>(null);
   const [searchQuery, setSearchQuery] = useState<string>('');
   const searchInputRef = useRef<HTMLInputElement | null>(null);
+  const scrollRef = useRef<HTMLDivElement | null>(null);
+  const [pullOffset, setPullOffset] = useState<number>(0);
+  const [isRefreshing, setIsRefreshing] = useState<boolean>(false);
+  const touchStartYRef = useRef<number | null>(null);
+  const hapticFiredRef = useRef<boolean>(false);
+  const PULL_THRESHOLD = 52;
 
   // Profile / Delete / Report modals
   const [viewingProfileUserId, setViewingProfileUserId] = useState<string | null>(null);
@@ -185,11 +192,76 @@ export const FeedView: React.FC<FeedViewProps> = ({
     }
   };
 
+  const handleTouchStart = (e: React.TouchEvent<HTMLDivElement>) => {
+    if (isRefreshing) return;
+    if ((scrollRef.current?.scrollTop ?? 0) <= 0) {
+      touchStartYRef.current = e.touches[0].clientY;
+      hapticFiredRef.current = false;
+    } else {
+      touchStartYRef.current = null;
+    }
+  };
+
+  const handleTouchMove = (e: React.TouchEvent<HTMLDivElement>) => {
+    if (touchStartYRef.current === null || isRefreshing) return;
+    const delta = e.touches[0].clientY - touchStartYRef.current;
+    if (delta <= 0) {
+      setPullOffset(0);
+      return;
+    }
+    const damped = Math.min(76, delta * 0.48);
+    setPullOffset(damped);
+    if (damped >= PULL_THRESHOLD && !hapticFiredRef.current) {
+      hapticFiredRef.current = true;
+      try {
+        navigator.vibrate?.(18);
+      } catch {
+        // Ignore on unsupported devices
+      }
+    }
+  };
+
+  const handleTouchEnd = async () => {
+    if (touchStartYRef.current === null) return;
+    touchStartYRef.current = null;
+    if (pullOffset >= PULL_THRESHOLD && !isRefreshing) {
+      setIsRefreshing(true);
+      setPullOffset(40);
+      try {
+        await loadFeed(false);
+      } finally {
+        setIsRefreshing(false);
+        setPullOffset(0);
+      }
+    } else {
+      setPullOffset(0);
+    }
+  };
+
   return (
     <div
+      ref={scrollRef}
       id="feed-view-container"
-      className="flex-1 overflow-y-auto bg-[#F2F2F5] text-neutral-900 px-4 pt-2 pb-28 space-y-4"
+      onTouchStart={handleTouchStart}
+      onTouchMove={handleTouchMove}
+      onTouchEnd={handleTouchEnd}
+      className="flex-1 overflow-y-auto overscroll-y-contain bg-[#F2F2F5] text-neutral-900 px-4 pt-2 pb-28 space-y-4"
     >
+      {/* Quiet Pull-to-Refresh Spinner */}
+      {(pullOffset > 6 || isRefreshing) && (
+        <div
+          className="flex items-center justify-center overflow-hidden transition-[height] duration-150"
+          style={{ height: `${isRefreshing ? 36 : Math.min(44, pullOffset)}px` }}
+          aria-hidden="true"
+        >
+          <Loader2
+            className={`w-4 h-4 text-neutral-400 ${
+              isRefreshing || pullOffset >= PULL_THRESHOLD ? 'animate-spin' : ''
+            }`}
+          />
+        </div>
+      )}
+
       {/* Toast */}
       {toast && (
         <div className="fixed top-[max(4.5rem,env(safe-area-inset-top,0px))] left-1/2 -translate-x-1/2 z-[125] px-4 py-2 rounded-full bg-neutral-900/90 text-white text-[13px] font-medium shadow-lg backdrop-blur-md">
@@ -200,7 +272,7 @@ export const FeedView: React.FC<FeedViewProps> = ({
       {/* Search Bar (shown when top-right search button is active) */}
       {isSearchOpen && (
         <div className="flex items-center gap-2">
-          <div className="flex-1 flex items-center gap-2 h-10 px-3.5 rounded-full bg-white border border-black/[0.06] shadow-[0_1px_6px_rgba(0,0,0,0.03)]">
+          <div className="flex-1 flex items-center gap-2 h-10 px-3.5 rounded-full ios-glass">
             <Search className="w-4 h-4 text-neutral-400 shrink-0" />
             <input
               ref={searchInputRef}
@@ -237,8 +309,8 @@ export const FeedView: React.FC<FeedViewProps> = ({
       <div className="px-1 pt-0.5">
         <p className="text-[13px] text-neutral-500 leading-snug">
           {audience === 'yours'
-            ? 'From you and your connections · 24h'
-            : 'Public posts from everyone · 24h'}
+            ? 'Connections only · 24h'
+            : 'Public posts · 24h'}
         </p>
       </div>
 
@@ -262,13 +334,13 @@ export const FeedView: React.FC<FeedViewProps> = ({
       {/* Stream */}
       <div className="space-y-3" id="feed-posts-stream">
         {isLoading ? (
-          <div className="p-10 rounded-3xl bg-white border border-black/[0.05] shadow-[0_1px_8px_rgba(0,0,0,0.03)] flex items-center justify-center">
+          <div className="p-10 rounded-3xl ios-tile flex items-center justify-center">
             <div className="w-5 h-5 border-2 border-neutral-200 border-t-neutral-700 rounded-full animate-spin" />
           </div>
         ) : filteredPosts.length === 0 ? (
           <div
             id="feed-empty-state"
-            className="p-7 rounded-3xl bg-white border border-black/[0.05] shadow-[0_1px_8px_rgba(0,0,0,0.03)] text-center space-y-3"
+            className="p-7 rounded-3xl ios-tile text-center space-y-3"
           >
             <div className="w-12 h-12 rounded-2xl bg-neutral-100 border border-black/[0.04] flex items-center justify-center mx-auto text-neutral-500">
               {isSearchOpen && searchQuery.trim() ? (
@@ -291,8 +363,8 @@ export const FeedView: React.FC<FeedViewProps> = ({
                 {isSearchOpen && searchQuery.trim()
                   ? 'Try another word or name.'
                   : audience === 'yours'
-                  ? 'Post a note, photo, video, GIF, or voice note for your connections. No view counts, gone in 24 hours.'
-                  : 'Share a thought, photo, video, or voice note to start a public conversation. Up to 2 Discover posts a day.'}
+                  ? 'Share a note, photo, video, GIF, or voice note with your connections. No view counts.'
+                  : 'Share a thought, photo, video, or voice note to start a conversation. Up to 2 Discover posts a day.'}
               </p>
             </div>
             {!(isSearchOpen && searchQuery.trim()) && (

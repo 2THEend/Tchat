@@ -14,6 +14,7 @@ import { SettingsView } from '../settings/SettingsView';
 import { FeedView } from '../places/FeedView';
 import { FeedPostDetailView } from '../feed/FeedPostDetailView';
 import { FeedAudience, TchatFeedPost } from '../../domains/feed/types';
+import { ReplyTarget } from '../../domains/groups/replyFormat';
 import { ConnectionsView } from '../connections/ConnectionsView';
 import { FindPeopleModal } from '../connections/FindPeopleModal';
 import { NewChatSheet } from '../home/NewChatSheet';
@@ -123,6 +124,7 @@ export function AppShell() {
   const [conversations, setConversations] = useState<TchatConversation[]>([]);
   const [isLoadingConversations, setIsLoadingConversations] = useState<boolean>(false);
   const [activeConversation, setActiveConversation] = useState<TchatConversation | null>(null);
+  const [pendingReplyTarget, setPendingReplyTarget] = useState<ReplyTarget | null>(null);
 
   // Global Incoming & Ongoing Call State (lives above all screens so calls never drop on navigation)
   const [incomingCall, setIncomingCall] = useState<TchatIncomingCall | null>(null);
@@ -286,12 +288,14 @@ export function AppShell() {
     setSelectedGroupId(groupId);
   }, []);
 
-  const handleOpenConversation = useCallback((conv: TchatConversation) => {
+  const handleOpenConversation = useCallback((conv: TchatConversation, replyTarget?: ReplyTarget | null) => {
+    setPendingReplyTarget(replyTarget ?? null);
     setActiveConversation(conv);
     storeActiveConversationId(conv.id);
   }, []);
 
   const handleCloseConversation = useCallback(() => {
+    setPendingReplyTarget(null);
     setActiveConversation(null);
     clearStoredActiveConversationId();
   }, []);
@@ -471,7 +475,34 @@ export function AppShell() {
     [user, conversations, handleOpenConversation]
   );
 
-  const handleOpenConversationFromConnection = async (targetUserId: string, partnerProfile?: any) => {
+  const buildFeedPostReplyTarget = (post: TchatFeedPost): ReplyTarget => {
+    const cleanText = post.content.replace(/\s+/g, ' ').trim();
+    const preview = cleanText
+      ? cleanText.length > 90
+        ? `${cleanText.slice(0, 89)}…`
+        : cleanText
+      : post.media_type === 'audio'
+      ? 'Voice note'
+      : post.media_type === 'video'
+      ? 'Video'
+      : post.media_type === 'gif'
+      ? 'GIF'
+      : post.media_type === 'image'
+      ? 'Photo'
+      : 'Post';
+
+    return {
+      id: `feed-post:${post.id}`,
+      senderName: post.author_display_name || post.author_username,
+      preview,
+    };
+  };
+
+  const handleOpenConversationFromConnection = async (
+    targetUserId: string,
+    partnerProfile?: any,
+    replyTarget?: ReplyTarget | null
+  ) => {
     try {
       const res = await getOrCreateConversation(targetUserId);
       if (res.data) {
@@ -484,7 +515,7 @@ export function AppShell() {
             avatar_url: partnerProfile.avatar_url,
           };
         }
-        handleOpenConversation(conv);
+        handleOpenConversation(conv, replyTarget ?? null);
         setIsViewingConnections(false);
       }
     } catch (err) {
@@ -1234,6 +1265,8 @@ export function AppShell() {
               currentUserId={user.id}
               partner={activeConversation.other_participant}
               isArchived={Boolean(activeConversation.is_archived)}
+              initialReplyTarget={pendingReplyTarget}
+              onInitialReplyConsumed={() => setPendingReplyTarget(null)}
               onBack={handleCloseConversation}
             />
           ) : activeGroupSpace ? (
@@ -1372,12 +1405,16 @@ export function AppShell() {
                 activeFeedPost.audience === 'yours'
                   ? (post) => {
                       setActiveFeedPost(null);
-                      handleOpenConversationFromConnection(post.author_id, {
-                        id: post.author_id,
-                        username: post.author_username,
-                        display_name: post.author_display_name,
-                        avatar_url: post.author_avatar_url,
-                      });
+                      handleOpenConversationFromConnection(
+                        post.author_id,
+                        {
+                          id: post.author_id,
+                          username: post.author_username,
+                          display_name: post.author_display_name,
+                          avatar_url: post.author_avatar_url,
+                        },
+                        buildFeedPostReplyTarget(post)
+                      );
                     }
                   : undefined
               }
@@ -1400,12 +1437,16 @@ export function AppShell() {
               onCloseSearch={() => setIsFeedSearchOpen(false)}
               onSelectPost={(post) => setActiveFeedPost(post)}
               onMessageAuthor={(post) => {
-                handleOpenConversationFromConnection(post.author_id, {
-                  id: post.author_id,
-                  username: post.author_username,
-                  display_name: post.author_display_name,
-                  avatar_url: post.author_avatar_url,
-                });
+                handleOpenConversationFromConnection(
+                  post.author_id,
+                  {
+                    id: post.author_id,
+                    username: post.author_username,
+                    display_name: post.author_display_name,
+                    avatar_url: post.author_avatar_url,
+                  },
+                  buildFeedPostReplyTarget(post)
+                );
               }}
             />
           )}

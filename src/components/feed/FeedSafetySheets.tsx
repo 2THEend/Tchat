@@ -44,38 +44,38 @@ export const FeedDeleteSheet: React.FC<FeedDeleteSheetProps> = ({
       }}
     >
       <div
-        className="w-full max-w-sm rounded-[28px] bg-[#F2F2F5] border border-black/[0.06] shadow-2xl p-4 pb-[max(1rem,env(safe-area-inset-bottom,0px))] space-y-3"
+        className="w-full max-w-sm pb-[max(0.5rem,env(safe-area-inset-bottom,0px))] space-y-2.5"
         onClick={(e) => e.stopPropagation()}
       >
-        <div className="w-9 h-1 rounded-full bg-black/15 mx-auto sm:hidden" />
-
-        <div className="text-center space-y-1.5 pt-1 pb-2 px-2">
-          <h3 className="text-[17px] font-semibold tracking-tight text-neutral-900">
-            {title}
-          </h3>
-          <p className="text-[13px] text-neutral-500 leading-relaxed">
-            {description}
-          </p>
+        <div className="rounded-[24px] bg-white/95 backdrop-blur-xl border border-black/[0.06] shadow-2xl overflow-hidden">
+          <div className="text-center space-y-1 px-5 pt-5 pb-4">
+            <h3 className="text-[16px] font-semibold tracking-tight text-neutral-900">
+              {title}
+            </h3>
+            <p className="text-[13px] text-neutral-500 leading-relaxed">
+              {description}
+            </p>
+          </div>
+          <div className="border-t border-black/[0.06]">
+            <button
+              type="button"
+              disabled={isDeleting}
+              onClick={onConfirm}
+              className="w-full h-12 text-[#FF3B30] hover:bg-red-50/70 active:bg-red-50 text-[16px] font-semibold transition-colors disabled:opacity-50 cursor-pointer"
+            >
+              {isDeleting ? 'Deleting...' : confirmLabel}
+            </button>
+          </div>
         </div>
 
-        <div className="space-y-2">
-          <button
-            type="button"
-            disabled={isDeleting}
-            onClick={onConfirm}
-            className="w-full h-12 rounded-2xl bg-[#FF3B30] hover:bg-[#E0342A] text-white text-[15px] font-semibold transition-colors disabled:opacity-50 cursor-pointer active:scale-[0.99]"
-          >
-            {isDeleting ? 'Deleting...' : confirmLabel}
-          </button>
-          <button
-            type="button"
-            disabled={isDeleting}
-            onClick={onClose}
-            className="w-full h-12 rounded-2xl bg-white hover:bg-neutral-50 text-neutral-900 text-[15px] font-semibold border border-black/[0.05] shadow-[0_1px_4px_rgba(0,0,0,0.04)] transition-colors disabled:opacity-50 cursor-pointer active:scale-[0.99]"
-          >
-            Cancel
-          </button>
-        </div>
+        <button
+          type="button"
+          disabled={isDeleting}
+          onClick={onClose}
+          className="w-full h-12 rounded-[18px] bg-white hover:bg-neutral-50 active:bg-neutral-100 text-[#007AFF] text-[16px] font-semibold shadow-lg transition-colors disabled:opacity-50 cursor-pointer"
+        >
+          Cancel
+        </button>
       </div>
     </div>,
     document.body
@@ -164,7 +164,7 @@ export const FeedReportSheet: React.FC<FeedReportSheetProps> = ({
           value={details}
           onChange={(e) => setDetails(e.target.value)}
           placeholder="Optional note..."
-          className="w-full rounded-2xl bg-white border border-black/[0.05] px-3.5 py-2.5 text-[14px] text-neutral-900 placeholder:text-neutral-400 focus:outline-none focus:ring-2 focus:ring-[#007AFF]/30 resize-none"
+          className="w-full rounded-2xl bg-white border border-black/[0.08] px-3.5 py-2.5 text-[14px] text-neutral-900 placeholder:text-neutral-400 focus:outline-none focus:border-[#007AFF]/50 focus:shadow-[0_0_0_2px_rgba(0,122,255,0.14)] resize-none transition-shadow"
         />
 
         <button

@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import {
+  ArrowUp,
   ChevronLeft,
   CornerUpLeft,
   Flag,
@@ -106,8 +107,28 @@ export const FeedPostDetailView: React.FC<FeedPostDetailViewProps> = ({
   const longPressTimer = useRef<number | null>(null);
 
   const fileInputRef = useRef<HTMLInputElement | null>(null);
-  const inputRef = useRef<HTMLInputElement | null>(null);
+  const inputRef = useRef<HTMLTextAreaElement | null>(null);
   const endRef = useRef<HTMLDivElement | null>(null);
+  const mediaPreviewUrlRef = useRef<string | null>(null);
+
+  useEffect(() => {
+    mediaPreviewUrlRef.current = media?.previewUrl ?? null;
+  }, [media]);
+
+  useEffect(() => {
+    return () => {
+      if (mediaPreviewUrlRef.current) {
+        URL.revokeObjectURL(mediaPreviewUrlRef.current);
+      }
+    };
+  }, []);
+
+  useEffect(() => {
+    if (inputRef.current) {
+      inputRef.current.style.height = 'auto';
+      inputRef.current.style.height = `${Math.min(inputRef.current.scrollHeight, 112)}px`;
+    }
+  }, [draft]);
 
   const showToast = useCallback((msg: string) => {
     setToast(msg);
@@ -294,7 +315,7 @@ export const FeedPostDetailView: React.FC<FeedPostDetailViewProps> = ({
     setIsReporting(true);
     try {
       const res = await reportFeedItem({
-        postId: reportTarget.kind === 'post' ? post.id : post.id,
+        postId: post.id,
         replyId: reportTarget.kind === 'reply' ? reportTarget.replyId : null,
         reason,
         details,
@@ -431,6 +452,7 @@ export const FeedPostDetailView: React.FC<FeedPostDetailViewProps> = ({
           onRequestReport={() => setReportTarget({ kind: 'post' })}
           hideOpenButton
           hideAudienceBadge={false}
+          hideMenuButton
         />
 
         {/* Flat conversation section */}
@@ -446,8 +468,8 @@ export const FeedPostDetailView: React.FC<FeedPostDetailViewProps> = ({
               <div className="w-5 h-5 border-2 border-neutral-300 border-t-neutral-700 rounded-full animate-spin" />
             </div>
           ) : isV2Pending ? (
-            <div className="p-5 rounded-3xl bg-white border border-black/[0.05] text-center text-[13px] text-neutral-500">
-              Replies will appear here once the Feed update finishes applying.
+            <div className="p-5 rounded-3xl ios-tile text-center text-[13px] text-neutral-500">
+              Replies are temporarily unavailable.
             </div>
           ) : replies.length === 0 ? (
             <div className="py-8 px-4 text-center space-y-1">
@@ -631,21 +653,32 @@ export const FeedPostDetailView: React.FC<FeedPostDetailViewProps> = ({
           className="px-3 pt-2 pb-[max(0.75rem,env(safe-area-inset-bottom,0px))] bg-[#F2F2F5]/95 backdrop-blur-md border-t border-black/[0.06] space-y-2 shrink-0"
         >
           {replyingTo && (
-            <div className="flex items-center justify-between gap-2 px-3 py-1.5 rounded-2xl bg-white border border-black/[0.05] text-[12px]">
-              <div className="min-w-0 truncate text-neutral-600">
-                Replying to{' '}
-                <span className="font-semibold text-neutral-900">
-                  {replyingTo.author_display_name || replyingTo.author_username}
-                </span>
-                {replyingTo.content ? `: ${replyingTo.content}` : ''}
+            <div className="px-3 py-2 rounded-2xl bg-white ring-[0.5px] ring-black/[0.07] shadow-xs flex items-center gap-2.5 animate-in fade-in slide-in-from-bottom-1">
+              <div className="w-0.5 self-stretch rounded-full bg-[#007AFF] shrink-0" />
+              <div className="flex-1 min-w-0">
+                <p className="text-[11.5px] font-semibold text-[#007AFF] leading-tight truncate">
+                  Replying to {replyingTo.author_display_name || replyingTo.author_username}
+                </p>
+                <p className="text-[12.5px] text-neutral-500 truncate mt-0.5">
+                  {replyingTo.content?.trim() ||
+                    (replyingTo.media_type === 'audio'
+                      ? 'Voice note'
+                      : replyingTo.media_type === 'video'
+                      ? 'Video'
+                      : replyingTo.media_type === 'gif'
+                      ? 'GIF'
+                      : replyingTo.media_type === 'image'
+                      ? 'Photo'
+                      : 'Reply')}
+                </p>
               </div>
               <button
                 type="button"
                 onClick={() => setReplyingTo(null)}
                 aria-label="Cancel reply"
-                className="w-5 h-5 rounded-full hover:bg-neutral-100 flex items-center justify-center text-neutral-500 shrink-0 cursor-pointer"
+                className="w-7 h-7 rounded-full hover:bg-black/[0.06] flex items-center justify-center text-neutral-400 hover:text-neutral-700 shrink-0 cursor-pointer transition-colors"
               >
-                <X className="w-3.5 h-3.5" />
+                <X className="w-4 h-4" />
               </button>
             </div>
           )}
@@ -692,7 +725,7 @@ export const FeedPostDetailView: React.FC<FeedPostDetailViewProps> = ({
             <p className="text-[12px] text-[#FF3B30] px-2">{composerError}</p>
           )}
 
-          <div className="flex items-center gap-2">
+          <div className="flex items-end gap-2">
             <input
               ref={fileInputRef}
               type="file"
@@ -705,44 +738,63 @@ export const FeedPostDetailView: React.FC<FeedPostDetailViewProps> = ({
               disabled={hasUsedMediaReply || Boolean(media) || isRecording}
               onClick={() => fileInputRef.current?.click()}
               aria-label="Attach photo, video, or GIF"
-              className="w-9 h-9 rounded-full ios-glass flex items-center justify-center text-neutral-700 disabled:opacity-35 shrink-0 cursor-pointer active:scale-95"
+              className="w-9 h-9 rounded-full bg-white ring-[0.5px] ring-black/[0.08] shadow-[0_1px_3px_rgba(0,0,0,0.04)] hover:bg-neutral-50 flex items-center justify-center text-neutral-700 disabled:opacity-35 shrink-0 cursor-pointer active:scale-95 transition-colors"
             >
               <ImageIcon className="w-4 h-4" />
             </button>
-            <button
-              type="button"
-              disabled={hasUsedMediaReply || Boolean(media) || isRecording}
-              onClick={() => {
-                setComposerError(null);
-                setIsRecording(true);
-              }}
-              aria-label="Record voice note"
-              className="w-9 h-9 rounded-full ios-glass flex items-center justify-center text-neutral-700 disabled:opacity-35 shrink-0 cursor-pointer active:scale-95"
-            >
-              <Mic className="w-4 h-4" />
-            </button>
 
-            <input
-              ref={inputRef}
-              type="text"
-              maxLength={MAX_FEED_REPLY_LENGTH}
-              value={draft}
-              onChange={(e) => {
-                setDraft(e.target.value);
-                if (composerError) setComposerError(null);
-              }}
-              placeholder="Write a reply..."
-              className="flex-1 min-w-0 h-10 px-4 rounded-full bg-white border border-black/[0.08] text-[14px] text-neutral-900 placeholder:text-neutral-400 focus:outline-none focus:border-[#007AFF]/50"
-            />
+            <div className="flex-1 min-w-0 rounded-[20px] bg-white ring-[0.5px] ring-black/[0.08] shadow-[0_1px_3px_rgba(0,0,0,0.04)] focus-within:ring-[#007AFF]/45 transition-all">
+              <textarea
+                ref={inputRef}
+                rows={1}
+                maxLength={MAX_FEED_REPLY_LENGTH}
+                value={draft}
+                onChange={(e) => {
+                  setDraft(e.target.value);
+                  if (composerError) setComposerError(null);
+                }}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter' && !e.shiftKey) {
+                    e.preventDefault();
+                    handleSendReply();
+                  }
+                }}
+                placeholder="Write a reply..."
+                className="w-full px-3.5 py-2 bg-transparent text-[15px] text-neutral-900 placeholder:text-neutral-400 focus:outline-none resize-none max-h-28 leading-snug"
+              />
+            </div>
 
-            <button
-              type="submit"
-              disabled={isSending || isRecording || (!draft.trim() && !media)}
-              aria-label="Send reply"
-              className="w-9 h-9 rounded-full bg-[#007AFF] hover:bg-[#0066D6] text-white flex items-center justify-center shrink-0 disabled:opacity-40 cursor-pointer active:scale-95 transition-colors"
-            >
-              <Send className="w-4 h-4" />
-            </button>
+            {draft.trim() || media || hasUsedMediaReply ? (
+              <button
+                type="submit"
+                disabled={isSending || isRecording || (!draft.trim() && !media)}
+                aria-label="Send reply"
+                className={`w-9 h-9 rounded-full flex items-center justify-center shrink-0 transition-all active:scale-95 ${
+                  draft.trim() || media
+                    ? 'bg-[#007AFF] hover:bg-[#0066D6] text-white shadow-sm cursor-pointer disabled:opacity-60'
+                    : 'bg-black/[0.07] text-neutral-400 cursor-not-allowed'
+                }`}
+              >
+                {isSending ? (
+                  <div className="w-4 h-4 border-2 border-white/40 border-t-white rounded-full animate-spin" />
+                ) : (
+                  <ArrowUp className="w-5 h-5 stroke-[2.3]" />
+                )}
+              </button>
+            ) : (
+              <button
+                type="button"
+                disabled={isRecording}
+                onClick={() => {
+                  setComposerError(null);
+                  setIsRecording(true);
+                }}
+                aria-label="Record voice note"
+                className="w-9 h-9 rounded-full bg-white ring-[0.5px] ring-black/[0.08] shadow-[0_1px_3px_rgba(0,0,0,0.04)] hover:bg-neutral-50 text-neutral-700 hover:text-[#007AFF] flex items-center justify-center shrink-0 cursor-pointer active:scale-95 transition-colors disabled:opacity-40"
+              >
+                <Mic className="w-[18px] h-[18px] stroke-[2]" />
+              </button>
+            )}
           </div>
         </form>
       ) : (

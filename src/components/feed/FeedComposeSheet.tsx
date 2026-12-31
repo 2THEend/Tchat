@@ -51,6 +51,19 @@ export const FeedComposeSheet: React.FC<FeedComposeSheetProps> = ({
 
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const textareaRef = useRef<HTMLTextAreaElement | null>(null);
+  const mediaPreviewUrlRef = useRef<string | null>(null);
+
+  useEffect(() => {
+    mediaPreviewUrlRef.current = media?.previewUrl ?? null;
+  }, [media]);
+
+  useEffect(() => {
+    return () => {
+      if (mediaPreviewUrlRef.current) {
+        URL.revokeObjectURL(mediaPreviewUrlRef.current);
+      }
+    };
+  }, []);
 
   useEffect(() => {
     if (!isOpen) return;
@@ -324,8 +337,8 @@ export const FeedComposeSheet: React.FC<FeedComposeSheetProps> = ({
             <p className="text-[12px] text-neutral-500 px-2 flex items-center justify-between gap-2">
               <span>
                 {audience === 'yours'
-                  ? 'Connections only · No view counts'
-                  : 'Public · Disappears in 24h'}
+                  ? 'Connections only'
+                  : 'Public · 24h'}
               </span>
               <span
                 className={`tabular-nums shrink-0 font-medium ${
@@ -335,10 +348,15 @@ export const FeedComposeSheet: React.FC<FeedComposeSheetProps> = ({
                 {remainingText}
               </span>
             </p>
+            {limitReached && (
+              <p className="text-[12px] text-[#FF3B30] px-2">
+                Daily {audience === 'discover' ? 'Discover' : 'Yours'} limit reached. Try again tomorrow.
+              </p>
+            )}
           </div>
 
           {/* Text Input Tile */}
-          <div className="rounded-3xl bg-white border border-black/[0.05] shadow-[0_1px_6px_rgba(0,0,0,0.03)] p-3.5 space-y-3">
+          <div className="rounded-3xl ios-tile p-3.5 space-y-3">
             <textarea
               ref={textareaRef}
               id="input-feed-compose"
@@ -437,7 +455,7 @@ export const FeedComposeSheet: React.FC<FeedComposeSheetProps> = ({
           </p>
 
           {/* Grouped Settings Tile */}
-          <div className="rounded-2xl bg-white border border-black/[0.05] shadow-[0_1px_6px_rgba(0,0,0,0.03)] divide-y divide-black/[0.05] overflow-hidden">
+          <div className="rounded-2xl ios-tile divide-y divide-black/[0.05] overflow-hidden">
             <div className="px-4 py-3 flex items-center justify-between gap-3">
               <div>
                 <div className="text-[14px] font-medium text-neutral-900">
@@ -468,12 +486,12 @@ export const FeedComposeSheet: React.FC<FeedComposeSheetProps> = ({
               <div className="px-4 py-3 flex items-center justify-between gap-3">
                 <div>
                   <div className="text-[14px] font-medium text-neutral-900">
-                    Also share to Discover
+                    Cross-post to Discover
                   </div>
                   <div className="text-[12px] text-neutral-500">
                     {canAlsoDiscover
-                      ? `Posts a separate public copy (${quotas.discover_remaining} left today).`
-                      : 'Daily Discover limit reached (2/2).'}
+                      ? `Public post · uses 1 of ${quotas.discover_max} today (${quotas.discover_remaining} left).`
+                      : `Daily Discover limit reached (${quotas.discover_used}/${quotas.discover_max}).`}
                   </div>
                 </div>
                 <button
