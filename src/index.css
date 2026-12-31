@@ -8,6 +8,16 @@
     --sab: env(safe-area-inset-bottom, 0px);
     --sal: env(safe-area-inset-left, 0px);
     --sar: env(safe-area-inset-right, 0px);
+    --app-vh: 100dvh;
+    --app-vtop: 0px;
+  }
+
+  html,
+  body,
+  #root {
+    height: 100%;
+    overflow: hidden;
+    overscroll-behavior: none;
   }
 
   body {
@@ -16,6 +26,24 @@
     -moz-osx-font-smoothing: grayscale;
     -webkit-tap-highlight-color: transparent;
     touch-action: manipulation;
+  }
+
+  /* Keep the app shell fitted strictly to the visible viewport on mobile when the soft keyboard opens */
+  .tchat-viewport-shell {
+    position: fixed;
+    left: 0;
+    right: 0;
+    top: var(--app-vtop, 0px);
+    height: var(--app-vh, 100dvh);
+  }
+
+  @media (min-width: 640px) {
+    .tchat-viewport-shell {
+      position: static;
+      top: auto;
+      height: 100%;
+      min-height: 100vh;
+    }
   }
 
   img {

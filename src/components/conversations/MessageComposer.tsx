@@ -8,7 +8,7 @@ import {
   storeConversationDraft,
   clearConversationDraft,
 } from '../../domains/conversations/conversationState';
-import { ReplyTarget } from '../../domains/groups/replyFormat';
+import { ReplyTarget, isPostReplyTarget } from '../../domains/groups/replyFormat';
 import { FeedMediaDraft } from '../../domains/feed/types';
 import { FeedVoiceRecorder } from '../feed/FeedVoiceRecorder';
 import { MediaAttachmentPreview } from './MediaAttachmentPreview';
@@ -233,7 +233,9 @@ export const MessageComposer: React.FC<MessageComposerProps> = ({
           <div className="w-0.5 self-stretch rounded-full bg-[#007AFF] shrink-0" />
           <div className="flex-1 min-w-0">
             <p className="text-[11.5px] font-semibold text-[#007AFF] leading-tight">
-              Replying to {replyingTo.senderName}
+              {isPostReplyTarget(replyingTo)
+                ? `Replying to ${replyingTo.senderName}'s post`
+                : `Replying to ${replyingTo.senderName}`}
             </p>
             <p className="text-[12.5px] text-neutral-500 truncate mt-0.5">
               {replyingTo.preview}

@@ -6,6 +6,7 @@ import {
 import { TchatConversation } from '../../domains/conversations/types';
 import { TchatConnection } from '../../domains/connections/types';
 import { getFeedInitials } from '../../domains/feed/validation';
+import { formatConversationPreview } from '../../domains/groups/replyFormat';
 
 interface MoreViewProps {
   incomingRequestsCount: number;
@@ -223,7 +224,7 @@ export const MoreView: React.FC<MoreViewProps> = ({
                         </p>
                         <p className="text-xs text-neutral-500 truncate">
                           {conv.is_archived ? 'Archived · ' : ''}
-                          {conv.last_message_preview || 'Open conversation'}
+                          {formatConversationPreview(conv.last_message_preview, 'Open conversation')}
                         </p>
                       </div>
                     </button>

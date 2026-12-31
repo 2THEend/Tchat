@@ -1027,7 +1027,7 @@ export function AppShell() {
   return (
     <div 
       id="app-viewport-root"
-      className={`w-full h-full min-h-screen flex items-center justify-center sm:p-4 transition-colors duration-200 ${
+      className={`w-full tchat-viewport-shell flex items-center justify-center sm:p-4 transition-colors duration-200 ${
         isLightShellPlace
           ? 'bg-[#E5E5EA] selection:bg-stone-200'
           : 'bg-stone-950 selection:bg-stone-800'
@@ -1035,7 +1035,7 @@ export function AppShell() {
     >
       <main
         id="app-shell-container"
-        className={`w-full h-full min-h-screen sm:min-h-0 sm:h-[844px] sm:max-w-md landscape:h-full landscape:max-w-none flex flex-col relative sm:rounded-[40px] sm:border sm:shadow-2xl overflow-hidden transition-colors duration-200 ${
+        className={`w-full h-full min-h-0 sm:h-[844px] sm:max-w-md landscape:h-full landscape:max-w-none flex flex-col relative sm:rounded-[40px] sm:border sm:shadow-2xl overflow-hidden transition-colors duration-200 ${
           isLightShellPlace
             ? 'bg-[#F2F2F5] text-neutral-900 sm:border-black/[0.08] sm:shadow-black/15'
             : 'bg-stone-950 text-stone-100 sm:border-stone-800/70 sm:shadow-black'

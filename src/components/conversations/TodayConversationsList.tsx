@@ -7,6 +7,7 @@ import { archiveConversation } from '../../domains/conversations/conversationsSe
 import { getConversationStreaks } from '../../domains/streaks/streaksService';
 import { TchatStreak } from '../../domains/streaks/types';
 import { getFeedInitials } from '../../domains/feed/validation';
+import { formatConversationPreview } from '../../domains/groups/replyFormat';
 import { StreakMark } from '../streaks/StreakMark';
 import { AllConversationsModal } from './AllConversationsModal';
 
@@ -398,7 +399,7 @@ export const TodayConversationsList: React.FC<TodayConversationsListProps> = ({
                           unread > 0 ? 'text-neutral-900 font-medium' : 'text-neutral-500'
                         }`}
                       >
-                        {conv.last_message_preview || 'No messages yet'}
+                        {formatConversationPreview(conv.last_message_preview, 'No messages yet')}
                       </p>
                       {unread > 0 && (
                         <span className="min-w-[20px] h-[20px] px-1.5 rounded-full bg-[#007AFF] text-white text-[11px] font-semibold flex items-center justify-center shrink-0 tabular-nums">

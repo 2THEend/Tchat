@@ -18,6 +18,7 @@ import {
   unarchiveConversation,
 } from '../../domains/conversations/conversationsService';
 import { getFeedInitials } from '../../domains/feed/validation';
+import { formatConversationPreview } from '../../domains/groups/replyFormat';
 
 export type HistoryDrawerTab = 'chats' | 'archive';
 
@@ -481,7 +482,7 @@ export const HistoryDrawer: React.FC<HistoryDrawerProps> = ({
                               unread > 0 ? 'text-neutral-900 font-medium' : 'text-neutral-500'
                             }`}
                           >
-                            {conv.last_message_preview || 'No messages yet'}
+                            {formatConversationPreview(conv.last_message_preview, 'No messages yet')}
                           </p>
                           {unread > 0 && (
                             <span className="text-[11px] font-semibold text-white bg-[#007AFF] rounded-full min-w-[19px] h-[19px] px-1.5 flex items-center justify-center tabular-nums shrink-0">

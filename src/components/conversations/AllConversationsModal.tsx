@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import { X, User, History, Archive, ArchiveRestore, Clock } from 'lucide-react';
 import { TchatConversation } from '../../domains/conversations/types';
 import { archiveConversation, unarchiveConversation } from '../../domains/conversations/conversationsService';
+import { formatConversationPreview } from '../../domains/groups/replyFormat';
 
 interface AllConversationsModalProps {
   conversations: TchatConversation[];
@@ -162,7 +163,7 @@ export const AllConversationsModal: React.FC<AllConversationsModalProps> = ({
 
                           <div className="flex items-center justify-between gap-2">
                             <p className="text-[11px] text-stone-400 truncate">
-                              {conv.last_message_preview || 'No messages yet'}
+                              {formatConversationPreview(conv.last_message_preview, 'No messages yet')}
                             </p>
                             <span className="text-[10px] text-amber-400/80 font-mono shrink-0">
                               Archived
@@ -244,7 +245,7 @@ export const AllConversationsModal: React.FC<AllConversationsModalProps> = ({
 
                           <div className="flex items-center justify-between gap-2">
                             <p className="text-[11px] text-stone-400 truncate">
-                              {conv.last_message_preview || 'No messages yet'}
+                              {formatConversationPreview(conv.last_message_preview, 'No messages yet')}
                             </p>
                             {Number(conv.unread_count || 0) > 0 && (
                               <span className="px-1.5 py-0.5 rounded-full bg-emerald-500 text-stone-950 text-[10px] font-bold shrink-0">

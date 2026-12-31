@@ -264,13 +264,22 @@ export const MessageList: React.FC<MessageListProps> = ({
                           : 'border-[#007AFF] bg-black/[0.04] text-neutral-600'
                       }`}
                     >
-                      <span
-                        className={`block font-semibold text-[11px] ${
+                      <div
+                        className={`flex items-center gap-1.5 text-[11px] leading-tight ${
                           isMine ? 'text-white' : 'text-[#007AFF]'
                         }`}
                       >
-                        {parsedReply.senderName}
-                      </span>
+                        <span className="font-semibold truncate">{parsedReply.senderName}</span>
+                        {parsedReply.isPostReply && (
+                          <span
+                            className={`text-[10px] font-medium shrink-0 ${
+                              isMine ? 'text-white/75' : 'text-neutral-500'
+                            }`}
+                          >
+                            · From post
+                          </span>
+                        )}
+                      </div>
                       <span className="line-clamp-2">{parsedReply.preview}</span>
                     </div>
                   )}
