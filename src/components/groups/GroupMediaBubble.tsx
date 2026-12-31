@@ -34,6 +34,7 @@ export const GroupMediaBubble: React.FC<GroupMediaBubbleProps> = ({
   media,
   currentUserId,
   groupId,
+  isMine,
   context = 'group',
   onMediaSaved,
 }) => {
@@ -68,6 +69,7 @@ export const GroupMediaBubble: React.FC<GroupMediaBubbleProps> = ({
 
   const isExpired = isMediaExpired(assetState.expires_at, assetState.is_saved);
   const canSave = assetState.allow_recipient_save && !assetState.is_saved;
+  const canDownload = assetState.allow_recipient_save || isMine;
 
   const isCircle = context === 'circle';
   const saveLabel = isCircle ? 'Save Media' : 'Save to group';
@@ -176,7 +178,7 @@ export const GroupMediaBubble: React.FC<GroupMediaBubbleProps> = ({
         ? createPortal(
             <div
               id={`group-media-modal-${assetState.id}`}
-              className="fixed inset-0 z-[100] bg-black/95 backdrop-blur-sm flex flex-col items-center justify-center animate-in fade-in duration-150"
+              className="fixed inset-0 z-[100] bg-[#1C1C1E]/94 backdrop-blur-sm flex flex-col items-center justify-center animate-in fade-in duration-150"
               onClick={(e) => {
                 e.stopPropagation();
                 closeViewer();
@@ -204,7 +206,7 @@ export const GroupMediaBubble: React.FC<GroupMediaBubbleProps> = ({
                   <X className="w-5 h-5 stroke-[2]" />
                 </button>
 
-                <span className="text-[13px] font-medium text-white/80 tabular-nums select-none">
+                <span className="px-2 truncate text-[13px] font-medium text-white/80 tabular-nums select-none">
                   {statusLabel}
                 </span>
 
@@ -249,17 +251,19 @@ export const GroupMediaBubble: React.FC<GroupMediaBubbleProps> = ({
                           </button>
                         )}
 
-                        <a
-                          href={signedUrl}
-                          download={assetState.original_filename || 'media'}
-                          target="_blank"
-                          rel="noopener noreferrer"
-                          onClick={() => setIsViewerMenuOpen(false)}
-                          className="w-full px-4 py-2.5 text-left text-[14px] text-white hover:bg-white/10 flex items-center gap-2.5 cursor-pointer transition-colors"
-                        >
-                          <Download className="w-4 h-4 text-white/75 shrink-0" />
-                          <span>Download</span>
-                        </a>
+                        {canDownload && (
+                          <a
+                            href={signedUrl}
+                            download={assetState.original_filename || 'media'}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            onClick={() => setIsViewerMenuOpen(false)}
+                            className="w-full px-4 py-2.5 text-left text-[14px] text-white hover:bg-white/10 flex items-center gap-2.5 cursor-pointer transition-colors"
+                          >
+                            <Download className="w-4 h-4 text-white/75 shrink-0" />
+                            <span>Download</span>
+                          </a>
+                        )}
 
                         {assetState.media_type === 'image' && (
                           <button
@@ -303,6 +307,8 @@ export const GroupMediaBubble: React.FC<GroupMediaBubbleProps> = ({
                   <img
                     src={signedUrl}
                     alt="Media preview"
+                    draggable={false}
+                    onContextMenu={(e) => e.preventDefault()}
                     className={`max-h-[82vh] max-w-[94vw] object-contain rounded-xl transition-transform duration-200 select-none shadow-2xl ${
                       isRotated ? 'rotate-90' : ''
                     }`}
@@ -329,6 +335,7 @@ export const GroupMediaBubble: React.FC<GroupMediaBubbleProps> = ({
             <img
               src={signedUrl}
               alt="Shared photo"
+              draggable={false}
               onClick={() => setIsModalOpen(true)}
               className="max-h-72 w-auto min-w-[120px] object-cover cursor-pointer select-none block"
               referrerPolicy="no-referrer"
@@ -432,7 +439,7 @@ export const GroupMediaBubble: React.FC<GroupMediaBubbleProps> = ({
                     <span>{isSaving ? 'Saving...' : saveLabel}</span>
                   </button>
                 )}
-                {signedUrl && (
+                {signedUrl && canDownload && (
                   <a
                     href={signedUrl}
                     download={assetState.original_filename || 'download'}

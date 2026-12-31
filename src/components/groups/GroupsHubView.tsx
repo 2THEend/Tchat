@@ -163,7 +163,7 @@ export const GroupsHubView: React.FC<GroupsHubViewProps> = ({
               No active groups
             </p>
             <p className="text-[13.5px] text-neutral-500 leading-relaxed max-w-[260px] mx-auto">
-              Start a new group with + or browse open groups above.
+              Start a new group with + or browse groups above.
             </p>
           </div>
 

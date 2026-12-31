@@ -1,4 +1,5 @@
 import React, { useState, useEffect } from 'react';
+import { createPortal } from 'react-dom';
 import { AlertCircle, Loader2 } from 'lucide-react';
 import { createCircle } from '../../domains/groups/circlesService';
 import { validateCreateCircleInput } from '../../domains/groups/validation';
@@ -66,10 +67,10 @@ export function CreateCircleModal({
     }
   };
 
-  return (
+  const modal = (
     <div
       id="create-circle-modal-overlay"
-      className="fixed inset-0 z-50 bg-black/35 backdrop-blur-[2px] flex items-end sm:items-center justify-center p-0 sm:p-4 animate-in fade-in duration-150"
+      className="fixed inset-0 z-[80] bg-black/35 backdrop-blur-[2px] flex items-end sm:items-center justify-center p-0 sm:p-4 animate-in fade-in duration-150"
       onClick={() => {
         if (!isSubmitting) onClose();
       }}
@@ -166,4 +167,6 @@ export function CreateCircleModal({
       </div>
     </div>
   );
+
+  return typeof document !== 'undefined' ? createPortal(modal, document.body) : modal;
 }

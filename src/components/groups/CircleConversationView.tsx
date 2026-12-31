@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useRef, useCallback } from 'react';
+import { createPortal } from 'react-dom';
 import {
   ChevronLeft,
   Users,
@@ -67,9 +68,14 @@ export function CircleConversationView({
   const [isSending, setIsSending] = useState(false);
   const [isUploadingMedia, setIsUploadingMedia] = useState(false);
 
+  const lastSeqRef = useRef<number>(0);
   const messagesEndRef = useRef<HTMLDivElement>(null);
   const scrollContainerRef = useRef<HTMLDivElement>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
+
+  useEffect(() => {
+    lastSeqRef.current = messages.length > 0 ? messages[messages.length - 1].sequence_number : 0;
+  }, [messages]);
 
   const isExpired =
     circle.lifecycle_status === 'expired' ||
@@ -130,7 +136,7 @@ export function CircleConversationView({
         advanceReadMarker(newMsg.id);
       },
       onResyncRequired: async () => {
-        const lastSeq = messages.length > 0 ? messages[messages.length - 1].sequence_number : 0;
+        const lastSeq = lastSeqRef.current;
         const catchup = await resyncCircleMessages(circle.id, lastSeq);
         if (catchup.length > 0) {
           setMessages((prev) => {
@@ -143,7 +149,7 @@ export function CircleConversationView({
     });
 
     return unsub;
-  }, [circle.id, messages, advanceReadMarker]);
+  }, [circle.id, advanceReadMarker]);
 
   useEffect(() => {
     messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' });
@@ -478,6 +484,15 @@ export function CircleConversationView({
                         isMine={isMe}
                         currentUserId={currentUserId}
                         context="circle"
+                        onMediaSaved={(updatedAsset) => {
+                          setMessages((prev) =>
+                            prev.map((m) =>
+                              m.media && m.media.id === updatedAsset.id
+                                ? { ...m, media: updatedAsset }
+                                : m
+                            )
+                          );
+                        }}
                       />
                     </div>
                   )}
@@ -591,104 +606,113 @@ export function CircleConversationView({
           isOpen={isMembersModalOpen}
           onClose={() => setIsMembersModalOpen(false)}
           onOpenProfile={setViewingProfileUserId}
+          onCountLoaded={(count) => {
+            setCircle((prev) =>
+              prev.member_count === count ? prev : { ...prev, member_count: count }
+            );
+          }}
         />
       )}
 
       {/* Leave Circle Sheet */}
-      {isLeaveModalOpen && (
-        <div
-          id="leave-circle-modal-overlay"
-          className="fixed inset-0 z-50 bg-black/35 backdrop-blur-[2px] flex items-end sm:items-center justify-center p-0 sm:p-4 animate-in fade-in duration-150"
-          onClick={() => setIsLeaveModalOpen(false)}
-        >
+      {isLeaveModalOpen &&
+        typeof document !== 'undefined' &&
+        createPortal(
           <div
-            id="leave-circle-modal-container"
-            className="w-full sm:max-w-md bg-[#F2F2F5] rounded-t-[28px] sm:rounded-[28px] px-4 pt-2.5 pb-[max(1.25rem,env(safe-area-inset-bottom,0px))] shadow-[0_12px_40px_rgba(0,0,0,0.18)] space-y-4 text-neutral-900 animate-in slide-in-from-bottom-4 sm:slide-in-from-bottom-0 duration-200"
-            onClick={(e) => e.stopPropagation()}
+            id="leave-circle-modal-overlay"
+            className="fixed inset-0 z-[100] bg-black/35 backdrop-blur-[2px] flex items-end sm:items-center justify-center p-3 pb-[max(0.75rem,env(safe-area-inset-bottom,0px))] animate-in fade-in duration-150"
+            onClick={() => {
+              if (!isActionPending) setIsLeaveModalOpen(false);
+            }}
           >
-            <div className="flex justify-center sm:hidden" aria-hidden="true">
-              <div className="w-9 h-1 rounded-full bg-black/[0.16]" />
-            </div>
+            <div
+              id="leave-circle-modal-container"
+              className="w-full max-w-md space-y-2.5 animate-in slide-in-from-bottom-4 duration-200"
+              onClick={(e) => e.stopPropagation()}
+            >
+              <div className="rounded-[24px] bg-white/95 backdrop-blur-xl ring-[0.5px] ring-black/[0.08] shadow-[0_14px_40px_rgba(0,0,0,0.18)] p-4 space-y-4">
+                <div className="px-2 pt-1 text-center space-y-1">
+                  <h2 className="text-[18px] font-bold tracking-[-0.02em] text-neutral-900">
+                    Leave {circle.name}?
+                  </h2>
+                  <p className="text-[13.5px] text-neutral-500">
+                    You can rejoin while this circle is still active.
+                  </p>
+                </div>
 
-            <div className="px-2 text-center space-y-1">
-              <h2 className="text-[18px] font-bold tracking-[-0.02em] text-neutral-900">
-                Leave {circle.name}?
-              </h2>
-              <p className="text-[13.5px] text-neutral-500">
-                You can rejoin while this circle is still active.
-              </p>
-            </div>
+                <button
+                  type="button"
+                  onClick={executeLeaveCircle}
+                  disabled={isActionPending}
+                  className="w-full h-12 rounded-[14px] bg-[#FF3B30] hover:bg-[#E6352B] text-white text-[15.5px] font-semibold transition-colors cursor-pointer disabled:opacity-50 flex items-center justify-center gap-2 active:scale-[0.99]"
+                >
+                  {isActionPending && <Loader2 className="w-4 h-4 animate-spin" />}
+                  <span>Leave Circle</span>
+                </button>
+              </div>
 
-            <div className="space-y-2">
-              <button
-                type="button"
-                onClick={executeLeaveCircle}
-                disabled={isActionPending}
-                className="w-full h-12 rounded-full bg-[#FF3B30] hover:bg-[#E6352B] text-white text-[15.5px] font-semibold transition-colors cursor-pointer flex items-center justify-center gap-2"
-              >
-                {isActionPending && <Loader2 className="w-4 h-4 animate-spin" />}
-                <span>Leave Circle</span>
-              </button>
               <button
                 type="button"
                 onClick={() => setIsLeaveModalOpen(false)}
                 disabled={isActionPending}
-                className="w-full h-12 rounded-full bg-white ring-[0.5px] ring-black/[0.08] hover:bg-[#FAFAFC] text-neutral-900 text-[15.5px] font-medium transition-colors cursor-pointer"
+                className="w-full h-[54px] rounded-[20px] bg-white/95 backdrop-blur-xl ring-[0.5px] ring-black/[0.08] shadow-[0_10px_30px_rgba(0,0,0,0.12)] text-[#007AFF] text-[16.5px] font-semibold hover:bg-white transition-colors cursor-pointer active:scale-[0.99]"
               >
                 Cancel
               </button>
             </div>
-          </div>
-        </div>
-      )}
+          </div>,
+          document.body
+        )}
 
       {/* End Circle Sheet */}
-      {isEndModalOpen && (
-        <div
-          id="end-circle-modal-overlay"
-          className="fixed inset-0 z-50 bg-black/35 backdrop-blur-[2px] flex items-end sm:items-center justify-center p-0 sm:p-4 animate-in fade-in duration-150"
-          onClick={() => setIsEndModalOpen(false)}
-        >
+      {isEndModalOpen &&
+        typeof document !== 'undefined' &&
+        createPortal(
           <div
-            id="end-circle-modal-container"
-            className="w-full sm:max-w-md bg-[#F2F2F5] rounded-t-[28px] sm:rounded-[28px] px-4 pt-2.5 pb-[max(1.25rem,env(safe-area-inset-bottom,0px))] shadow-[0_12px_40px_rgba(0,0,0,0.18)] space-y-4 text-neutral-900 animate-in slide-in-from-bottom-4 sm:slide-in-from-bottom-0 duration-200"
-            onClick={(e) => e.stopPropagation()}
+            id="end-circle-modal-overlay"
+            className="fixed inset-0 z-[100] bg-black/35 backdrop-blur-[2px] flex items-end sm:items-center justify-center p-3 pb-[max(0.75rem,env(safe-area-inset-bottom,0px))] animate-in fade-in duration-150"
+            onClick={() => {
+              if (!isActionPending) setIsEndModalOpen(false);
+            }}
           >
-            <div className="flex justify-center sm:hidden" aria-hidden="true">
-              <div className="w-9 h-1 rounded-full bg-black/[0.16]" />
-            </div>
+            <div
+              id="end-circle-modal-container"
+              className="w-full max-w-md space-y-2.5 animate-in slide-in-from-bottom-4 duration-200"
+              onClick={(e) => e.stopPropagation()}
+            >
+              <div className="rounded-[24px] bg-white/95 backdrop-blur-xl ring-[0.5px] ring-black/[0.08] shadow-[0_14px_40px_rgba(0,0,0,0.18)] p-4 space-y-4">
+                <div className="px-2 pt-1 text-center space-y-1">
+                  <h2 className="text-[18px] font-bold tracking-[-0.02em] text-neutral-900">
+                    End {circle.name}?
+                  </h2>
+                  <p className="text-[13.5px] text-neutral-500">
+                    No new messages can be sent once it ends.
+                  </p>
+                </div>
 
-            <div className="px-2 text-center space-y-1">
-              <h2 className="text-[18px] font-bold tracking-[-0.02em] text-neutral-900">
-                End {circle.name}?
-              </h2>
-              <p className="text-[13.5px] text-neutral-500">
-                No new messages can be sent once it ends.
-              </p>
-            </div>
+                <button
+                  type="button"
+                  onClick={executeEndCircle}
+                  disabled={isActionPending}
+                  className="w-full h-12 rounded-[14px] bg-[#FF3B30] hover:bg-[#E6352B] text-white text-[15.5px] font-semibold transition-colors cursor-pointer disabled:opacity-50 flex items-center justify-center gap-2 active:scale-[0.99]"
+                >
+                  {isActionPending && <Loader2 className="w-4 h-4 animate-spin" />}
+                  <span>End Circle</span>
+                </button>
+              </div>
 
-            <div className="space-y-2">
-              <button
-                type="button"
-                onClick={executeEndCircle}
-                disabled={isActionPending}
-                className="w-full h-12 rounded-full bg-[#FF3B30] hover:bg-[#E6352B] text-white text-[15.5px] font-semibold transition-colors cursor-pointer flex items-center justify-center gap-2"
-              >
-                {isActionPending && <Loader2 className="w-4 h-4 animate-spin" />}
-                <span>End Circle</span>
-              </button>
               <button
                 type="button"
                 onClick={() => setIsEndModalOpen(false)}
                 disabled={isActionPending}
-                className="w-full h-12 rounded-full bg-white ring-[0.5px] ring-black/[0.08] hover:bg-[#FAFAFC] text-neutral-900 text-[15.5px] font-medium transition-colors cursor-pointer"
+                className="w-full h-[54px] rounded-[20px] bg-white/95 backdrop-blur-xl ring-[0.5px] ring-black/[0.08] shadow-[0_10px_30px_rgba(0,0,0,0.12)] text-[#007AFF] text-[16.5px] font-semibold hover:bg-white transition-colors cursor-pointer active:scale-[0.99]"
               >
                 Cancel
               </button>
             </div>
-          </div>
-        </div>
-      )}
+          </div>,
+          document.body
+        )}
 
       {/* Other User Profile Modal */}
       <OtherUserProfileModal

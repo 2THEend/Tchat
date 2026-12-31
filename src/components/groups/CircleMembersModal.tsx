@@ -1,7 +1,9 @@
 import React, { useEffect, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { X, Loader2 } from 'lucide-react';
 import { CircleMember } from '../../domains/groups/types';
 import { listCircleMembers } from '../../domains/groups/circlesService';
+import { getFeedInitials } from '../../domains/feed/validation';
 
 interface CircleMembersModalProps {
   circleId: string;
@@ -9,6 +11,7 @@ interface CircleMembersModalProps {
   isOpen: boolean;
   onClose: () => void;
   onOpenProfile?: (userId: string) => void;
+  onCountLoaded?: (count: number) => void;
 }
 
 export function CircleMembersModal({
@@ -17,6 +20,7 @@ export function CircleMembersModal({
   isOpen,
   onClose,
   onOpenProfile,
+  onCountLoaded,
 }: CircleMembersModalProps) {
   const [members, setMembers] = useState<CircleMember[]>([]);
   const [isLoading, setIsLoading] = useState(true);
@@ -32,14 +36,17 @@ export function CircleMembersModal({
     listCircleMembers(circleId).then((res) => {
       if (!isMounted) return;
       setIsLoading(false);
-      if (res.data) setMembers(res.data);
+      if (res.data) {
+        setMembers(res.data);
+        onCountLoaded?.(res.data.length);
+      }
       if (res.error) setError(res.error);
     });
 
     return () => {
       isMounted = false;
     };
-  }, [circleId, isOpen]);
+  }, [circleId, isOpen, onCountLoaded]);
 
   useEffect(() => {
     if (!isOpen) return;
@@ -52,10 +59,10 @@ export function CircleMembersModal({
 
   if (!isOpen) return null;
 
-  return (
+  const modal = (
     <div
       id="circle-members-modal-overlay"
-      className="fixed inset-0 z-50 bg-black/35 backdrop-blur-[2px] flex items-end sm:items-center justify-center p-0 sm:p-4 animate-in fade-in duration-150"
+      className="fixed inset-0 z-[70] bg-black/35 backdrop-blur-[2px] flex items-end sm:items-center justify-center p-0 sm:p-4 animate-in fade-in duration-150"
       onClick={onClose}
     >
       <div
@@ -106,7 +113,7 @@ export function CircleMembersModal({
             <div className="rounded-[22px] ios-tile overflow-hidden divide-y divide-black/[0.06]">
               {members.map((m) => {
                 const displayName = m.display_name || m.username || 'Member';
-                const initials = (m.username || m.display_name || 'M').slice(0, 2);
+                const initials = getFeedInitials(m.display_name, m.username);
 
                 return (
                   <button
@@ -115,7 +122,7 @@ export function CircleMembersModal({
                     onClick={() => onOpenProfile?.(m.user_id)}
                     className="w-full flex items-center gap-3 px-4 py-3 text-left hover:bg-black/[0.02] transition-colors cursor-pointer"
                   >
-                    <div className="w-10 h-10 rounded-full bg-black/[0.06] overflow-hidden flex items-center justify-center shrink-0 ring-[0.5px] ring-black/[0.08]">
+                    <div className="w-10 h-10 rounded-[12px] bg-black/[0.06] overflow-hidden flex items-center justify-center shrink-0 ring-[0.5px] ring-black/[0.08]">
                       {m.avatar_url ? (
                         <img
                           src={m.avatar_url}
@@ -148,4 +155,6 @@ export function CircleMembersModal({
       </div>
     </div>
   );
+
+  return typeof document !== 'undefined' ? createPortal(modal, document.body) : modal;
 }

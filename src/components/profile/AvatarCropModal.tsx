@@ -3,12 +3,17 @@ import { ZoomIn, ZoomOut, RotateCcw, Loader2 } from 'lucide-react';
 
 interface AvatarCropModalProps {
   file: File;
+  aspectRatio?: number;
+  title?: string;
+  confirmLabel?: string;
   onCancel: () => void;
   onConfirm: (croppedFile: File) => void;
 }
 
-const CROP_VIEWPORT_SIZE = 280;
-const OUTPUT_SIZE = 512;
+const DEFAULT_VIEWPORT_SIZE = 280;
+const WIDE_VIEWPORT_WIDTH = 304;
+const SQUARE_OUTPUT_SIZE = 512;
+const WIDE_OUTPUT_WIDTH = 960;
 const MIN_ZOOM = 1;
 const MAX_ZOOM = 3;
 
@@ -23,9 +28,19 @@ function clamp(value: number, min: number, max: number): number {
 
 export const AvatarCropModal: React.FC<AvatarCropModalProps> = ({
   file,
+  aspectRatio = 1,
+  title = 'Crop Photo',
+  confirmLabel = 'Use Photo',
   onCancel,
   onConfirm,
 }) => {
+  const safeAspect = aspectRatio > 0 ? aspectRatio : 1;
+  const isWide = safeAspect > 1;
+  const viewportWidth = isWide ? WIDE_VIEWPORT_WIDTH : DEFAULT_VIEWPORT_SIZE;
+  const viewportHeight = Math.round(viewportWidth / safeAspect);
+  const outputWidth = isWide ? WIDE_OUTPUT_WIDTH : SQUARE_OUTPUT_SIZE;
+  const outputHeight = Math.round(outputWidth / safeAspect);
+  const frameRadiusClass = isWide ? 'rounded-[22px]' : 'rounded-[28px]';
   const [imageUrl, setImageUrl] = useState<string | null>(null);
   const [naturalSize, setNaturalSize] = useState<{ w: number; h: number } | null>(null);
   const [zoom, setZoom] = useState(1);
@@ -48,9 +63,9 @@ export const AvatarCropModal: React.FC<AvatarCropModalProps> = ({
     };
   }, [file]);
 
-  // Scale where the shorter edge exactly fills CROP_VIEWPORT_SIZE
+  // Scale so the image completely covers the crop viewport
   const baseScale = naturalSize
-    ? Math.max(CROP_VIEWPORT_SIZE / naturalSize.w, CROP_VIEWPORT_SIZE / naturalSize.h)
+    ? Math.max(viewportWidth / naturalSize.w, viewportHeight / naturalSize.h)
     : 1;
 
   const getClampedOffset = useCallback(
@@ -58,14 +73,14 @@ export const AvatarCropModal: React.FC<AvatarCropModalProps> = ({
       if (!naturalSize) return { x: 0, y: 0 };
       const renderedW = naturalSize.w * baseScale * nextZoom;
       const renderedH = naturalSize.h * baseScale * nextZoom;
-      const maxX = Math.max(0, (renderedW - CROP_VIEWPORT_SIZE) / 2);
-      const maxY = Math.max(0, (renderedH - CROP_VIEWPORT_SIZE) / 2);
+      const maxX = Math.max(0, (renderedW - viewportWidth) / 2);
+      const maxY = Math.max(0, (renderedH - viewportHeight) / 2);
       return {
         x: clamp(nextX, -maxX, maxX),
         y: clamp(nextY, -maxY, maxY),
       };
     },
-    [naturalSize, baseScale]
+    [naturalSize, baseScale, viewportWidth, viewportHeight]
   );
 
   // Keep offset inside bounds whenever zoom changes
@@ -159,8 +174,8 @@ export const AvatarCropModal: React.FC<AvatarCropModalProps> = ({
 
     try {
       const canvas = document.createElement('canvas');
-      canvas.width = OUTPUT_SIZE;
-      canvas.height = OUTPUT_SIZE;
+      canvas.width = outputWidth;
+      canvas.height = outputHeight;
 
       const ctx = canvas.getContext('2d');
       if (!ctx) {
@@ -174,8 +189,8 @@ export const AvatarCropModal: React.FC<AvatarCropModalProps> = ({
 
       // Map crop viewport coordinates back onto the natural image
       const effectiveScale = baseScale * zoom;
-      const sourceWidth = CROP_VIEWPORT_SIZE / effectiveScale;
-      const sourceHeight = CROP_VIEWPORT_SIZE / effectiveScale;
+      const sourceWidth = viewportWidth / effectiveScale;
+      const sourceHeight = viewportHeight / effectiveScale;
 
       const sourceCenterX = naturalSize.w / 2 - offset.x / effectiveScale;
       const sourceCenterY = naturalSize.h / 2 - offset.y / effectiveScale;
@@ -194,14 +209,14 @@ export const AvatarCropModal: React.FC<AvatarCropModalProps> = ({
 
       if (targetMime === 'image/jpeg') {
         ctx.fillStyle = '#FFFFFF';
-        ctx.fillRect(0, 0, OUTPUT_SIZE, OUTPUT_SIZE);
+        ctx.fillRect(0, 0, outputWidth, outputHeight);
       }
 
-      ctx.drawImage(img, sx, sy, sourceWidth, sourceHeight, 0, 0, OUTPUT_SIZE, OUTPUT_SIZE);
+      ctx.drawImage(img, sx, sy, sourceWidth, sourceHeight, 0, 0, outputWidth, outputHeight);
 
       const ext =
         targetMime === 'image/png' ? 'png' : targetMime === 'image/webp' ? 'webp' : 'jpg';
-      const baseName = file.name.replace(/\.[^.]+$/, '') || 'avatar';
+      const baseName = file.name.replace(/\.[^.]+$/, '') || 'image';
 
       canvas.toBlob(
         (blob) => {
@@ -226,8 +241,8 @@ export const AvatarCropModal: React.FC<AvatarCropModalProps> = ({
     }
   };
 
-  const renderedW = naturalSize ? naturalSize.w * baseScale * zoom : CROP_VIEWPORT_SIZE;
-  const renderedH = naturalSize ? naturalSize.h * baseScale * zoom : CROP_VIEWPORT_SIZE;
+  const renderedW = naturalSize ? naturalSize.w * baseScale * zoom : viewportWidth;
+  const renderedH = naturalSize ? naturalSize.h * baseScale * zoom : viewportHeight;
   const isAdjusted = zoom !== 1 || offset.x !== 0 || offset.y !== 0;
 
   return (
@@ -248,7 +263,7 @@ export const AvatarCropModal: React.FC<AvatarCropModalProps> = ({
         </button>
 
         <h2 className="text-[17px] font-semibold tracking-[-0.02em] text-neutral-900">
-          Crop Photo
+          {title}
         </h2>
 
         <button
@@ -258,7 +273,7 @@ export const AvatarCropModal: React.FC<AvatarCropModalProps> = ({
           disabled={!naturalSize || isExporting}
           className="h-9 px-4 rounded-full bg-[#007AFF] hover:bg-[#006DE6] text-white text-[14px] font-semibold transition-colors disabled:bg-black/[0.07] disabled:text-neutral-400 cursor-pointer active:scale-95"
         >
-          {isExporting ? 'Applying...' : 'Use Photo'}
+          {isExporting ? 'Applying...' : confirmLabel}
         </button>
       </header>
 
@@ -269,8 +284,8 @@ export const AvatarCropModal: React.FC<AvatarCropModalProps> = ({
         </p>
 
         <div
-          className="relative rounded-[28px] overflow-hidden bg-neutral-200 shadow-[0_14px_40px_rgba(0,0,0,0.14)] ring-[1px] ring-black/10 select-none touch-none cursor-grab active:cursor-grabbing"
-          style={{ width: CROP_VIEWPORT_SIZE, height: CROP_VIEWPORT_SIZE }}
+          className={`relative ${frameRadiusClass} overflow-hidden bg-neutral-200 shadow-[0_14px_40px_rgba(0,0,0,0.14)] ring-[1px] ring-black/10 select-none touch-none cursor-grab active:cursor-grabbing`}
+          style={{ width: viewportWidth, height: viewportHeight }}
           onPointerDown={handlePointerDown}
           onPointerMove={handlePointerMove}
           onPointerUp={handlePointerUpOrCancel}
@@ -324,7 +339,7 @@ export const AvatarCropModal: React.FC<AvatarCropModalProps> = ({
 
           {/* Crisp inner frame highlight */}
           <div
-            className="absolute inset-0 rounded-[28px] ring-1 ring-inset ring-white/40 pointer-events-none"
+            className={`absolute inset-0 ${frameRadiusClass} ring-1 ring-inset ring-white/40 pointer-events-none`}
             aria-hidden="true"
           />
         </div>

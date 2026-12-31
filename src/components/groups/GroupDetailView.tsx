@@ -14,6 +14,8 @@ import {
   AlertTriangle,
   RotateCcw,
   ChevronRight,
+  Copy,
+  Check,
 } from 'lucide-react';
 import {
   GroupDetails,
@@ -86,6 +88,31 @@ export function GroupDetailView({
   // Action busy states
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [actionError, setActionError] = useState<string | null>(null);
+  const [inviteCopied, setInviteCopied] = useState(false);
+
+  const handleCopyInviteId = async () => {
+    try {
+      await navigator.clipboard.writeText(groupId);
+      setInviteCopied(true);
+      window.setTimeout(() => setInviteCopied(false), 1800);
+    } catch {
+      try {
+        const input = document.createElement('textarea');
+        input.value = groupId;
+        input.style.position = 'fixed';
+        input.style.opacity = '0';
+        document.body.appendChild(input);
+        input.focus();
+        input.select();
+        document.execCommand('copy');
+        input.remove();
+        setInviteCopied(true);
+        window.setTimeout(() => setInviteCopied(false), 1800);
+      } catch {
+        setActionError('Could not copy invite ID.');
+      }
+    }
+  };
 
   const loadGroupData = async () => {
     setError(null);
@@ -453,7 +480,7 @@ export function GroupDetailView({
               onClick={() => onEnterGroup(group)}
               className="w-full h-12 rounded-full bg-[#007AFF] hover:bg-[#006DE6] text-white text-[15.5px] font-semibold transition-colors cursor-pointer flex items-center justify-center gap-2 active:scale-[0.99]"
             >
-              <span>Enter Group</span>
+              <span>Open Chat</span>
             </button>
           ) : pendingRequest ? (
             <div className="p-4 rounded-[22px] ios-tile space-y-3">
@@ -561,7 +588,7 @@ export function GroupDetailView({
                   placeholder="Write your answer"
                   rows={3}
                   maxLength={500}
-                  className="w-full px-3.5 py-2.5 rounded-[16px] bg-black/[0.04] text-[15px] text-neutral-900 placeholder:text-neutral-400 focus:outline-none focus:ring-2 focus:ring-black/[0.14] resize-none"
+                  className="w-full px-3.5 py-2.5 rounded-[16px] bg-black/[0.04] border border-black/[0.06] text-[15px] text-neutral-900 placeholder:text-neutral-400 focus:outline-none focus:border-[#007AFF]/45 focus:ring-2 focus:ring-[#007AFF]/12 resize-none transition-shadow"
                 />
                 <div className="flex items-center justify-between px-1 text-[12px]">
                   <span className="text-[#FF3B30]">{answerError || ''}</span>
@@ -644,10 +671,31 @@ export function GroupDetailView({
             </button>
 
             <button
+              id="btn-copy-group-invite-id"
+              type="button"
+              onClick={handleCopyInviteId}
+              className="w-full h-12 px-4 flex items-center justify-between text-[15px] font-medium text-neutral-900 hover:bg-black/[0.02] active:bg-black/[0.04] transition-colors cursor-pointer"
+            >
+              <div className="flex items-center gap-3">
+                {inviteCopied ? (
+                  <Check className="w-[17px] h-[17px] text-[#007AFF] stroke-[2.2]" />
+                ) : (
+                  <Copy className="w-[17px] h-[17px] text-neutral-500 stroke-[2]" />
+                )}
+                <span className={inviteCopied ? 'text-[#007AFF]' : ''}>
+                  {inviteCopied ? 'Invite ID Copied' : 'Copy Invite ID'}
+                </span>
+              </div>
+              <span className="text-[12.5px] text-neutral-400 font-mono truncate max-w-[110px]">
+                {group.id.slice(0, 8)}…
+              </span>
+            </button>
+
+            <button
               id="btn-open-leave-modal"
               type="button"
               onClick={() => setIsLeaveModalOpen(true)}
-              className="w-full h-12 px-4 flex items-center gap-3 text-[15px] font-medium text-[#FF3B30] hover:bg-rose-50/60 transition-colors cursor-pointer text-left"
+              className="w-full h-12 px-4 flex items-center gap-3 text-[15px] font-medium text-[#FF3B30] hover:bg-rose-50/60 active:bg-rose-50 transition-colors cursor-pointer text-left"
             >
               <LogOut className="w-[17px] h-[17px] stroke-[2]" />
               <span>Leave Group</span>

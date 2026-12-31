@@ -1,4 +1,5 @@
 import React, { useEffect, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { X, Search, Users, ChevronRight, Loader2, KeyRound } from 'lucide-react';
 import { TchatGroup } from '../../domains/groups/types';
 import { getDiscoverableGroups } from '../../domains/groups/groupsService';
@@ -87,7 +88,7 @@ export function DiscoverGroupsModal({
     }
   };
 
-  return (
+  const modal = (
     <div
       id="discover-groups-modal-backdrop"
       className="fixed inset-0 z-[60] bg-black/35 backdrop-blur-[3px] flex items-end sm:items-center justify-center sm:p-4"
@@ -189,7 +190,7 @@ export function DiscoverGroupsModal({
           ) : filteredGroups.length === 0 ? (
             <div className="py-14 px-6 text-center space-y-1">
               <p className="text-[15.5px] font-semibold text-neutral-900">
-                {normalizedQuery ? 'No matches' : 'No open groups'}
+                {normalizedQuery ? 'No matches' : 'No discoverable groups'}
               </p>
               <p className="text-[13.5px] text-neutral-500 leading-relaxed max-w-[260px] mx-auto">
                 {normalizedQuery
@@ -201,7 +202,7 @@ export function DiscoverGroupsModal({
             <section className="space-y-1.5">
               <div className="flex items-center justify-between px-2">
                 <h3 className="text-[12px] font-medium uppercase tracking-[0.04em] text-neutral-500">
-                  Open Groups
+                  Discoverable Groups
                 </h3>
                 <span className="text-[12px] font-medium text-neutral-400 tabular-nums">
                   {filteredGroups.length}
@@ -257,4 +258,6 @@ export function DiscoverGroupsModal({
       </div>
     </div>
   );
+
+  return typeof document !== 'undefined' ? createPortal(modal, document.body) : modal;
 }

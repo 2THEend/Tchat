@@ -11,6 +11,7 @@ import {
   parseReplyMessage,
   getReplyPreviewText,
 } from '../../domains/groups/replyFormat';
+import { getFeedInitials } from '../../domains/feed/validation';
 
 interface GroupMessageBubbleProps {
   message: GroupMessage;
@@ -120,7 +121,7 @@ export const GroupMessageBubble: React.FC<GroupMessageBubbleProps> = ({
 
   const senderName = message.sender?.display_name || message.sender?.username || 'Member';
   const senderRole = message.sender?.role || 'member';
-  const initials = (message.sender?.username || message.sender?.display_name || 'M').slice(0, 2);
+  const initials = getFeedInitials(message.sender?.display_name, message.sender?.username);
 
   const parsedReply = parseReplyMessage(message.content || '');
   const displayContent = parsedReply ? parsedReply.body : (message.content || '');
@@ -133,6 +134,11 @@ export const GroupMessageBubble: React.FC<GroupMessageBubbleProps> = ({
       hasActiveMedia &&
       message.media.allow_recipient_save &&
       !message.media.is_saved
+  );
+  const canDownloadMedia = Boolean(
+    message.media &&
+      hasActiveMedia &&
+      (message.media.allow_recipient_save || isMine)
   );
 
   const triggerReply = () => {
@@ -233,7 +239,7 @@ export const GroupMessageBubble: React.FC<GroupMessageBubbleProps> = ({
   };
 
   const handleDownloadMedia = async () => {
-    if (!message.media || !hasActiveMedia) return;
+    if (!message.media || !canDownloadMedia) return;
     const url = await getSignedMediaUrl(
       message.media.storage_path,
       message.media.id,
@@ -323,7 +329,7 @@ export const GroupMessageBubble: React.FC<GroupMessageBubbleProps> = ({
                   </button>
                 )}
 
-                {hasActiveMedia && (
+                {canDownloadMedia && (
                   <button
                     type="button"
                     onClick={handleDownloadMedia}
@@ -380,7 +386,7 @@ export const GroupMessageBubble: React.FC<GroupMessageBubbleProps> = ({
             }`}
             title={onOpenProfile ? `View ${senderName}'s profile` : undefined}
           >
-            <div className="w-5 h-5 rounded-full bg-black/[0.07] flex items-center justify-center overflow-hidden shrink-0">
+            <div className="w-5 h-5 rounded-[7px] bg-black/[0.07] flex items-center justify-center overflow-hidden shrink-0">
               {message.sender?.avatar_url ? (
                 <img
                   src={message.sender.avatar_url}
@@ -389,7 +395,7 @@ export const GroupMessageBubble: React.FC<GroupMessageBubbleProps> = ({
                   referrerPolicy="no-referrer"
                 />
               ) : (
-                <span className="text-[9.5px] font-semibold uppercase text-neutral-600">
+                <span className="text-[9px] font-semibold uppercase text-neutral-600">
                   {initials}
                 </span>
               )}

@@ -17,6 +17,7 @@ import { validateCreateGroupInput } from '../../domains/groups/validation';
 import { createGroup, getGroupDetails } from '../../domains/groups/groupsService';
 import { validateAvatarFile } from '../../domains/identity/validation';
 import { supabase } from '../../lib/supabase';
+import { AvatarCropModal } from '../profile/AvatarCropModal';
 
 interface CreateGroupViewProps {
   currentUserId: string;
@@ -48,12 +49,34 @@ export function CreateGroupView({
   const [joiningQuestion, setJoiningQuestion] = useState('');
   const [maxSize, setMaxSize] = useState<number>(30);
 
-  const [coverUrl, setCoverUrl] = useState('');
   const [coverFile, setCoverFile] = useState<File | null>(null);
   const [coverPreviewUrl, setCoverPreviewUrl] = useState('');
+  const [cropCandidate, setCropCandidate] = useState<File | null>(null);
   const [coverUploadError, setCoverUploadError] = useState<string | null>(null);
   const [coverLoadFailed, setCoverLoadFailed] = useState(false);
+  const coverObjectUrlRef = useRef<string | null>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
+
+  useEffect(() => {
+    return () => {
+      if (coverObjectUrlRef.current) {
+        URL.revokeObjectURL(coverObjectUrlRef.current);
+        coverObjectUrlRef.current = null;
+      }
+    };
+  }, []);
+
+  const applyCoverFile = (file: File) => {
+    if (coverObjectUrlRef.current) {
+      URL.revokeObjectURL(coverObjectUrlRef.current);
+    }
+    const objectUrl = URL.createObjectURL(file);
+    coverObjectUrlRef.current = objectUrl;
+    setCoverFile(file);
+    setCoverPreviewUrl(objectUrl);
+    setCoverUploadError(null);
+    setCoverLoadFailed(false);
+  };
 
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [submitError, setSubmitError] = useState<string | null>(null);
@@ -73,6 +96,7 @@ export function CreateGroupView({
 
   const handleFileSelect = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
+    e.target.value = '';
     if (!file) return;
 
     const val = validateAvatarFile(file);
@@ -82,17 +106,21 @@ export function CreateGroupView({
     }
 
     setCoverUploadError(null);
-    setCoverLoadFailed(false);
-    setCoverFile(file);
-    const objectUrl = URL.createObjectURL(file);
-    setCoverPreviewUrl(objectUrl);
-    setCoverUrl(objectUrl);
+    if (file.type.toLowerCase() === 'image/gif') {
+      applyCoverFile(file);
+    } else {
+      setCropCandidate(file);
+    }
   };
 
   const handleRemoveCover = () => {
+    if (coverObjectUrlRef.current) {
+      URL.revokeObjectURL(coverObjectUrlRef.current);
+      coverObjectUrlRef.current = null;
+    }
     setCoverFile(null);
     setCoverPreviewUrl('');
-    setCoverUrl('');
+    setCropCandidate(null);
     setCoverUploadError(null);
     setCoverLoadFailed(false);
     if (fileInputRef.current) {
@@ -205,7 +233,7 @@ export function CreateGroupView({
     (joiningQuestion.trim().length >= 3 && joiningQuestion.trim().length <= 300);
   const canSubmit = !isSubmitting && isNameValid && isReasonValid && isQuestionValid;
 
-  const hasCover = Boolean(coverPreviewUrl || (coverUrl && !coverLoadFailed));
+  const hasCover = Boolean(coverPreviewUrl && !coverLoadFailed);
 
   return (
     <div
@@ -256,7 +284,7 @@ export function CreateGroupView({
             {hasCover ? (
               <>
                 <img
-                  src={coverPreviewUrl || coverUrl}
+                  src={coverPreviewUrl}
                   alt="Group cover preview"
                   className="w-full h-full object-cover"
                   onError={() => setCoverLoadFailed(true)}
@@ -509,6 +537,20 @@ export function CreateGroupView({
           </button>
         </div>
       </form>
+
+      {cropCandidate && (
+        <AvatarCropModal
+          file={cropCandidate}
+          aspectRatio={2}
+          title="Crop Cover"
+          confirmLabel="Use Cover"
+          onCancel={() => setCropCandidate(null)}
+          onConfirm={(croppedFile) => {
+            setCropCandidate(null);
+            applyCoverFile(croppedFile);
+          }}
+        />
+      )}
     </div>
   );
 }

@@ -1,8 +1,10 @@
 import React, { useEffect, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { X, Loader2 } from 'lucide-react';
 import { TchatGroupMember, GroupRole } from '../../domains/groups/types';
 import { listGroupMembers } from '../../domains/groups/groupsService';
 import { formatGroupError } from '../../domains/groups/validation';
+import { getFeedInitials } from '../../domains/feed/validation';
 
 interface GroupMembersModalProps {
   groupId: string;
@@ -82,10 +84,10 @@ export function GroupMembersModal({
     }
   };
 
-  return (
+  const modal = (
     <div
       id="group-members-modal-backdrop"
-      className="fixed inset-0 z-50 bg-black/35 backdrop-blur-[2px] flex items-end sm:items-center justify-center p-0 sm:p-4 animate-in fade-in duration-150"
+      className="fixed inset-0 z-[70] bg-black/35 backdrop-blur-[2px] flex items-end sm:items-center justify-center p-0 sm:p-4 animate-in fade-in duration-150"
       onClick={onClose}
     >
       <div
@@ -140,7 +142,7 @@ export function GroupMembersModal({
             <div className="rounded-[22px] ios-tile overflow-hidden divide-y divide-black/[0.06]">
               {members.map((member) => {
                 const displayName = member.display_name || member.username || 'Member';
-                const initials = (member.username || member.display_name || 'M').slice(0, 2);
+                const initials = getFeedInitials(member.display_name, member.username);
                 const joinedFormatted = member.joined_at
                   ? new Date(member.joined_at).toLocaleDateString(undefined, {
                       month: 'short',
@@ -167,10 +169,10 @@ export function GroupMembersModal({
                           src={member.avatar_url}
                           alt={displayName}
                           referrerPolicy="no-referrer"
-                          className="w-10 h-10 rounded-full object-cover ring-[0.5px] ring-black/[0.08] shrink-0"
+                          className="w-10 h-10 rounded-[12px] object-cover ring-[0.5px] ring-black/[0.08] shrink-0"
                         />
                       ) : (
-                        <div className="w-10 h-10 rounded-full bg-black/[0.06] flex items-center justify-center text-[13px] font-semibold uppercase text-neutral-600 shrink-0">
+                        <div className="w-10 h-10 rounded-[12px] bg-black/[0.06] flex items-center justify-center text-[13px] font-semibold uppercase text-neutral-600 shrink-0">
                           {initials}
                         </div>
                       )}
@@ -204,4 +206,6 @@ export function GroupMembersModal({
       </div>
     </div>
   );
+
+  return typeof document !== 'undefined' ? createPortal(modal, document.body) : modal;
 }

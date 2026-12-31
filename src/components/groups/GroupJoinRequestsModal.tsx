@@ -1,4 +1,5 @@
 import React, { useEffect, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { X, Loader2, Inbox } from 'lucide-react';
 import { TchatGroupJoinRequest } from '../../domains/groups/types';
 import {
@@ -7,6 +8,7 @@ import {
   declineGroupJoinRequest,
 } from '../../domains/groups/groupsService';
 import { formatGroupError } from '../../domains/groups/validation';
+import { getFeedInitials } from '../../domains/feed/validation';
 
 interface GroupJoinRequestsModalProps {
   groupId: string;
@@ -98,10 +100,10 @@ export function GroupJoinRequestsModal({
     }
   };
 
-  return (
+  const modal = (
     <div
       id="group-join-requests-modal-backdrop"
-      className="fixed inset-0 z-50 bg-black/35 backdrop-blur-[2px] flex items-end sm:items-center justify-center p-0 sm:p-4 animate-in fade-in duration-150"
+      className="fixed inset-0 z-[70] bg-black/35 backdrop-blur-[2px] flex items-end sm:items-center justify-center p-0 sm:p-4 animate-in fade-in duration-150"
       onClick={onClose}
     >
       <div
@@ -180,7 +182,7 @@ export function GroupJoinRequestsModal({
                 const reqId = req.id || req.request_id || '';
                 const isBusy = processingId === reqId;
                 const displayName = req.display_name || req.username || 'Member';
-                const initials = (req.username || req.display_name || 'M').slice(0, 2);
+                const initials = getFeedInitials(req.display_name, req.username);
                 const createdFormatted = new Date(req.created_at).toLocaleDateString(undefined, {
                   month: 'short',
                   day: 'numeric',
@@ -199,10 +201,10 @@ export function GroupJoinRequestsModal({
                             src={req.avatar_url}
                             alt={displayName}
                             referrerPolicy="no-referrer"
-                            className="w-10 h-10 rounded-full object-cover ring-[0.5px] ring-black/[0.08] shrink-0"
+                            className="w-10 h-10 rounded-[12px] object-cover ring-[0.5px] ring-black/[0.08] shrink-0"
                           />
                         ) : (
-                          <div className="w-10 h-10 rounded-full bg-black/[0.06] flex items-center justify-center text-[13px] font-semibold uppercase text-neutral-600 shrink-0">
+                          <div className="w-10 h-10 rounded-[12px] bg-black/[0.06] flex items-center justify-center text-[13px] font-semibold uppercase text-neutral-600 shrink-0">
                             {initials}
                           </div>
                         )}
@@ -236,7 +238,7 @@ export function GroupJoinRequestsModal({
                         type="button"
                         disabled={isBusy}
                         onClick={() => handleDecline(reqId)}
-                        className="flex-1 h-10 rounded-full bg-black/[0.06] hover:bg-black/[0.1] text-neutral-800 text-[14px] font-semibold transition-colors cursor-pointer disabled:opacity-50"
+                        className="flex-1 h-10 rounded-full bg-black/[0.06] hover:bg-black/[0.1] text-neutral-800 text-[14px] font-semibold transition-all cursor-pointer disabled:opacity-50 active:scale-[0.98]"
                       >
                         Decline
                       </button>
@@ -246,7 +248,7 @@ export function GroupJoinRequestsModal({
                         type="button"
                         disabled={isBusy}
                         onClick={() => handleApprove(reqId)}
-                        className="flex-1 h-10 rounded-full bg-[#007AFF] hover:bg-[#006DE6] text-white text-[14px] font-semibold transition-colors cursor-pointer disabled:opacity-50 flex items-center justify-center gap-1.5"
+                        className="flex-1 h-10 rounded-full bg-[#007AFF] hover:bg-[#006DE6] text-white text-[14px] font-semibold transition-all cursor-pointer disabled:opacity-50 flex items-center justify-center gap-1.5 active:scale-[0.98]"
                       >
                         {isBusy && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
                         <span>Approve</span>
@@ -261,4 +263,6 @@ export function GroupJoinRequestsModal({
       </div>
     </div>
   );
+
+  return typeof document !== 'undefined' ? createPortal(modal, document.body) : modal;
 }

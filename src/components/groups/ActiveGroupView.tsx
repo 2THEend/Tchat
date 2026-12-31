@@ -88,8 +88,13 @@ export function ActiveGroupView({
 
   // Member cache for enriching realtime messages
   const memberCacheRef = useRef<Map<string, TchatGroupMember>>(new Map());
+  const lastSeqRef = useRef<number>(0);
   const messagesEndRef = useRef<HTMLDivElement>(null);
   const scrollContainerRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    lastSeqRef.current = messages.length > 0 ? messages[messages.length - 1].sequence_number : 0;
+  }, [messages]);
 
   const userRole: GroupRole = group.membership?.role || 'member';
   const isAdminOrMod = userRole === 'admin' || userRole === 'mod';
@@ -273,7 +278,7 @@ export function ActiveGroupView({
         advanceReadMarker(rawMessage.id);
       },
       onResyncRequired: async () => {
-        const lastSeq = messages.length > 0 ? messages[messages.length - 1].sequence_number : 0;
+        const lastSeq = lastSeqRef.current;
         const catchup = await resyncGroupMessages(group.id, lastSeq);
         if (catchup.length > 0) {
           setMessages((prev) => {
@@ -289,7 +294,7 @@ export function ActiveGroupView({
     });
 
     return unsub;
-  }, [group.id, messages, advanceReadMarker]);
+  }, [group.id, advanceReadMarker]);
 
   // 7. Domain event listeners
   useEffect(() => {

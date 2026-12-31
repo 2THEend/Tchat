@@ -1,4 +1,5 @@
 import React, { useEffect } from 'react';
+import { createPortal } from 'react-dom';
 import { X, Plus, Users, ChevronRight, CircleDot, Loader2 } from 'lucide-react';
 import { TchatCircle } from '../../domains/groups/types';
 
@@ -50,10 +51,10 @@ export function GroupCirclesSheet({
     return new Date(a.expires_at).getTime() - new Date(b.expires_at).getTime();
   });
 
-  return (
+  const sheet = (
     <div
       id="group-circles-sheet-backdrop"
-      className="fixed inset-0 z-50 bg-black/35 backdrop-blur-[2px] flex items-end sm:items-center justify-center p-0 sm:p-4 animate-in fade-in duration-150"
+      className="fixed inset-0 z-[70] bg-black/35 backdrop-blur-[2px] flex items-end sm:items-center justify-center p-0 sm:p-4 animate-in fade-in duration-150"
       onClick={onClose}
     >
       <div
@@ -154,7 +155,7 @@ export function GroupCirclesSheet({
 
         {/* Footer Action */}
         {isGroupActive && (
-          <div className="px-4 pt-2 pb-[max(1.25rem,env(safe-area-inset-bottom,0px))] shrink-0">
+          <div className="px-4 pt-3 pb-[max(1.25rem,env(safe-area-inset-bottom,0px))] border-t border-black/[0.06] bg-[#F2F2F5]/95 shrink-0">
             <button
               id="btn-new-circle-from-sheet"
               type="button"
@@ -172,4 +173,6 @@ export function GroupCirclesSheet({
       </div>
     </div>
   );
+
+  return typeof document !== 'undefined' ? createPortal(sheet, document.body) : sheet;
 }

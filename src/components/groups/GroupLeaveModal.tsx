@@ -1,8 +1,10 @@
 import React, { useEffect, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { Loader2, Check } from 'lucide-react';
 import { GroupRole, TchatGroupMember } from '../../domains/groups/types';
 import { listGroupMembers, leaveGroup } from '../../domains/groups/groupsService';
 import { formatGroupError } from '../../domains/groups/validation';
+import { getFeedInitials } from '../../domains/feed/validation';
 
 interface GroupLeaveModalProps {
   groupId: string;
@@ -121,37 +123,33 @@ export function GroupLeaveModal({
       ? 'Delete Group'
       : 'Leave Group';
 
-  return (
+  const modal = (
     <div
       id="group-leave-modal-backdrop"
-      className="fixed inset-0 z-50 bg-black/35 backdrop-blur-[2px] flex items-end sm:items-center justify-center p-0 sm:p-4 animate-in fade-in duration-150"
+      className="fixed inset-0 z-[100] bg-black/35 backdrop-blur-[2px] flex items-end sm:items-center justify-center p-3 pb-[max(0.75rem,env(safe-area-inset-bottom,0px))] animate-in fade-in duration-150"
       onClick={() => {
         if (!isLeaving) onClose();
       }}
     >
       <div
         id="group-leave-modal-container"
-        className="w-full max-w-md bg-[#F2F2F5] rounded-t-[28px] sm:rounded-[28px] max-h-[82vh] flex flex-col overflow-hidden text-neutral-900 shadow-[0_12px_40px_rgba(0,0,0,0.18)] animate-in slide-in-from-bottom-4 sm:slide-in-from-bottom-0 duration-200"
+        className="w-full max-w-md max-h-[84vh] flex flex-col gap-2.5 animate-in slide-in-from-bottom-4 duration-200"
         onClick={(e) => e.stopPropagation()}
       >
-        {/* Grab Handle */}
-        <div className="flex justify-center pt-2.5 pb-1 shrink-0 sm:hidden" aria-hidden="true">
-          <div className="w-9 h-1 rounded-full bg-black/[0.16]" />
-        </div>
+        <div className="rounded-[24px] bg-white/95 backdrop-blur-xl ring-[0.5px] ring-black/[0.08] shadow-[0_14px_40px_rgba(0,0,0,0.18)] flex flex-col overflow-hidden text-neutral-900">
+          {/* Header Copy */}
+          <div className="px-6 pt-5 pb-3 text-center space-y-1.5 shrink-0">
+            <h2 className="text-[18px] font-bold tracking-[-0.02em] text-neutral-900 truncate">
+              {title}
+            </h2>
+            <p className="text-[13.5px] text-neutral-500 leading-snug">
+              {description}
+            </p>
+          </div>
 
-        {/* Header Copy */}
-        <div className="px-6 pt-4 pb-3 text-center space-y-1.5 shrink-0">
-          <h2 className="text-[18px] font-bold tracking-[-0.02em] text-neutral-900 truncate">
-            {title}
-          </h2>
-          <p className="text-[13.5px] text-neutral-500 leading-snug">
-            {description}
-          </p>
-        </div>
-
-        {/* Error & Optional Successor Picker */}
-        {(error || (isAdmin && hasMultipleMembers)) && (
-          <div className="flex-1 overflow-y-auto px-4 pb-3 space-y-3">
+          {/* Error & Optional Successor Picker */}
+          {(error || (isAdmin && hasMultipleMembers)) && (
+            <div className="flex-1 overflow-y-auto px-4 pb-3 space-y-3">
             {error && (
               <div className="px-3.5 py-2.5 rounded-[16px] bg-rose-50 text-[13px] text-rose-700 text-center">
                 {error}
@@ -174,11 +172,11 @@ export function GroupLeaveModal({
                     No other members found.
                   </p>
                 ) : (
-                  <div className="rounded-[22px] ios-tile overflow-hidden divide-y divide-black/[0.06] max-h-52 overflow-y-auto">
+                  <div className="rounded-[18px] bg-[#F2F2F5] overflow-hidden divide-y divide-black/[0.06] max-h-52 overflow-y-auto">
                     {potentialSuccessors.map((member) => {
                       const isSelected = selectedSuccessorId === member.user_id;
                       const displayName = member.display_name || member.username || 'Member';
-                      const initials = (member.username || member.display_name || 'M').slice(0, 2);
+                      const initials = getFeedInitials(member.display_name, member.username);
 
                       return (
                         <button
@@ -186,7 +184,7 @@ export function GroupLeaveModal({
                           id={`successor-option-${member.user_id}`}
                           type="button"
                           onClick={() => setSelectedSuccessorId(member.user_id)}
-                          className="w-full px-4 py-3 flex items-center justify-between gap-3 text-left hover:bg-black/[0.02] transition-colors cursor-pointer"
+                          className="w-full px-3.5 py-2.5 flex items-center justify-between gap-3 text-left hover:bg-black/[0.03] transition-colors cursor-pointer"
                         >
                           <div className="flex items-center gap-3 min-w-0">
                             {member.avatar_url ? (
@@ -194,10 +192,10 @@ export function GroupLeaveModal({
                                 src={member.avatar_url}
                                 alt={displayName}
                                 referrerPolicy="no-referrer"
-                                className="w-9 h-9 rounded-full object-cover ring-[0.5px] ring-black/[0.08] shrink-0"
+                                className="w-9 h-9 rounded-[11px] object-cover ring-[0.5px] ring-black/[0.08] shrink-0"
                               />
                             ) : (
-                              <div className="w-9 h-9 rounded-full bg-black/[0.06] flex items-center justify-center text-[12px] font-semibold uppercase text-neutral-600 shrink-0">
+                              <div className="w-9 h-9 rounded-[11px] bg-black/[0.06] flex items-center justify-center text-[12px] font-semibold uppercase text-neutral-600 shrink-0">
                                 {initials}
                               </div>
                             )}
@@ -233,30 +231,34 @@ export function GroupLeaveModal({
           </div>
         )}
 
-        {/* Stacked iOS Action Buttons */}
-        <div className="px-4 pt-2 pb-[max(1.25rem,env(safe-area-inset-bottom,0px))] space-y-2 shrink-0">
-          <button
-            id="btn-confirm-leave-group"
-            type="button"
-            disabled={isLeaving || (isAdmin && hasMultipleMembers && !selectedSuccessorId)}
-            onClick={handleConfirmLeave}
-            className="w-full h-12 rounded-full bg-[#FF3B30] hover:bg-[#E6352B] text-white text-[15.5px] font-semibold transition-colors cursor-pointer disabled:opacity-50 flex items-center justify-center gap-2 active:scale-[0.99]"
-          >
-            {isLeaving && <Loader2 className="w-4 h-4 animate-spin" />}
-            <span>{confirmLabel}</span>
-          </button>
-
-          <button
-            id="btn-cancel-leave-group"
-            type="button"
-            disabled={isLeaving}
-            onClick={onClose}
-            className="w-full h-12 rounded-full bg-white ring-[0.5px] ring-black/[0.08] hover:bg-[#FAFAFC] text-neutral-900 text-[15.5px] font-medium transition-colors cursor-pointer active:scale-[0.99]"
-          >
-            Cancel
-          </button>
+          {/* Primary Destructive Action inside Card */}
+          <div className="px-4 pt-2 pb-4 shrink-0">
+            <button
+              id="btn-confirm-leave-group"
+              type="button"
+              disabled={isLeaving || (isAdmin && hasMultipleMembers && !selectedSuccessorId)}
+              onClick={handleConfirmLeave}
+              className="w-full h-12 rounded-[14px] bg-[#FF3B30] hover:bg-[#E6352B] text-white text-[15.5px] font-semibold transition-colors cursor-pointer disabled:opacity-50 flex items-center justify-center gap-2 active:scale-[0.99]"
+            >
+              {isLeaving && <Loader2 className="w-4 h-4 animate-spin" />}
+              <span>{confirmLabel}</span>
+            </button>
+          </div>
         </div>
+
+        {/* Detached Blue Cancel Button */}
+        <button
+          id="btn-cancel-leave-group"
+          type="button"
+          disabled={isLeaving}
+          onClick={onClose}
+          className="w-full h-[54px] rounded-[20px] bg-white/95 backdrop-blur-xl ring-[0.5px] ring-black/[0.08] shadow-[0_10px_30px_rgba(0,0,0,0.12)] text-[#007AFF] text-[16.5px] font-semibold hover:bg-white transition-colors cursor-pointer shrink-0 active:scale-[0.99]"
+        >
+          Cancel
+        </button>
       </div>
     </div>
   );
+
+  return typeof document !== 'undefined' ? createPortal(modal, document.body) : modal;
 }
