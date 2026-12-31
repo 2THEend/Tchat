@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { Mic, Square, X } from 'lucide-react';
+import { Mic, Pause, Play, Square, X } from 'lucide-react';
 import { FeedMediaDraft } from '../../domains/feed/types';
 import {
   formatFeedDuration,
@@ -19,12 +19,20 @@ export const FeedVoiceRecorder: React.FC<FeedVoiceRecorderProps> = ({
 }) => {
   const [elapsed, setElapsed] = useState<number>(0);
   const [isActive, setIsActive] = useState<boolean>(false);
+  const [previewDraft, setPreviewDraft] = useState<FeedMediaDraft | null>(null);
+  const [isPreviewPlaying, setIsPreviewPlaying] = useState<boolean>(false);
+  const [previewTime, setPreviewTime] = useState<number>(0);
+  const [previewDuration, setPreviewDuration] = useState<number>(0);
+
   const recorderRef = useRef<MediaRecorder | null>(null);
   const streamRef = useRef<MediaStream | null>(null);
   const chunksRef = useRef<Blob[]>([]);
   const timerRef = useRef<number | null>(null);
   const elapsedRef = useRef<number>(0);
   const cancelledRef = useRef<boolean>(false);
+  const previewAudioRef = useRef<HTMLAudioElement | null>(null);
+  const previewUrlRef = useRef<string | null>(null);
+  const handedOffRef = useRef<boolean>(false);
 
   const cleanupStream = () => {
     if (timerRef.current !== null) {
@@ -40,6 +48,7 @@ export const FeedVoiceRecorder: React.FC<FeedVoiceRecorderProps> = ({
   useEffect(() => {
     let mounted = true;
     cancelledRef.current = false;
+    handedOffRef.current = false;
 
     const startRecording = async () => {
       if (
@@ -82,6 +91,7 @@ export const FeedVoiceRecorder: React.FC<FeedVoiceRecorderProps> = ({
           const mimeType = (recorder.mimeType || 'audio/webm').split(';')[0];
           const blob = new Blob(chunksRef.current, { type: mimeType });
           cleanupStream();
+          setIsActive(false);
 
           if (cancelledRef.current || !mounted || blob.size === 0) {
             return;
@@ -92,8 +102,11 @@ export const FeedVoiceRecorder: React.FC<FeedVoiceRecorderProps> = ({
             type: mimeType,
           });
           const previewUrl = URL.createObjectURL(blob);
+          previewUrlRef.current = previewUrl;
 
-          onRecorded({
+          setPreviewDuration(duration);
+          setPreviewTime(0);
+          setPreviewDraft({
             file,
             mediaType: 'audio',
             mimeType,
@@ -138,10 +151,14 @@ export const FeedVoiceRecorder: React.FC<FeedVoiceRecorderProps> = ({
         }
       }
       cleanupStream();
+      if (previewUrlRef.current && !handedOffRef.current) {
+        URL.revokeObjectURL(previewUrlRef.current);
+        previewUrlRef.current = null;
+      }
     };
   }, []);
 
-  const handleStopAndSave = () => {
+  const handleStopToPreview = () => {
     cancelledRef.current = false;
     if (recorderRef.current && recorderRef.current.state !== 'inactive') {
       recorderRef.current.stop();
@@ -156,8 +173,127 @@ export const FeedVoiceRecorder: React.FC<FeedVoiceRecorderProps> = ({
       recorderRef.current.stop();
     }
     cleanupStream();
+    if (previewAudioRef.current) {
+      previewAudioRef.current.pause();
+    }
+    if (previewUrlRef.current) {
+      URL.revokeObjectURL(previewUrlRef.current);
+      previewUrlRef.current = null;
+    }
+    setPreviewDraft(null);
     onCancel();
   };
+
+  const handleAttachPreview = () => {
+    if (!previewDraft) return;
+    if (previewAudioRef.current) {
+      previewAudioRef.current.pause();
+    }
+    handedOffRef.current = true;
+    onRecorded(previewDraft);
+  };
+
+  const togglePreviewPlay = () => {
+    const el = previewAudioRef.current;
+    if (!el) return;
+    if (el.paused) {
+      el.play().catch(() => setIsPreviewPlaying(false));
+    } else {
+      el.pause();
+    }
+  };
+
+  // Preview state before attaching/sending
+  if (previewDraft) {
+    const total = previewDuration || previewDraft.durationSeconds || 1;
+    const progressPct = total > 0 ? Math.min(100, (previewTime / total) * 100) : 0;
+
+    return (
+      <div className="flex items-center gap-2 px-2.5 py-2 rounded-full bg-white ring-[0.5px] ring-black/[0.08] shadow-[0_1px_6px_rgba(0,0,0,0.04)] text-neutral-900">
+        <audio
+          ref={previewAudioRef}
+          src={previewDraft.previewUrl}
+          preload="metadata"
+          onLoadedMetadata={(e) => {
+            const d = e.currentTarget.duration;
+            if (Number.isFinite(d) && d > 0) setPreviewDuration(d);
+          }}
+          onTimeUpdate={(e) => setPreviewTime(e.currentTarget.currentTime)}
+          onPlay={() => setIsPreviewPlaying(true)}
+          onPause={() => setIsPreviewPlaying(false)}
+          onEnded={() => {
+            setIsPreviewPlaying(false);
+            setPreviewTime(0);
+          }}
+          className="hidden"
+        />
+
+        <button
+          type="button"
+          onClick={togglePreviewPlay}
+          aria-label={isPreviewPlaying ? 'Pause preview' : 'Play preview'}
+          className="w-8 h-8 rounded-full bg-[#007AFF] hover:bg-[#0066D6] text-white flex items-center justify-center shrink-0 cursor-pointer active:scale-95"
+        >
+          {isPreviewPlaying ? (
+            <Pause className="w-3.5 h-3.5 fill-current" />
+          ) : (
+            <Play className="w-3.5 h-3.5 fill-current translate-x-[0.5px]" />
+          )}
+        </button>
+
+        <div className="flex-1 min-w-0 flex items-center gap-2">
+          <div className="relative flex-1 h-4 flex items-center">
+            <div className="w-full h-1.5 rounded-full bg-black/[0.08] overflow-hidden">
+              <div
+                className="h-full rounded-full bg-[#007AFF] transition-[width] duration-75"
+                style={{ width: `${progressPct}%` }}
+              />
+            </div>
+            <input
+              type="range"
+              min={0}
+              max={total || 1}
+              step={0.1}
+              value={Math.min(previewTime, total || 1)}
+              aria-label="Seek preview"
+              onChange={(e) => {
+                const next = Number(e.target.value);
+                setPreviewTime(next);
+                if (previewAudioRef.current) {
+                  previewAudioRef.current.currentTime = next;
+                }
+              }}
+              className="absolute inset-0 w-full h-full opacity-0 cursor-pointer"
+            />
+          </div>
+          <span className="text-[11px] text-neutral-500 tabular-nums shrink-0">
+            {isPreviewPlaying || previewTime > 0
+              ? formatFeedDuration(previewTime)
+              : formatFeedDuration(total)}
+          </span>
+        </div>
+
+        <div className="flex items-center gap-1.5 shrink-0">
+          <button
+            type="button"
+            onClick={handleDiscard}
+            aria-label="Discard voice note"
+            className="w-8 h-8 rounded-full bg-neutral-100 hover:bg-neutral-200/80 flex items-center justify-center text-neutral-600 cursor-pointer active:scale-95"
+          >
+            <X className="w-4 h-4" />
+          </button>
+          <button
+            type="button"
+            onClick={handleAttachPreview}
+            aria-label="Use voice note"
+            className="h-8 px-3 rounded-full bg-[#007AFF] hover:bg-[#0066D6] text-white text-xs font-semibold flex items-center cursor-pointer active:scale-95"
+          >
+            Use
+          </button>
+        </div>
+      </div>
+    );
+  }
 
   return (
     <div className="flex items-center justify-between gap-2.5 px-3 py-2 rounded-full bg-red-50 border border-red-200/80 text-neutral-900">
@@ -195,13 +331,13 @@ export const FeedVoiceRecorder: React.FC<FeedVoiceRecorderProps> = ({
         </button>
         <button
           type="button"
-          onClick={handleStopAndSave}
+          onClick={handleStopToPreview}
           disabled={!isActive}
-          aria-label="Stop and attach voice note"
+          aria-label="Stop and preview voice note"
           className="h-8 px-3 rounded-full bg-[#007AFF] hover:bg-[#0066D6] text-white text-xs font-semibold flex items-center gap-1.5 disabled:opacity-45 cursor-pointer active:scale-95"
         >
           <Square className="w-3 h-3 fill-current" />
-          <span>Use</span>
+          <span>Stop</span>
         </button>
       </div>
     </div>

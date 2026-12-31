@@ -54,6 +54,7 @@ export const GroupMediaBubble: React.FC<GroupMediaBubbleProps> = ({
   const [isPlaying, setIsPlaying] = useState<boolean>(false);
   const [audioCurrentTime, setAudioCurrentTime] = useState<number>(0);
   const [audioDuration, setAudioDuration] = useState<number>(0);
+  const [playbackRate, setPlaybackRate] = useState<1 | 1.5 | 2>(1);
   const audioRef = useRef<HTMLAudioElement | null>(null);
 
   const formatAudioSeconds = (seconds: number): string => {
@@ -68,9 +69,19 @@ export const GroupMediaBubble: React.FC<GroupMediaBubbleProps> = ({
     const el = audioRef.current;
     if (!el || !signedUrl) return;
     if (el.paused) {
+      el.playbackRate = playbackRate;
       el.play().catch(() => {});
     } else {
       el.pause();
+    }
+  };
+
+  const cyclePlaybackRate = (e: React.MouseEvent) => {
+    e.stopPropagation();
+    const next: 1 | 1.5 | 2 = playbackRate === 1 ? 1.5 : playbackRate === 1.5 ? 2 : 1;
+    setPlaybackRate(next);
+    if (audioRef.current) {
+      audioRef.current.playbackRate = next;
     }
   };
 
@@ -424,9 +435,15 @@ export const GroupMediaBubble: React.FC<GroupMediaBubbleProps> = ({
             ref={audioRef}
             src={signedUrl}
             preload="metadata"
-            onLoadedMetadata={(e) => setAudioDuration(e.currentTarget.duration || 0)}
+            onLoadedMetadata={(e) => {
+              setAudioDuration(e.currentTarget.duration || 0);
+              e.currentTarget.playbackRate = playbackRate;
+            }}
             onTimeUpdate={(e) => setAudioCurrentTime(e.currentTarget.currentTime || 0)}
-            onPlay={() => setIsPlaying(true)}
+            onPlay={(e) => {
+              e.currentTarget.playbackRate = playbackRate;
+              setIsPlaying(true);
+            }}
             onPause={() => setIsPlaying(false)}
             onEnded={() => {
               setIsPlaying(false);
@@ -493,12 +510,27 @@ export const GroupMediaBubble: React.FC<GroupMediaBubbleProps> = ({
                 isMine ? 'text-white/80' : 'text-neutral-500'
               }`}
             >
-              <span>
-                {isPlaying || audioCurrentTime > 0
-                  ? formatAudioSeconds(audioCurrentTime)
-                  : audioDuration > 0
-                  ? formatAudioSeconds(audioDuration)
-                  : 'Voice note'}
+              <span className="inline-flex items-center gap-1.5">
+                <span>
+                  {isPlaying || audioCurrentTime > 0
+                    ? formatAudioSeconds(audioCurrentTime)
+                    : audioDuration > 0
+                    ? formatAudioSeconds(audioDuration)
+                    : 'Voice note'}
+                </span>
+                <button
+                  type="button"
+                  onClick={cyclePlaybackRate}
+                  disabled={!signedUrl}
+                  aria-label={`Playback speed ${playbackRate}x`}
+                  className={`px-1.5 py-0.5 rounded-full text-[10px] font-semibold leading-none transition-colors cursor-pointer disabled:opacity-40 ${
+                    isMine
+                      ? 'bg-white/20 hover:bg-white/30 text-white'
+                      : 'bg-black/[0.06] hover:bg-black/[0.1] text-neutral-700'
+                  }`}
+                >
+                  {playbackRate}x
+                </button>
               </span>
               <span className="inline-flex items-center gap-1">
                 {assetState.is_saved ? (

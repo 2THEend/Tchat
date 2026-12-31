@@ -30,6 +30,7 @@ export const FeedMediaAttachment: React.FC<FeedMediaAttachmentProps> = ({
   const [isPlaying, setIsPlaying] = useState<boolean>(false);
   const [currentTime, setCurrentTime] = useState<number>(0);
   const [audioDuration, setAudioDuration] = useState<number>(durationSeconds || 0);
+  const [playbackRate, setPlaybackRate] = useState<1 | 1.5 | 2>(1);
 
   useEffect(() => {
     let active = true;
@@ -78,9 +79,19 @@ export const FeedMediaAttachment: React.FC<FeedMediaAttachmentProps> = ({
     const audio = audioRef.current;
     if (!audio || !url) return;
     if (audio.paused) {
+      audio.playbackRate = playbackRate;
       audio.play().catch(() => setIsPlaying(false));
     } else {
       audio.pause();
+    }
+  };
+
+  const cyclePlaybackRate = (e: React.MouseEvent) => {
+    e.stopPropagation();
+    const next: 1 | 1.5 | 2 = playbackRate === 1 ? 1.5 : playbackRate === 1.5 ? 2 : 1;
+    setPlaybackRate(next);
+    if (audioRef.current) {
+      audioRef.current.playbackRate = next;
     }
   };
 
@@ -100,7 +111,10 @@ export const FeedMediaAttachment: React.FC<FeedMediaAttachmentProps> = ({
             ref={audioRef}
             src={url}
             preload="metadata"
-            onPlay={() => setIsPlaying(true)}
+            onPlay={(e) => {
+              e.currentTarget.playbackRate = playbackRate;
+              setIsPlaying(true);
+            }}
             onPause={() => setIsPlaying(false)}
             onEnded={() => {
               setIsPlaying(false);
@@ -110,6 +124,7 @@ export const FeedMediaAttachment: React.FC<FeedMediaAttachmentProps> = ({
             onLoadedMetadata={(e) => {
               const d = e.currentTarget.duration;
               if (Number.isFinite(d) && d > 0) setAudioDuration(d);
+              e.currentTarget.playbackRate = playbackRate;
             }}
           />
         )}
@@ -163,10 +178,21 @@ export const FeedMediaAttachment: React.FC<FeedMediaAttachmentProps> = ({
               <Mic className="w-3 h-3" />
               {failed ? 'Unavailable' : 'Voice note'}
             </span>
-            <span>
-              {isPlaying
-                ? formatFeedDuration(currentTime)
-                : formatFeedDuration(total)}
+            <span className="inline-flex items-center gap-1.5">
+              <span>
+                {isPlaying
+                  ? formatFeedDuration(currentTime)
+                  : formatFeedDuration(total)}
+              </span>
+              <button
+                type="button"
+                onClick={cyclePlaybackRate}
+                disabled={!url || isLoading || failed}
+                aria-label={`Playback speed ${playbackRate}x`}
+                className="px-1.5 py-0.5 rounded-full bg-black/[0.06] hover:bg-black/[0.11] text-neutral-700 text-[10px] font-semibold leading-none transition-colors cursor-pointer disabled:opacity-40"
+              >
+                {playbackRate}x
+              </button>
             </span>
           </div>
         </div>
