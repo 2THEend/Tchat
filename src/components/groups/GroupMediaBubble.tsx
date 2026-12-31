@@ -1,7 +1,6 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { createPortal } from 'react-dom';
 import {
-  Mic,
   FileText,
   Clock,
   Bookmark,
@@ -11,6 +10,8 @@ import {
   Lock,
   X,
   RotateCw,
+  Play,
+  Pause,
 } from 'lucide-react';
 import { GroupMessageMedia } from '../../domains/groups/types';
 import {
@@ -50,6 +51,35 @@ export const GroupMediaBubble: React.FC<GroupMediaBubbleProps> = ({
   const [feedbackMessage, setFeedbackMessage] = useState<string | null>(null);
   const [isModalOpen, setIsModalOpen] = useState<boolean>(false);
   const [isRotated, setIsRotated] = useState<boolean>(false);
+  const [isPlaying, setIsPlaying] = useState<boolean>(false);
+  const [audioCurrentTime, setAudioCurrentTime] = useState<number>(0);
+  const [audioDuration, setAudioDuration] = useState<number>(0);
+  const audioRef = useRef<HTMLAudioElement | null>(null);
+
+  const formatAudioSeconds = (seconds: number): string => {
+    if (!Number.isFinite(seconds) || seconds < 0) return '0:00';
+    const whole = Math.floor(seconds);
+    const mins = Math.floor(whole / 60);
+    const secs = whole % 60;
+    return `${mins}:${secs.toString().padStart(2, '0')}`;
+  };
+
+  const toggleVoiceNote = () => {
+    const el = audioRef.current;
+    if (!el || !signedUrl) return;
+    if (el.paused) {
+      el.play().catch(() => {});
+    } else {
+      el.pause();
+    }
+  };
+
+  const handleSeekAudio = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const next = parseFloat(e.target.value);
+    if (!audioRef.current || !Number.isFinite(next)) return;
+    audioRef.current.currentTime = next;
+    setAudioCurrentTime(next);
+  };
 
   useEffect(() => {
     setAssetState(media);
@@ -376,7 +406,187 @@ export const GroupMediaBubble: React.FC<GroupMediaBubbleProps> = ({
     );
   }
 
-  // 3. Audio / File card
+  // 3. Inline voice note pill for audio messages
+  if (assetState.media_type === 'audio') {
+    const progressPct = audioDuration > 0 ? Math.min(100, (audioCurrentTime / audioDuration) * 100) : 0;
+
+    return (
+      <div
+        id={`group-media-asset-${assetState.id}`}
+        className={`relative w-[248px] sm:w-[272px] px-3 py-2.5 rounded-[20px] select-none shadow-[0_1px_3px_rgba(0,0,0,0.06)] ${
+          isMine
+            ? 'bg-[#007AFF] text-white rounded-br-[6px]'
+            : 'bg-white text-neutral-900 ring-[0.5px] ring-black/[0.07] rounded-bl-[6px]'
+        }`}
+      >
+        {signedUrl && (
+          <audio
+            ref={audioRef}
+            src={signedUrl}
+            preload="metadata"
+            onLoadedMetadata={(e) => setAudioDuration(e.currentTarget.duration || 0)}
+            onTimeUpdate={(e) => setAudioCurrentTime(e.currentTarget.currentTime || 0)}
+            onPlay={() => setIsPlaying(true)}
+            onPause={() => setIsPlaying(false)}
+            onEnded={() => {
+              setIsPlaying(false);
+              setAudioCurrentTime(0);
+            }}
+            className="hidden"
+          />
+        )}
+
+        <div className="flex items-center gap-2.5">
+          <button
+            type="button"
+            onClick={toggleVoiceNote}
+            disabled={!signedUrl || showSpinner}
+            aria-label={isPlaying ? 'Pause voice note' : 'Play voice note'}
+            className={`w-9 h-9 rounded-full flex items-center justify-center shrink-0 cursor-pointer transition-transform active:scale-95 disabled:opacity-50 ${
+              isMine ? 'bg-white text-[#007AFF]' : 'bg-[#007AFF] text-white'
+            }`}
+          >
+            {showSpinner ? (
+              <div
+                className={`w-4 h-4 border-2 rounded-full animate-spin ${
+                  isMine
+                    ? 'border-[#007AFF]/30 border-t-[#007AFF]'
+                    : 'border-white/30 border-t-white'
+                }`}
+              />
+            ) : isPlaying ? (
+              <Pause className="w-4 h-4 fill-current" />
+            ) : (
+              <Play className="w-4 h-4 fill-current translate-x-[1px]" />
+            )}
+          </button>
+
+          <div className="flex-1 min-w-0 space-y-1">
+            <div className="relative h-4 flex items-center">
+              <div
+                className={`w-full h-1 rounded-full overflow-hidden ${
+                  isMine ? 'bg-white/30' : 'bg-black/[0.1]'
+                }`}
+              >
+                <div
+                  className={`h-full rounded-full transition-[width] duration-100 ${
+                    isMine ? 'bg-white' : 'bg-[#007AFF]'
+                  }`}
+                  style={{ width: `${progressPct}%` }}
+                />
+              </div>
+              <input
+                type="range"
+                min={0}
+                max={audioDuration || 1}
+                step={0.1}
+                value={Math.min(audioCurrentTime, audioDuration || 1)}
+                onChange={handleSeekAudio}
+                disabled={!signedUrl}
+                aria-label="Seek voice note"
+                className="absolute inset-0 w-full h-full opacity-0 cursor-pointer"
+              />
+            </div>
+
+            <div
+              className={`flex items-center justify-between text-[10.5px] tabular-nums ${
+                isMine ? 'text-white/80' : 'text-neutral-500'
+              }`}
+            >
+              <span>
+                {isPlaying || audioCurrentTime > 0
+                  ? formatAudioSeconds(audioCurrentTime)
+                  : audioDuration > 0
+                  ? formatAudioSeconds(audioDuration)
+                  : 'Voice note'}
+              </span>
+              <span className="inline-flex items-center gap-1">
+                {assetState.is_saved ? (
+                  <>
+                    <BookmarkCheck className="w-2.5 h-2.5" />
+                    <span>Saved</span>
+                  </>
+                ) : (
+                  <span>{statusLabel}</span>
+                )}
+                {!assetState.allow_recipient_save && !assetState.is_saved && (
+                  <Lock className="w-2.5 h-2.5 opacity-80" />
+                )}
+              </span>
+            </div>
+          </div>
+
+          <div className="relative shrink-0">
+            <button
+              type="button"
+              id={`btn-media-menu-${assetState.id}`}
+              onClick={(e) => {
+                e.stopPropagation();
+                setIsFileMenuOpen((prev) => !prev);
+              }}
+              aria-label="More options"
+              className={`w-7 h-7 rounded-full flex items-center justify-center transition-colors cursor-pointer ${
+                isMine
+                  ? 'text-white/80 hover:text-white hover:bg-white/15'
+                  : 'text-neutral-400 hover:text-neutral-700 hover:bg-black/[0.06]'
+              }`}
+            >
+              <MoreHorizontal className="w-4 h-4" />
+            </button>
+
+            {isFileMenuOpen && (
+              <>
+                <div
+                  className="fixed inset-0 z-30"
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    setIsFileMenuOpen(false);
+                  }}
+                />
+                <div
+                  id={`group-media-menu-${assetState.id}`}
+                  className="absolute right-0 bottom-full mb-1.5 w-44 rounded-2xl bg-white ring-[0.5px] ring-black/[0.1] shadow-[0_12px_32px_rgba(0,0,0,0.14)] py-1 z-40 text-neutral-900"
+                  onClick={(e) => e.stopPropagation()}
+                >
+                  {canSave && (
+                    <button
+                      type="button"
+                      onClick={handleSave}
+                      disabled={isSaving}
+                      className="w-full px-3.5 py-2 text-left text-[13px] text-neutral-900 hover:bg-black/[0.04] flex items-center gap-2 cursor-pointer"
+                    >
+                      <Bookmark className="w-3.5 h-3.5 text-neutral-500" />
+                      <span>{isSaving ? 'Saving...' : saveLabel}</span>
+                    </button>
+                  )}
+                  {signedUrl && canDownload && (
+                    <a
+                      href={signedUrl}
+                      download={assetState.original_filename || 'voice-note'}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      onClick={() => setIsFileMenuOpen(false)}
+                      className="w-full px-3.5 py-2 text-left text-[13px] text-neutral-900 hover:bg-black/[0.04] flex items-center gap-2 cursor-pointer"
+                    >
+                      <Download className="w-3.5 h-3.5 text-neutral-500" />
+                      <span>Download</span>
+                    </a>
+                  )}
+                  {feedbackMessage && (
+                    <div className="px-3.5 py-1.5 text-[11px] text-[#007AFF] bg-[#007AFF]/[0.06] border-t border-black/[0.05]">
+                      {feedbackMessage}
+                    </div>
+                  )}
+                </div>
+              </>
+            )}
+          </div>
+        </div>
+      </div>
+    );
+  }
+
+  // 4. Generic File card
   return (
     <div
       id={`group-media-asset-${assetState.id}`}
@@ -384,15 +594,11 @@ export const GroupMediaBubble: React.FC<GroupMediaBubbleProps> = ({
     >
       <div className="flex items-center gap-2.5">
         <div className="w-9 h-9 rounded-[11px] bg-black/[0.05] flex items-center justify-center text-neutral-600 shrink-0">
-          {assetState.media_type === 'audio' ? (
-            <Mic className="w-4 h-4" />
-          ) : (
-            <FileText className="w-4 h-4" />
-          )}
+          <FileText className="w-4 h-4" />
         </div>
         <div className="min-w-0 flex-1">
           <p className="text-[13.5px] font-medium text-neutral-900 truncate">
-            {assetState.original_filename || (assetState.media_type === 'audio' ? 'Audio' : 'File')}
+            {assetState.original_filename || 'File'}
           </p>
           <p className="text-[11px] text-neutral-500 tabular-nums">
             {assetState.file_size_bytes ? `${formatFileSize(assetState.file_size_bytes)} · ` : ''}
@@ -462,10 +668,6 @@ export const GroupMediaBubble: React.FC<GroupMediaBubbleProps> = ({
           )}
         </div>
       </div>
-
-      {assetState.media_type === 'audio' && signedUrl && (
-        <audio src={signedUrl} controls className="w-full h-8" />
-      )}
     </div>
   );
 };

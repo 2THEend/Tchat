@@ -12,6 +12,7 @@ import {
   Paperclip,
   Lock,
   CircleDot,
+  Mic,
 } from 'lucide-react';
 import {
   CircleMessage,
@@ -34,6 +35,9 @@ import {
 import { CircleMembersModal } from './CircleMembersModal';
 import { GroupMediaBubble } from './GroupMediaBubble';
 import { OtherUserProfileModal } from '../profile/OtherUserProfileModal';
+import { FeedVoiceRecorder } from '../feed/FeedVoiceRecorder';
+import { FeedMediaDraft } from '../../domains/feed/types';
+import { MediaAttachmentPreview } from '../conversations/MediaAttachmentPreview';
 
 interface CircleConversationViewProps {
   circle: TchatCircle;
@@ -67,6 +71,9 @@ export function CircleConversationView({
   const [inputText, setInputText] = useState('');
   const [isSending, setIsSending] = useState(false);
   const [isUploadingMedia, setIsUploadingMedia] = useState(false);
+  const [isRecordingVoice, setIsRecordingVoice] = useState(false);
+  const [pendingVoiceFile, setPendingVoiceFile] = useState<File | null>(null);
+  const [allowRecipientSave, setAllowRecipientSave] = useState(true);
 
   const lastSeqRef = useRef<number>(0);
   const messagesEndRef = useRef<HTMLDivElement>(null);
@@ -155,15 +162,49 @@ export function CircleConversationView({
     messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' });
   }, [messages]);
 
+  const handleVoiceRecorded = (draft: FeedMediaDraft) => {
+    setIsRecordingVoice(false);
+    if (draft.previewUrl) {
+      URL.revokeObjectURL(draft.previewUrl);
+    }
+    setActionError(null);
+    setPendingVoiceFile(draft.file);
+    setAllowRecipientSave(true);
+  };
+
   const handleSend = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!inputText.trim() || isSending || !canInteract) return;
+    if ((!inputText.trim() && !pendingVoiceFile) || isSending || isUploadingMedia || !canInteract) return;
 
     const content = inputText.trim();
+    setActionError(null);
+
+    let mediaAssetId: string | undefined = undefined;
+    if (pendingVoiceFile) {
+      setIsUploadingMedia(true);
+      const uploadRes = await uploadCircleMediaFile(circle.id, parentGroup.id, pendingVoiceFile, {
+        allowRecipientSave,
+      });
+      setIsUploadingMedia(false);
+      if (uploadRes.error || !uploadRes.data) {
+        setActionError(uploadRes.error || 'Could not upload voice note.');
+        return;
+      }
+      mediaAssetId = uploadRes.data.id;
+    }
+
     setInputText('');
+    const sentFileName = pendingVoiceFile?.name;
+    setPendingVoiceFile(null);
+    setAllowRecipientSave(true);
     setIsSending(true);
 
-    const res = await sendCircleMessage(circle.id, content, 'text');
+    const res = await sendCircleMessage(
+      circle.id,
+      content || sentFileName || '',
+      mediaAssetId ? 'media' : 'text',
+      mediaAssetId
+    );
     setIsSending(false);
 
     if (res.data) {
@@ -543,59 +584,97 @@ export function CircleConversationView({
           </button>
         </div>
       ) : canInteract ? (
-        <form
-          onSubmit={handleSend}
-          className="shrink-0 px-3 pt-2.5 pb-[max(0.75rem,env(safe-area-inset-bottom,0px))] bg-[#F2F2F5]/90 backdrop-blur-md border-t border-black/[0.06] flex items-center gap-2"
-        >
-          <input
-            type="file"
-            ref={fileInputRef}
-            onChange={handleFileChange}
-            accept="image/*,video/*,audio/*,.pdf,.txt"
-            className="hidden"
-          />
+        <div className="shrink-0 px-3 pt-2.5 pb-[max(0.75rem,env(safe-area-inset-bottom,0px))] bg-[#F2F2F5]/90 backdrop-blur-md border-t border-black/[0.06]">
+          {pendingVoiceFile && (
+            <div className="mb-1.5">
+              <MediaAttachmentPreview
+                file={pendingVoiceFile}
+                mediaType="audio"
+                thumbnailUrl={null}
+                allowRecipientSave={allowRecipientSave}
+                onToggleAllowSave={setAllowRecipientSave}
+                onRemove={() => {
+                  setPendingVoiceFile(null);
+                  setAllowRecipientSave(true);
+                }}
+                disabled={isSending || isUploadingMedia}
+                variant="light"
+              />
+            </div>
+          )}
 
-          <button
-            type="button"
-            onClick={() => fileInputRef.current?.click()}
-            disabled={isUploadingMedia || isSending}
-            className="w-[38px] h-[38px] rounded-full bg-white ring-[0.5px] ring-black/[0.08] text-neutral-600 hover:text-neutral-900 flex items-center justify-center transition-colors cursor-pointer disabled:opacity-50 shrink-0 active:scale-95"
-            aria-label="Attach media"
-          >
-            {isUploadingMedia ? (
-              <Loader2 className="w-4 h-4 animate-spin text-[#007AFF]" />
-            ) : (
-              <Paperclip className="w-[18px] h-[18px] stroke-[2]" />
-            )}
-          </button>
+          {isRecordingVoice ? (
+            <FeedVoiceRecorder
+              onRecorded={handleVoiceRecorded}
+              onCancel={() => setIsRecordingVoice(false)}
+              onError={(msg) => setActionError(msg)}
+            />
+          ) : (
+            <form onSubmit={handleSend} className="flex items-center gap-2">
+              <input
+                type="file"
+                ref={fileInputRef}
+                onChange={handleFileChange}
+                accept="image/*,video/*,audio/*,.pdf,.txt"
+                className="hidden"
+              />
 
-          <input
-            type="text"
-            value={inputText}
-            onChange={(e) => setInputText(e.target.value)}
-            placeholder="Message"
-            maxLength={1000}
-            disabled={isSending}
-            className="flex-1 h-[38px] px-4 bg-white ring-[0.5px] ring-black/[0.1] rounded-full text-neutral-900 placeholder:text-neutral-400 text-[15px] focus:outline-none focus:ring-2 focus:ring-[#007AFF]/35 transition-shadow"
-          />
+              <button
+                type="button"
+                onClick={() => fileInputRef.current?.click()}
+                disabled={isUploadingMedia || isSending || Boolean(pendingVoiceFile)}
+                className="w-[38px] h-[38px] rounded-full bg-white ring-[0.5px] ring-black/[0.08] text-neutral-600 hover:text-neutral-900 flex items-center justify-center transition-colors cursor-pointer disabled:opacity-45 shrink-0 active:scale-95"
+                aria-label="Attach media"
+              >
+                {isUploadingMedia ? (
+                  <Loader2 className="w-4 h-4 animate-spin text-[#007AFF]" />
+                ) : (
+                  <Paperclip className="w-[18px] h-[18px] stroke-[2]" />
+                )}
+              </button>
 
-          <button
-            type="submit"
-            disabled={!inputText.trim() || isSending}
-            className={`w-[38px] h-[38px] rounded-full flex items-center justify-center transition-all shrink-0 ${
-              inputText.trim()
-                ? 'bg-[#007AFF] hover:bg-[#006DE6] text-white cursor-pointer active:scale-95 shadow-sm'
-                : 'bg-black/[0.07] text-neutral-400 cursor-not-allowed'
-            }`}
-            aria-label="Send message"
-          >
-            {isSending ? (
-              <Loader2 className="w-4 h-4 animate-spin" />
-            ) : (
-              <ArrowUp className="w-[19px] h-[19px] stroke-[2.4]" />
-            )}
-          </button>
-        </form>
+              <input
+                type="text"
+                value={inputText}
+                onChange={(e) => setInputText(e.target.value)}
+                placeholder={pendingVoiceFile ? 'Add a caption...' : 'Message'}
+                maxLength={1000}
+                disabled={isSending || isUploadingMedia}
+                className="flex-1 h-[38px] px-4 bg-white ring-[0.5px] ring-black/[0.1] rounded-full text-neutral-900 placeholder:text-neutral-400 text-[15px] focus:outline-none focus:ring-2 focus:ring-[#007AFF]/35 transition-shadow"
+              />
+
+              {inputText.trim() || pendingVoiceFile ? (
+                <button
+                  type="submit"
+                  disabled={isSending || isUploadingMedia}
+                  className="w-[38px] h-[38px] rounded-full bg-[#007AFF] hover:bg-[#006DE6] text-white flex items-center justify-center transition-all shrink-0 cursor-pointer active:scale-95 shadow-sm disabled:opacity-60"
+                  aria-label="Send message"
+                >
+                  {isSending || isUploadingMedia ? (
+                    <Loader2 className="w-4 h-4 animate-spin" />
+                  ) : (
+                    <ArrowUp className="w-[19px] h-[19px] stroke-[2.4]" />
+                  )}
+                </button>
+              ) : (
+                <button
+                  type="button"
+                  id="btn-circle-record-voice-note"
+                  onClick={() => {
+                    setActionError(null);
+                    setIsRecordingVoice(true);
+                  }}
+                  disabled={isSending || isUploadingMedia}
+                  className="w-[38px] h-[38px] rounded-full bg-white ring-[0.5px] ring-black/[0.08] text-neutral-600 hover:text-[#007AFF] flex items-center justify-center transition-colors cursor-pointer shrink-0 disabled:opacity-50 active:scale-95"
+                  title="Record voice note"
+                  aria-label="Record voice note"
+                >
+                  <Mic className="w-[18px] h-[18px] stroke-[2]" />
+                </button>
+              )}
+            </form>
+          )}
+        </div>
       ) : null}
 
       {/* Circle Members Sheet */}

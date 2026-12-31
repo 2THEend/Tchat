@@ -1,7 +1,9 @@
 import React, { useState, useRef, useEffect, ChangeEvent, KeyboardEvent } from 'react';
-import { ArrowUp, Paperclip, AlertCircle, X, Lock } from 'lucide-react';
+import { ArrowUp, Paperclip, AlertCircle, X, Lock, Mic } from 'lucide-react';
 import { GroupLifecycleStatus, GroupMessageMedia } from '../../domains/groups/types';
 import { MediaAttachmentPreview } from '../conversations/MediaAttachmentPreview';
+import { FeedVoiceRecorder } from '../feed/FeedVoiceRecorder';
+import { FeedMediaDraft } from '../../domains/feed/types';
 import { validateMediaFile } from '../../domains/media/validation';
 import { ReplyTarget } from '../../domains/groups/replyFormat';
 
@@ -30,6 +32,7 @@ export const GroupMessageComposer: React.FC<GroupMessageComposerProps> = ({
   const [filePreviewUrl, setFilePreviewUrl] = useState<string | null>(null);
   const [allowRecipientSave, setAllowRecipientSave] = useState<boolean>(true);
   const [isSending, setIsSending] = useState<boolean>(false);
+  const [isRecordingVoice, setIsRecordingVoice] = useState<boolean>(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
 
   const fileInputRef = useRef<HTMLInputElement>(null);
@@ -107,6 +110,19 @@ export const GroupMessageComposer: React.FC<GroupMessageComposerProps> = ({
     } else {
       setFilePreviewUrl(null);
     }
+  };
+
+  const handleVoiceRecorded = (draft: FeedMediaDraft) => {
+    setIsRecordingVoice(false);
+    if (draft.previewUrl) {
+      URL.revokeObjectURL(draft.previewUrl);
+    }
+    if (filePreviewUrl) {
+      URL.revokeObjectURL(filePreviewUrl);
+      setFilePreviewUrl(null);
+    }
+    setErrorMessage(null);
+    setSelectedFile(draft.file);
   };
 
   const handleRemoveAttachment = () => {
@@ -243,67 +259,88 @@ export const GroupMessageComposer: React.FC<GroupMessageComposerProps> = ({
         </div>
       )}
 
-      {/* Input Row */}
-      <div className="flex items-end gap-2">
-        {/* Attachment Button */}
-        <input
-          ref={fileInputRef}
-          type="file"
-          accept="image/jpeg,image/png,image/webp,image/gif,video/mp4,audio/mpeg,audio/wav,application/pdf"
-          onChange={handleFileChange}
-          className="hidden"
-          id="group-media-file-input"
-          disabled={isSending}
+      {/* Input Row or Voice Recorder */}
+      {isRecordingVoice ? (
+        <FeedVoiceRecorder
+          onRecorded={handleVoiceRecorded}
+          onCancel={() => setIsRecordingVoice(false)}
+          onError={(msg) => setErrorMessage(msg)}
         />
-        <button
-          type="button"
-          id="btn-group-attach-media"
-          onClick={() => fileInputRef.current?.click()}
-          disabled={isSending}
-          className="w-[38px] h-[38px] rounded-full bg-white ring-[0.5px] ring-black/[0.08] text-neutral-600 hover:text-neutral-900 flex items-center justify-center transition-colors cursor-pointer shrink-0 disabled:opacity-50 active:scale-95"
-          title="Attach photo or media"
-          aria-label="Attach photo or media"
-        >
-          <Paperclip className="w-[18px] h-[18px] stroke-[2]" />
-        </button>
-
-        {/* Pill Textarea */}
-        <div className="flex-1 min-w-0 relative">
-          <textarea
-            ref={textareaRef}
-            id="group-message-input"
-            value={content}
-            onChange={(e) => setContent(e.target.value)}
-            onKeyDown={handleKeyDown}
-            placeholder="Message"
-            rows={1}
-            maxLength={MAX_MESSAGE_LENGTH}
+      ) : (
+        <div className="flex items-end gap-2">
+          {/* Attachment Button */}
+          <input
+            ref={fileInputRef}
+            type="file"
+            accept="image/jpeg,image/png,image/webp,image/gif,video/mp4,audio/*,application/pdf"
+            onChange={handleFileChange}
+            className="hidden"
+            id="group-media-file-input"
             disabled={isSending}
-            className="block w-full resize-none px-4 py-[8px] rounded-[20px] bg-white ring-[0.5px] ring-black/[0.1] text-neutral-900 placeholder:text-neutral-400 text-[15px] focus:outline-none focus:ring-2 focus:ring-[#007AFF]/35 transition-shadow leading-[1.35] disabled:opacity-50"
           />
-        </div>
+          <button
+            type="button"
+            id="btn-group-attach-media"
+            onClick={() => fileInputRef.current?.click()}
+            disabled={isSending || Boolean(selectedFile)}
+            className="w-[38px] h-[38px] rounded-full bg-white ring-[0.5px] ring-black/[0.08] text-neutral-600 hover:text-neutral-900 flex items-center justify-center transition-colors cursor-pointer shrink-0 disabled:opacity-45 active:scale-95"
+            title="Attach photo or media"
+            aria-label="Attach photo or media"
+          >
+            <Paperclip className="w-[18px] h-[18px] stroke-[2]" />
+          </button>
 
-        {/* Send Button */}
-        <button
-          type="button"
-          id="btn-group-send-message"
-          onClick={handleSend}
-          disabled={isSending || !canSend}
-          className={`w-[38px] h-[38px] rounded-full flex items-center justify-center transition-all shrink-0 ${
-            canSend
-              ? 'bg-[#007AFF] hover:bg-[#006DE6] text-white cursor-pointer active:scale-95 shadow-sm'
-              : 'bg-black/[0.07] text-neutral-400 cursor-not-allowed'
-          } disabled:opacity-60`}
-          title="Send message"
-          aria-label="Send message"
-        >
-          {isSending ? (
-            <div className="w-4 h-4 border-2 border-white/80 border-t-transparent rounded-full animate-spin" />
+          {/* Pill Textarea */}
+          <div className="flex-1 min-w-0 relative">
+            <textarea
+              ref={textareaRef}
+              id="group-message-input"
+              value={content}
+              onChange={(e) => setContent(e.target.value)}
+              onKeyDown={handleKeyDown}
+              placeholder={selectedFile ? 'Add a caption...' : 'Message'}
+              rows={1}
+              maxLength={MAX_MESSAGE_LENGTH}
+              disabled={isSending}
+              className="block w-full resize-none px-4 py-[8px] rounded-[20px] bg-white ring-[0.5px] ring-black/[0.1] text-neutral-900 placeholder:text-neutral-400 text-[15px] focus:outline-none focus:ring-2 focus:ring-[#007AFF]/35 transition-shadow leading-[1.35] disabled:opacity-50"
+            />
+          </div>
+
+          {/* Right Action: Mic when empty & no attachment, Send otherwise */}
+          {canSend ? (
+            <button
+              type="button"
+              id="btn-group-send-message"
+              onClick={handleSend}
+              disabled={isSending}
+              className="w-[38px] h-[38px] rounded-full bg-[#007AFF] hover:bg-[#006DE6] text-white flex items-center justify-center transition-all shrink-0 cursor-pointer active:scale-95 shadow-sm disabled:opacity-60"
+              title="Send message"
+              aria-label="Send message"
+            >
+              {isSending ? (
+                <div className="w-4 h-4 border-2 border-white/80 border-t-transparent rounded-full animate-spin" />
+              ) : (
+                <ArrowUp className="w-[19px] h-[19px] stroke-[2.4]" />
+              )}
+            </button>
           ) : (
-            <ArrowUp className="w-[19px] h-[19px] stroke-[2.4]" />
+            <button
+              type="button"
+              id="btn-group-record-voice-note"
+              onClick={() => {
+                setErrorMessage(null);
+                setIsRecordingVoice(true);
+              }}
+              disabled={isSending}
+              className="w-[38px] h-[38px] rounded-full bg-white ring-[0.5px] ring-black/[0.08] text-neutral-600 hover:text-[#007AFF] flex items-center justify-center transition-colors cursor-pointer shrink-0 disabled:opacity-50 active:scale-95"
+              title="Record voice note"
+              aria-label="Record voice note"
+            >
+              <Mic className="w-[18px] h-[18px] stroke-[2]" />
+            </button>
           )}
-        </button>
-      </div>
+        </div>
+      )}
     </div>
   );
 };
