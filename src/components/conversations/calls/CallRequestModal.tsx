@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { createPortal } from 'react-dom';
 import { Check, AlertCircle } from 'lucide-react';
 import {
@@ -27,6 +27,18 @@ export const CallRequestModal: React.FC<CallRequestModalProps> = ({
   const [customReason, setCustomReason] = useState<string>('');
   const [isSubmitting, setIsSubmitting] = useState<boolean>(false);
   const [formError, setFormError] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (!isOpen) return;
+    setSelectedPreset('quick_sync');
+    setCustomReason('');
+    setFormError(null);
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') onClose();
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [isOpen, conversationId, onClose]);
 
   if (!isOpen || typeof document === 'undefined') return null;
 
@@ -154,7 +166,7 @@ export const CallRequestModal: React.FC<CallRequestModalProps> = ({
               onChange={(e) => setCustomReason(e.target.value)}
               placeholder="Add a short note..."
               maxLength={300}
-              className="w-full px-4 py-3 bg-white ring-[0.5px] ring-black/[0.06] rounded-2xl text-[15px] text-neutral-900 placeholder:text-neutral-400 focus:outline-none focus:ring-[#007AFF]/50 transition-all resize-none shadow-[0_1px_4px_rgba(0,0,0,0.03)]"
+              className="w-full px-4 py-3 bg-white ring-[0.5px] ring-black/[0.06] rounded-2xl text-[15px] text-neutral-900 placeholder:text-neutral-400 focus:outline-none focus:ring-[#007AFF]/40 focus:shadow-[0_0_0_3px_rgba(0,122,255,0.12)] transition-all resize-none shadow-[0_1px_4px_rgba(0,0,0,0.03)]"
             />
           </div>
 

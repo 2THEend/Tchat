@@ -1,25 +1,28 @@
-import React, { useState, useEffect, useRef } from 'react';
+import React, { useState, useEffect, useRef, useMemo, useCallback } from 'react';
 import { createPortal } from 'react-dom';
-import { MessageSquare, Clock, Archive } from 'lucide-react';
+import { MessageSquare, Clock, Archive, RotateCcw } from 'lucide-react';
 import { TchatConversation } from '../../domains/conversations/types';
 import { shouldConversationAppearOnHome } from '../../domains/conversations/validation';
-import { archiveConversation } from '../../domains/conversations/conversationsService';
+import {
+  archiveConversation,
+  unarchiveConversation,
+} from '../../domains/conversations/conversationsService';
 import { getConversationStreaks } from '../../domains/streaks/streaksService';
+import { onStreakEvent } from '../../domains/streaks/events';
 import { TchatStreak } from '../../domains/streaks/types';
 import { getFeedInitials } from '../../domains/feed/validation';
 import { formatConversationPreview } from '../../domains/groups/replyFormat';
 import { StreakMark } from '../streaks/StreakMark';
-import { AllConversationsModal } from './AllConversationsModal';
 
 interface TodayConversationsListProps {
   conversations: TchatConversation[];
   isLoading: boolean;
   onSelectConversation: (conversation: TchatConversation) => void;
   onOpenConnections: () => void;
+  onNewChat?: () => void;
   currentUserId?: string;
   searchQuery?: string;
-  modalMode?: 'history' | 'archive' | null;
-  onCloseModal?: () => void;
+  refreshNonce?: number;
   onOpenHistoryModal?: () => void;
   onOpenArchiveModal?: () => void;
 }
@@ -39,16 +42,18 @@ export const TodayConversationsList: React.FC<TodayConversationsListProps> = ({
   isLoading,
   onSelectConversation,
   onOpenConnections,
+  onNewChat,
   currentUserId,
   searchQuery = '',
-  modalMode: controlledModalMode,
-  onCloseModal,
+  refreshNonce = 0,
   onOpenHistoryModal,
   onOpenArchiveModal,
 }) => {
-  const [internalModalMode, setInternalModalMode] = useState<'history' | 'archive' | null>(null);
   const [isArchivingId, setIsArchivingId] = useState<string | null>(null);
   const [streaksMap, setStreaksMap] = useState<Record<string, TchatStreak | null>>({});
+  const fetchedStreakIdsRef = useRef<Set<string>>(new Set());
+  const [undoToast, setUndoToast] = useState<{ convId: string; name: string } | null>(null);
+  const undoTimerRef = useRef<number | null>(null);
 
   // Swipe-left to reveal Archive & long-press context menu
   const [swipedId, setSwipedId] = useState<string | null>(null);
@@ -62,88 +67,150 @@ export const TodayConversationsList: React.FC<TodayConversationsListProps> = ({
     left: number;
   } | null>(null);
 
-  const modalMode = controlledModalMode !== undefined ? controlledModalMode : internalModalMode;
-  const setModalMode = (mode: 'history' | 'archive' | null) => {
-    if (onCloseModal && mode === null) {
-      onCloseModal();
-    } else if (onOpenHistoryModal && mode === 'history') {
-      onOpenHistoryModal();
-    } else if (onOpenArchiveModal && mode === 'archive') {
-      onOpenArchiveModal();
-    } else {
-      setInternalModalMode(mode);
-    }
-  };
-
   // Home semantics: 1:1 conversations with qualifying activity during user's current local day
-  const rawTodayConversations = conversations.filter((conv) =>
-    shouldConversationAppearOnHome(conv)
+  const rawTodayConversations = useMemo(
+    () => conversations.filter((conv) => shouldConversationAppearOnHome(conv)),
+    [conversations]
   );
 
   // Normal persistent conversation history (all non-archived conversations)
-  const historyConversations = conversations.filter((conv) => !conv.is_archived);
+  const historyConversations = useMemo(
+    () => conversations.filter((conv) => !conv.is_archived),
+    [conversations]
+  );
 
   // Explicitly archived conversations
-  const archivedConversations = conversations.filter((conv) => Boolean(conv.is_archived));
+  const archivedConversations = useMemo(
+    () => conversations.filter((conv) => Boolean(conv.is_archived)),
+    [conversations]
+  );
 
-  // Search filter
-  const todayConversations = rawTodayConversations.filter((conv) => {
-    if (!searchQuery.trim()) return true;
+  // Search filter (matches cleaned preview text, never raw quote prefixes)
+  const todayConversations = useMemo(() => {
     const q = searchQuery.toLowerCase().trim();
-    const partner = conv.other_participant;
-    const nameMatch = partner?.display_name?.toLowerCase().includes(q);
-    const usernameMatch = partner?.username?.toLowerCase().includes(q);
-    const previewMatch = conv.last_message_preview?.toLowerCase().includes(q);
-    return Boolean(nameMatch || usernameMatch || previewMatch);
-  });
+    if (!q) return rawTodayConversations;
+    return rawTodayConversations.filter((conv) => {
+      const partner = conv.other_participant;
+      const nameMatch = partner?.display_name?.toLowerCase().includes(q);
+      const usernameMatch = partner?.username?.toLowerCase().includes(q);
+      const cleanPreview = formatConversationPreview(conv.last_message_preview, '').toLowerCase();
+      return Boolean(nameMatch || usernameMatch || cleanPreview.includes(q));
+    });
+  }, [rawTodayConversations, searchQuery]);
 
-  // Fetch streaks for today's conversations in the background
+  const fetchStreakForConversation = useCallback(async (convId: string) => {
+    try {
+      const res = await getConversationStreaks(convId);
+      if (res.data && res.data.length > 0) {
+        const prominent =
+          res.data.find((s) => s.state === 'active') ||
+          res.data.find((s) => s.state === 'dormant') ||
+          res.data[0];
+        return prominent || null;
+      }
+      return null;
+    } catch {
+      return null;
+    }
+  }, []);
+
+  // Reset streak cache on explicit pull-to-refresh
   useEffect(() => {
-    if (todayConversations.length === 0) return;
+    if (refreshNonce === 0) return;
+    fetchedStreakIdsRef.current.clear();
+  }, [refreshNonce]);
 
-    let isMounted = true;
-    const fetchStreaks = async () => {
-      const updates: Record<string, TchatStreak | null> = {};
-      for (const conv of todayConversations) {
-        if (streaksMap[conv.id] !== undefined) continue;
-        try {
-          const res = await getConversationStreaks(conv.id);
-          if (res.data && res.data.length > 0) {
-            const prominent =
-              res.data.find((s) => s.state === 'active') ||
-              res.data.find((s) => s.state === 'dormant') ||
-              res.data[0];
-            updates[conv.id] = prominent || null;
-          } else {
-            updates[conv.id] = null;
-          }
-        } catch {
-          updates[conv.id] = null;
+  const todayIdsKey = useMemo(
+    () => rawTodayConversations.map((c) => c.id).sort().join(','),
+    [rawTodayConversations]
+  );
+
+  // Fetch streaks only for conversations not yet fetched (or after refreshNonce bump)
+  useEffect(() => {
+    if (!todayIdsKey) return;
+    const ids = todayIdsKey.split(',').filter(Boolean);
+    const missingIds = ids.filter((id) => !fetchedStreakIdsRef.current.has(id));
+    if (missingIds.length === 0) return;
+
+    let isCancelled = false;
+    missingIds.forEach((id) => fetchedStreakIdsRef.current.add(id));
+
+    Promise.all(
+      missingIds.map(async (id) => ({ id, streak: await fetchStreakForConversation(id) }))
+    ).then((results) => {
+      if (isCancelled) return;
+      setStreaksMap((prev) => {
+        const next = { ...prev };
+        for (const { id, streak } of results) {
+          next[id] = streak;
         }
-      }
-      if (isMounted && Object.keys(updates).length > 0) {
-        setStreaksMap((prev) => ({ ...prev, ...updates }));
-      }
-    };
-
-    fetchStreaks();
+        return next;
+      });
+    });
 
     return () => {
-      isMounted = false;
+      isCancelled = true;
     };
-  }, [todayConversations]);
+  }, [todayIdsKey, refreshNonce, fetchStreakForConversation]);
 
-  const handleArchive = async (conversationId: string) => {
+  // Keep Home streak badges live when a streak starts, updates, or ends anywhere
+  useEffect(() => {
+    const unsub = onStreakEvent((event) => {
+      const convId = event.streak?.conversation_id;
+      if (!convId) return;
+      fetchedStreakIdsRef.current.add(convId);
+      fetchStreakForConversation(convId).then((streak) => {
+        setStreaksMap((prev) => ({ ...prev, [convId]: streak }));
+      });
+    });
+    return () => {
+      unsub();
+    };
+  }, [fetchStreakForConversation]);
+
+  useEffect(() => {
+    return () => {
+      if (undoTimerRef.current !== null) {
+        window.clearTimeout(undoTimerRef.current);
+      }
+    };
+  }, []);
+
+  const showUndoToast = (convId: string, name: string) => {
+    if (undoTimerRef.current !== null) {
+      window.clearTimeout(undoTimerRef.current);
+    }
+    setUndoToast({ convId, name });
+    undoTimerRef.current = window.setTimeout(() => {
+      setUndoToast(null);
+      undoTimerRef.current = null;
+    }, 4500);
+  };
+
+  const handleUndoArchive = async () => {
+    if (!undoToast) return;
+    const { convId } = undoToast;
+    if (undoTimerRef.current !== null) {
+      window.clearTimeout(undoTimerRef.current);
+      undoTimerRef.current = null;
+    }
+    setUndoToast(null);
+    await unarchiveConversation(convId, currentUserId);
+  };
+
+  const handleArchive = async (conv: TchatConversation) => {
+    const name = conv.other_participant?.display_name || conv.other_participant?.username || 'chat';
     setSwipedId(null);
     setSwipeOffset((prev) => {
       const next = { ...prev };
-      delete next[conversationId];
+      delete next[conv.id];
       return next;
     });
     setContextMenu(null);
-    setIsArchivingId(conversationId);
+    setIsArchivingId(conv.id);
     try {
-      await archiveConversation(conversationId, currentUserId);
+      await archiveConversation(conv.id, currentUserId);
+      showUndoToast(conv.id, name);
     } finally {
       setIsArchivingId(null);
     }
@@ -185,13 +252,13 @@ export const TodayConversationsList: React.FC<TodayConversationsListProps> = ({
 
       {/* Content */}
       {isLoading ? (
-        <div className="p-8 rounded-3xl bg-white border border-black/[0.05] shadow-[0_1px_8px_rgba(0,0,0,0.03)] flex items-center justify-center">
+        <div className="p-8 rounded-3xl ios-tile flex items-center justify-center">
           <div className="w-4 h-4 border-2 border-neutral-200 border-t-neutral-700 rounded-full animate-spin" />
         </div>
       ) : todayConversations.length === 0 ? (
         <div
           id="today-conversations-empty"
-          className="p-7 rounded-3xl bg-white border border-black/[0.05] shadow-[0_1px_8px_rgba(0,0,0,0.03)] space-y-3.5 text-center"
+          className="p-7 rounded-3xl ios-tile space-y-3.5 text-center"
         >
           <div className="w-12 h-12 rounded-2xl bg-neutral-100 border border-black/[0.04] flex items-center justify-center mx-auto text-neutral-500">
             <MessageSquare className="w-5 h-5" />
@@ -209,26 +276,26 @@ export const TodayConversationsList: React.FC<TodayConversationsListProps> = ({
           <div className="flex flex-wrap items-center justify-center gap-2 pt-0.5">
             <button
               type="button"
-              onClick={onOpenConnections}
+              onClick={onNewChat || onOpenConnections}
               className="h-10 px-5 rounded-full bg-[#007AFF] hover:bg-[#0066D6] text-white text-[14px] font-semibold transition-colors cursor-pointer active:scale-95"
             >
               Message someone
             </button>
-            {historyConversations.length > 0 && (
+            {historyConversations.length > 0 && onOpenHistoryModal && (
               <button
                 id="btn-empty-state-view-history"
                 type="button"
-                onClick={() => setModalMode('history')}
+                onClick={onOpenHistoryModal}
                 className="h-10 px-4 rounded-full bg-neutral-100 hover:bg-neutral-200/80 text-neutral-700 text-[13px] font-medium transition-colors cursor-pointer tabular-nums"
               >
                 History · {historyConversations.length}
               </button>
             )}
-            {archivedConversations.length > 0 && (
+            {archivedConversations.length > 0 && onOpenArchiveModal && (
               <button
                 id="btn-empty-state-view-archive"
                 type="button"
-                onClick={() => setModalMode('archive')}
+                onClick={onOpenArchiveModal}
                 className="h-10 px-4 rounded-full bg-neutral-100 hover:bg-neutral-200/80 text-neutral-700 text-[13px] font-medium transition-colors cursor-pointer tabular-nums"
               >
                 Archive · {archivedConversations.length}
@@ -237,7 +304,7 @@ export const TodayConversationsList: React.FC<TodayConversationsListProps> = ({
           </div>
         </div>
       ) : (
-        <div className="rounded-3xl bg-white border border-black/[0.05] shadow-[0_1px_8px_rgba(0,0,0,0.03)] divide-y divide-black/[0.06] overflow-hidden">
+        <div className="rounded-3xl ios-tile divide-y divide-black/[0.06] overflow-hidden">
           {todayConversations.map((conv) => {
             const partner = conv.other_participant;
             const displayName = partner?.display_name || partner?.username || 'Tchat Member';
@@ -262,7 +329,7 @@ export const TodayConversationsList: React.FC<TodayConversationsListProps> = ({
                     disabled={isArchiving}
                     onClick={(e) => {
                       e.stopPropagation();
-                      handleArchive(conv.id);
+                      handleArchive(conv);
                     }}
                     aria-label={`Archive conversation with ${displayName}`}
                     className="w-full h-full flex flex-col items-center justify-center gap-0.5 text-white text-[11px] font-semibold cursor-pointer disabled:opacity-50"
@@ -352,6 +419,7 @@ export const TodayConversationsList: React.FC<TodayConversationsListProps> = ({
                       <img
                         src={partner.avatar_url}
                         alt={displayName}
+                        draggable={false}
                         className="w-full h-full object-cover"
                       />
                     ) : (
@@ -415,6 +483,29 @@ export const TodayConversationsList: React.FC<TodayConversationsListProps> = ({
         </div>
       )}
 
+      {/* Undo Archive Toast */}
+      {undoToast &&
+        typeof document !== 'undefined' &&
+        createPortal(
+          <div className="fixed left-4 right-4 bottom-[calc(5.2rem+env(safe-area-inset-bottom,0px))] z-[90] flex justify-center pointer-events-none">
+            <div
+              role="status"
+              className="pointer-events-auto max-w-sm w-full px-4 py-2.5 rounded-full bg-[#1C1C1E]/95 text-white shadow-lg flex items-center justify-between gap-3 text-[13.5px] animate-in fade-in slide-in-from-bottom-2 duration-150"
+            >
+              <span className="truncate">Archived {undoToast.name}</span>
+              <button
+                type="button"
+                onClick={handleUndoArchive}
+                className="inline-flex items-center gap-1 font-semibold text-[#60A5FA] hover:opacity-80 shrink-0 cursor-pointer"
+              >
+                <RotateCcw className="w-3.5 h-3.5" />
+                Undo
+              </button>
+            </div>
+          </div>,
+          document.body
+        )}
+
       {/* Long-press / Right-click Context Menu */}
       {contextMenu &&
         typeof document !== 'undefined' &&
@@ -442,7 +533,7 @@ export const TodayConversationsList: React.FC<TodayConversationsListProps> = ({
               <button
                 type="button"
                 role="menuitem"
-                onClick={() => handleArchive(contextMenu.conv.id)}
+                onClick={() => handleArchive(contextMenu.conv)}
                 className="w-full px-3.5 py-2.5 text-[14px] text-neutral-900 hover:bg-neutral-100 flex items-center gap-2.5 cursor-pointer"
               >
                 <Archive className="w-4 h-4 text-amber-600" />
@@ -452,16 +543,6 @@ export const TodayConversationsList: React.FC<TodayConversationsListProps> = ({
           </>,
           document.body
         )}
-
-      {/* History or Archive Surface Modal */}
-      <AllConversationsModal
-        conversations={conversations}
-        isOpen={modalMode !== null}
-        mode={modalMode || 'history'}
-        onClose={() => setModalMode(null)}
-        onSelectConversation={onSelectConversation}
-        currentUserId={currentUserId}
-      />
     </div>
   );
 };

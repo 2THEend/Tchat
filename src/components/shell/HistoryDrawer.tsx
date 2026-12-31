@@ -10,6 +10,7 @@ import {
   Users,
   UserPlus,
   Layers,
+  RotateCcw,
   X,
 } from 'lucide-react';
 import { TchatConversation } from '../../domains/conversations/types';
@@ -96,9 +97,24 @@ export const HistoryDrawer: React.FC<HistoryDrawerProps> = ({
     left: number;
   } | null>(null);
 
+  const [undoToast, setUndoToast] = useState<{
+    convId: string;
+    name: string;
+    wasArchived: boolean;
+  } | null>(null);
+  const undoTimerRef = useRef<number | null>(null);
+
   const drawerTouchStartXRef = useRef<number | null>(null);
   const searchInputRef = useRef<HTMLInputElement>(null);
   const newBtnRef = useRef<HTMLButtonElement>(null);
+
+  useEffect(() => {
+    return () => {
+      if (undoTimerRef.current !== null) {
+        window.clearTimeout(undoTimerRef.current);
+      }
+    };
+  }, []);
 
   useEffect(() => {
     if (isOpen) {
@@ -156,10 +172,11 @@ export const HistoryDrawer: React.FC<HistoryDrawerProps> = ({
     if (!q) return base;
     return base.filter((c) => {
       const p = c.other_participant;
+      const cleanPreview = formatConversationPreview(c.last_message_preview, '').toLowerCase();
       return (
         p?.display_name?.toLowerCase().includes(q) ||
         p?.username?.toLowerCase().includes(q) ||
-        c.last_message_preview?.toLowerCase().includes(q)
+        cleanPreview.includes(q)
       );
     });
   }, [activeTab, archivedConversations, historyConversations, searchQuery]);
@@ -195,7 +212,35 @@ export const HistoryDrawer: React.FC<HistoryDrawerProps> = ({
     drawerTouchStartXRef.current = null;
   };
 
+  const showUndoToast = (convId: string, name: string, wasArchived: boolean) => {
+    if (undoTimerRef.current !== null) {
+      window.clearTimeout(undoTimerRef.current);
+    }
+    setUndoToast({ convId, name, wasArchived });
+    undoTimerRef.current = window.setTimeout(() => {
+      setUndoToast(null);
+      undoTimerRef.current = null;
+    }, 4500);
+  };
+
+  const handleUndoToggle = async () => {
+    if (!undoToast) return;
+    const { convId, wasArchived } = undoToast;
+    if (undoTimerRef.current !== null) {
+      window.clearTimeout(undoTimerRef.current);
+      undoTimerRef.current = null;
+    }
+    setUndoToast(null);
+    if (wasArchived) {
+      await archiveConversation(convId, currentUserId);
+    } else {
+      await unarchiveConversation(convId, currentUserId);
+    }
+  };
+
   const handleToggleArchive = async (conversation: TchatConversation) => {
+    const name = conversation.other_participant?.display_name || conversation.other_participant?.username || 'chat';
+    const wasArchived = Boolean(conversation.is_archived);
     setSwipedId(null);
     setSwipeOffset((prev) => {
       const next = { ...prev };
@@ -205,11 +250,12 @@ export const HistoryDrawer: React.FC<HistoryDrawerProps> = ({
     setContextMenu(null);
     setProcessingId(conversation.id);
     try {
-      if (conversation.is_archived) {
+      if (wasArchived) {
         await unarchiveConversation(conversation.id, currentUserId);
       } else {
         await archiveConversation(conversation.id, currentUserId);
       }
+      showUndoToast(conversation.id, name, wasArchived);
     } finally {
       setProcessingId(null);
     }
@@ -325,7 +371,7 @@ export const HistoryDrawer: React.FC<HistoryDrawerProps> = ({
               </p>
             </div>
           ) : (
-            <div className="rounded-2xl bg-white ring-[0.5px] ring-black/[0.06] shadow-[0_1px_6px_rgba(0,0,0,0.03)] divide-y divide-black/[0.05] overflow-hidden">
+            <div className="rounded-2xl ios-tile divide-y divide-black/[0.05] overflow-hidden">
               {visibleList.map((conv) => {
                 const partner = conv.other_participant;
                 const name = partner?.display_name || partner?.username || 'Member';
@@ -502,7 +548,7 @@ export const HistoryDrawer: React.FC<HistoryDrawerProps> = ({
         {/* Bottom Drawer Controls: Quick-create New + Search & Settings */}
         <div className="px-4 pt-2 shrink-0">
           {isSearchOpen ? (
-            <div className="flex items-center gap-2 px-3.5 h-11 rounded-full bg-white ring-[0.5px] ring-black/[0.08] shadow-[0_4px_16px_rgba(0,0,0,0.06)]">
+            <div className="flex items-center gap-2 px-3.5 h-11 rounded-full ios-glass">
               <Search className="w-4 h-4 text-neutral-400 shrink-0" />
               <input
                 ref={searchInputRef}
@@ -712,6 +758,31 @@ export const HistoryDrawer: React.FC<HistoryDrawerProps> = ({
               </button>
             </div>
           </>,
+          document.body
+        )}
+      {/* Undo Archive / Restore Toast */}
+      {undoToast &&
+        typeof document !== 'undefined' &&
+        createPortal(
+          <div className="fixed left-4 right-4 bottom-[calc(5.2rem+env(safe-area-inset-bottom,0px))] z-[120] flex justify-center pointer-events-none">
+            <div
+              role="status"
+              onClick={(e) => e.stopPropagation()}
+              className="pointer-events-auto max-w-sm w-full px-4 py-2.5 rounded-full bg-[#1C1C1E]/95 text-white shadow-lg flex items-center justify-between gap-3 text-[13.5px] animate-in fade-in slide-in-from-bottom-2 duration-150"
+            >
+              <span className="truncate">
+                {undoToast.wasArchived ? `Restored ${undoToast.name}` : `Archived ${undoToast.name}`}
+              </span>
+              <button
+                type="button"
+                onClick={handleUndoToggle}
+                className="inline-flex items-center gap-1 font-semibold text-[#60A5FA] hover:opacity-80 shrink-0 cursor-pointer"
+              >
+                <RotateCcw className="w-3.5 h-3.5" />
+                Undo
+              </button>
+            </div>
+          </div>,
           document.body
         )}
     </div>

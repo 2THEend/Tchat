@@ -114,10 +114,11 @@ export const MoreView: React.FC<MoreViewProps> = ({
     if (!normalizedQuery) return [];
     return conversations.filter((c) => {
       const p = c.other_participant;
+      const cleanPreview = formatConversationPreview(c.last_message_preview, '').toLowerCase();
       return (
         p?.display_name?.toLowerCase().includes(normalizedQuery) ||
         p?.username?.toLowerCase().includes(normalizedQuery) ||
-        c.last_message_preview?.toLowerCase().includes(normalizedQuery)
+        cleanPreview.includes(normalizedQuery)
       );
     });
   }, [conversations, normalizedQuery]);

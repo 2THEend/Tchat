@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useEffect } from 'react';
 import { createPortal } from 'react-dom';
 import { X, MessageSquare, Phone, User } from 'lucide-react';
 import { TchatPresenceUser } from '../../domains/presence/types';
@@ -21,6 +21,15 @@ export const ActiveContactActionModal: React.FC<ActiveContactActionModalProps> =
   onInitiateCall,
   onViewProfile,
 }) => {
+  useEffect(() => {
+    if (!isOpen) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') onClose();
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [isOpen, onClose]);
+
   if (!isOpen || !contact || typeof document === 'undefined') return null;
 
   const displayName = contact.displayName || contact.username;

@@ -24,12 +24,39 @@ interface MessageListProps {
   currentUserId: string;
   partner: TchatParticipantProfile;
   conversationId: string;
-  onRetryMessage?: (tempId: string, content: string) => void;
+  onRetryMessage?: (msg: TchatMessage) => void;
   onMediaSaved?: (updatedAsset: TchatMediaAsset) => void;
   onReplyMessage?: (target: ReplyTarget) => void;
 }
 
 const FIVE_MINUTES_MS = 5 * 60 * 1000;
+
+function getLocalDayKey(dateString: string): string {
+  try {
+    const d = new Date(dateString);
+    return `${d.getFullYear()}-${d.getMonth()}-${d.getDate()}`;
+  } catch {
+    return '';
+  }
+}
+
+function formatDayDivider(dateString: string): string {
+  try {
+    const d = new Date(dateString);
+    const now = new Date();
+    const todayStart = new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime();
+    const msgStart = new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime();
+    const diffDays = Math.round((todayStart - msgStart) / (24 * 60 * 60 * 1000));
+    if (diffDays === 0) return 'Today';
+    if (diffDays === 1) return 'Yesterday';
+    if (d.getFullYear() === now.getFullYear()) {
+      return d.toLocaleDateString(undefined, { weekday: 'short', month: 'short', day: 'numeric' });
+    }
+    return d.toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' });
+  } catch {
+    return '';
+  }
+}
 
 function formatMessageTime(dateString: string): string {
   try {
@@ -132,25 +159,42 @@ export const MessageList: React.FC<MessageListProps> = ({
         const prevTime = prevMsg ? new Date(prevMsg.created_at).getTime() : 0;
         const nextTime = nextMsg ? new Date(nextMsg.created_at).getTime() : 0;
 
-        const isNewGroup = !prevMsg || prevMsg.sender_id !== msg.sender_id || currTime - prevTime > FIVE_MINUTES_MS;
+        const currDayKey = getLocalDayKey(msg.created_at);
+        const prevDayKey = prevMsg ? getLocalDayKey(prevMsg.created_at) : '';
+        const showDayDivider = Boolean(currDayKey && currDayKey !== prevDayKey);
+
+        const isNewGroup =
+          !prevMsg ||
+          showDayDivider ||
+          prevMsg.sender_id !== msg.sender_id ||
+          currTime - prevTime > FIVE_MINUTES_MS;
+        const nextDayKey = nextMsg ? getLocalDayKey(nextMsg.created_at) : '';
         const isEndOfGroup =
           !nextMsg ||
+          (nextDayKey && nextDayKey !== currDayKey) ||
           nextMsg.sender_id !== msg.sender_id ||
           nextTime - currTime > FIVE_MINUTES_MS ||
           isFailed;
         const isLastMessage = index === messages.length - 1;
         const showMeta = isEndOfGroup || isLastMessage || msg.status === 'sending';
-        const showGap = isNewGroup && index > 0;
+        const showGap = isNewGroup && index > 0 && !showDayDivider;
 
         const offset = swipeOffsets[key] || 0;
 
         return (
-          <div
-            key={key}
-            id={`message-item-${key}`}
-            className={`relative flex flex-col ${isMine ? 'items-end' : 'items-start'} ${
-              showGap ? 'pt-2.5' : ''
-            } touch-pan-y select-none`}
+          <React.Fragment key={key}>
+            {showDayDivider && (
+              <div className={`flex justify-center ${index === 0 ? 'pb-2' : 'pt-3 pb-2'}`}>
+                <span className="px-3 py-1 rounded-full bg-black/[0.05] text-[11px] font-medium text-neutral-500 select-none">
+                  {formatDayDivider(msg.created_at)}
+                </span>
+              </div>
+            )}
+            <div
+              id={`message-item-${key}`}
+              className={`relative flex flex-col ${isMine ? 'items-end' : 'items-start'} ${
+                showGap ? 'pt-2.5' : ''
+              } touch-pan-y select-none`}
             onTouchStart={(e) => {
               const t = e.touches[0];
               touchRef.current = { id: key, startX: t.clientX, startY: t.clientY, triggered: false };
@@ -315,10 +359,10 @@ export const MessageList: React.FC<MessageListProps> = ({
                       <span className="inline-flex items-center gap-1 text-[#FF3B30] ml-0.5">
                         <AlertCircle className="w-3 h-3" />
                         <span>Failed</span>
-                        {onRetryMessage && msg.content && (
+                        {onRetryMessage && (msg.content || msg.media_asset_id) && (
                           <button
                             type="button"
-                            onClick={() => onRetryMessage(key, msg.content!)}
+                            onClick={() => onRetryMessage(msg)}
                             className="ml-0.5 underline inline-flex items-center gap-0.5 hover:opacity-80 cursor-pointer"
                           >
                             <RotateCcw className="w-2.5 h-2.5" />
@@ -331,7 +375,8 @@ export const MessageList: React.FC<MessageListProps> = ({
                 )}
               </div>
             )}
-          </div>
+            </div>
+          </React.Fragment>
         );
       })}
       <div ref={scrollEndRef} />

@@ -7,7 +7,6 @@ import {
   BookmarkCheck,
   MoreHorizontal,
   Download,
-  ShieldAlert,
   Lock,
   X,
   RotateCw,
@@ -78,9 +77,10 @@ export const MediaBubble: React.FC<MediaBubbleProps> = ({
   }, [media]);
 
   useEffect(() => {
-    if (!isModalOpen) return;
+    if (!isModalOpen && !isMenuOpen) return;
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
+        setIsMenuOpen(false);
         setIsViewerMenuOpen(false);
         setIsModalOpen(false);
         setIsHorizontalRotated(false);
@@ -88,7 +88,7 @@ export const MediaBubble: React.FC<MediaBubbleProps> = ({
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [isModalOpen]);
+  }, [isModalOpen, isMenuOpen]);
 
   const isExpired = isMediaExpired(assetState.expires_at, assetState.is_saved);
   const canSave = canRecipientSave(assetState, currentUserId);
@@ -162,14 +162,7 @@ export const MediaBubble: React.FC<MediaBubbleProps> = ({
     }
   };
 
-  const handleReport = () => {
-    setFeedbackMessage('Reported for review');
-    setTimeout(() => {
-      setIsMenuOpen(false);
-      setIsViewerMenuOpen(false);
-      setFeedbackMessage(null);
-    }, 1200);
-  };
+  const canDownload = Boolean(assetState.allow_recipient_save || isMine);
 
   const toggleVoiceNote = () => {
     const el = audioRef.current;
@@ -286,7 +279,7 @@ export const MediaBubble: React.FC<MediaBubbleProps> = ({
                   </div>
                 ) : null}
 
-                {signedUrl && assetState.allow_recipient_save && (
+                {signedUrl && canDownload && (
                   <a
                     href={signedUrl}
                     download={assetState.original_filename || 'media'}
@@ -299,15 +292,6 @@ export const MediaBubble: React.FC<MediaBubbleProps> = ({
                     <span>Download</span>
                   </a>
                 )}
-
-                <button
-                  type="button"
-                  onClick={handleReport}
-                  className="w-full px-4 py-3 text-left text-[14px] text-[#FF3B30] hover:bg-red-50 flex items-center gap-3 cursor-pointer"
-                >
-                  <ShieldAlert className="w-4 h-4 shrink-0" />
-                  <span>Report media</span>
-                </button>
               </div>
             </div>
           </div>,
@@ -321,14 +305,14 @@ export const MediaBubble: React.FC<MediaBubbleProps> = ({
       ? createPortal(
           <div
             id="media-lightbox-modal"
-            className="fixed inset-0 z-[100] bg-black/95 backdrop-blur-sm flex flex-col items-center justify-center animate-in fade-in duration-150"
+            className="fixed inset-0 z-[100] bg-[#1C1C1E]/94 backdrop-blur-sm flex flex-col items-center justify-center animate-in fade-in duration-150"
             onClick={(e) => {
               e.stopPropagation();
               closeViewer();
             }}
             onPointerDown={(e) => e.stopPropagation()}
             onPointerUp={(e) => e.stopPropagation()}
-            onContextMenu={(e) => e.stopPropagation()}
+            onContextMenu={(e) => e.preventDefault()}
           >
             <div
               className="absolute top-0 left-0 right-0 px-4 pt-[max(0.75rem,env(safe-area-inset-top,0px))] pb-3 flex items-center justify-between z-[110]"
@@ -391,7 +375,7 @@ export const MediaBubble: React.FC<MediaBubbleProps> = ({
                         </button>
                       )}
 
-                      {assetState.allow_recipient_save && (
+                      {canDownload && (
                         <a
                           href={signedUrl}
                           download={assetState.original_filename || 'media'}
@@ -418,15 +402,6 @@ export const MediaBubble: React.FC<MediaBubbleProps> = ({
                         <span>{isHorizontalRotated ? 'Portrait' : 'Rotate'}</span>
                       </button>
 
-                      <button
-                        type="button"
-                        onClick={handleReport}
-                        className="w-full px-4 py-2.5 text-left text-[14px] text-red-400 hover:bg-white/10 flex items-center gap-2.5 cursor-pointer"
-                      >
-                        <ShieldAlert className="w-4 h-4 shrink-0" />
-                        <span>Report</span>
-                      </button>
-
                       {feedbackMessage && (
                         <div className="mx-2 mt-1 px-2.5 py-1.5 rounded-lg bg-white/10 text-[12px] text-white/90 text-center">
                           {feedbackMessage}
@@ -446,9 +421,12 @@ export const MediaBubble: React.FC<MediaBubbleProps> = ({
                 <video
                   src={signedUrl}
                   controls
+                  controlsList="nodownload"
                   autoPlay
                   playsInline
-                  className={`max-h-[82vh] max-w-[94vw] object-contain rounded-xl shadow-2xl transition-transform duration-200 bg-black ${
+                  draggable={false}
+                  onContextMenu={(e) => e.preventDefault()}
+                  className={`max-h-[82vh] max-w-[94vw] object-contain rounded-xl shadow-2xl transition-transform duration-200 bg-black select-none ${
                     isHorizontalRotated ? 'rotate-90' : ''
                   }`}
                 />
@@ -456,6 +434,8 @@ export const MediaBubble: React.FC<MediaBubbleProps> = ({
                 <img
                   src={signedUrl}
                   alt={assetState.original_filename || 'Media'}
+                  draggable={false}
+                  onContextMenu={(e) => e.preventDefault()}
                   className={`max-h-[82vh] max-w-[94vw] object-contain rounded-xl shadow-2xl transition-transform duration-200 select-none ${
                     isHorizontalRotated ? 'rotate-90' : ''
                   }`}
@@ -485,7 +465,9 @@ export const MediaBubble: React.FC<MediaBubbleProps> = ({
               src={signedUrl}
               alt={assetState.original_filename || 'Photo'}
               onClick={() => setIsModalOpen(true)}
-              className="max-h-72 w-auto min-w-[120px] object-cover cursor-pointer block"
+              draggable={false}
+              onContextMenu={(e) => e.preventDefault()}
+              className="max-h-72 w-auto min-w-[120px] object-cover cursor-pointer block select-none"
               referrerPolicy="no-referrer"
               loading="lazy"
             />
@@ -494,8 +476,11 @@ export const MediaBubble: React.FC<MediaBubbleProps> = ({
               src={signedUrl}
               playsInline
               preload="metadata"
+              controlsList="nodownload"
+              draggable={false}
+              onContextMenu={(e) => e.preventDefault()}
               onClick={() => setIsModalOpen(true)}
-              className="w-60 sm:w-64 max-h-64 object-cover bg-black cursor-pointer block"
+              className="w-60 sm:w-64 max-h-64 object-cover bg-black cursor-pointer block select-none"
             />
           ) : (
             <div className="w-56 h-40 bg-neutral-100 flex items-center justify-center text-neutral-400 text-[12px]">

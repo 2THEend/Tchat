@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { createPortal } from 'react-dom';
 import { Check, Clock, AlertCircle } from 'lucide-react';
 import { TchatStreak, StreakType } from '../../../domains/streaks/types';
@@ -32,6 +32,19 @@ export const StreaksModal: React.FC<StreaksModalProps> = ({
   const [isEnding, setIsEnding] = useState<boolean>(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [successMessage, setSuccessMessage] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (!isOpen) return;
+    setSelectedType(null);
+    setConfirmingEndStreakId(null);
+    setErrorMessage(null);
+    setSuccessMessage(null);
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') onClose();
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [isOpen, conversationId, onClose]);
 
   if (!isOpen || typeof document === 'undefined') return null;
 

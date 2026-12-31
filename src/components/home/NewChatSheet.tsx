@@ -81,7 +81,7 @@ export const NewChatSheet: React.FC<NewChatSheetProps> = ({
               onClose();
               onFindPeople();
             }}
-            className="w-full px-4 py-3 rounded-2xl bg-white hover:bg-neutral-50 border border-black/[0.05] shadow-[0_1px_6px_rgba(0,0,0,0.03)] flex items-center gap-3 text-left cursor-pointer active:scale-[0.99] transition-all"
+            className="w-full px-4 py-3 rounded-2xl ios-tile hover:bg-neutral-50 flex items-center gap-3 text-left cursor-pointer active:scale-[0.99] transition-all"
           >
             <div className="w-9 h-9 rounded-xl bg-[#007AFF]/10 text-[#007AFF] flex items-center justify-center shrink-0">
               <UserPlus className="w-[18px] h-[18px]" />
@@ -99,7 +99,7 @@ export const NewChatSheet: React.FC<NewChatSheetProps> = ({
 
           {/* Search bar when user has multiple connections */}
           {connections.length >= 4 && (
-            <div className="flex items-center gap-2 h-10 px-3.5 rounded-full bg-white border border-black/[0.05] shadow-[0_1px_4px_rgba(0,0,0,0.03)]">
+            <div className="flex items-center gap-2 h-10 px-3.5 rounded-full ios-glass">
               <Search className="w-4 h-4 text-neutral-400 shrink-0" />
               <input
                 type="text"
@@ -127,7 +127,7 @@ export const NewChatSheet: React.FC<NewChatSheetProps> = ({
                   : 'No matching connections.'}
               </div>
             ) : (
-              <div className="rounded-3xl bg-white border border-black/[0.05] shadow-[0_1px_6px_rgba(0,0,0,0.03)] divide-y divide-black/[0.06] overflow-hidden">
+              <div className="rounded-3xl ios-tile divide-y divide-black/[0.06] overflow-hidden">
                 {filtered.map((conn) => {
                   const other = conn.other_user;
                   if (!other) return null;

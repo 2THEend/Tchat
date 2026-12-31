@@ -800,11 +800,11 @@ export function AppShell() {
     return (
       <div
         id="app-viewport-root"
-        className="w-full h-full min-h-screen bg-[#E5E5EA] flex items-center justify-center sm:p-4 selection:bg-stone-200"
+        className="w-full tchat-viewport-shell bg-[#E5E5EA] flex items-center justify-center sm:p-4 selection:bg-stone-200"
       >
         <main
           id="app-shell-container"
-          className="w-full h-full min-h-screen sm:min-h-0 sm:h-[844px] sm:max-w-md bg-[#F2F2F5] text-neutral-900 flex flex-col relative sm:rounded-[40px] sm:border sm:border-black/[0.08] sm:shadow-2xl sm:shadow-black/15 overflow-hidden safe-top safe-bottom"
+          className="w-full h-full min-h-0 sm:h-[844px] sm:max-w-md bg-[#F2F2F5] text-neutral-900 flex flex-col relative sm:rounded-[40px] sm:border sm:border-black/[0.08] sm:shadow-2xl sm:shadow-black/15 overflow-hidden safe-top safe-bottom"
         >
           <section id="app-main-content" className="flex-1 flex flex-col min-h-0 overflow-hidden relative">
             <AuthEntry
@@ -827,11 +827,11 @@ export function AppShell() {
     return (
       <div
         id="app-viewport-root"
-        className="w-full h-full min-h-screen bg-[#E5E5EA] flex items-center justify-center sm:p-4 selection:bg-stone-200"
+        className="w-full tchat-viewport-shell bg-[#E5E5EA] flex items-center justify-center sm:p-4 selection:bg-stone-200"
       >
         <main
           id="app-shell-container"
-          className="w-full h-full min-h-screen sm:min-h-0 sm:h-[844px] sm:max-w-md landscape:h-full landscape:max-w-none bg-[#F2F2F5] text-neutral-900 flex flex-col relative sm:rounded-[40px] sm:border sm:border-black/[0.08] sm:shadow-2xl sm:shadow-black/15 overflow-hidden safe-top safe-bottom"
+          className="w-full h-full min-h-0 sm:h-[844px] sm:max-w-md landscape:h-full landscape:max-w-none bg-[#F2F2F5] text-neutral-900 flex flex-col relative sm:rounded-[40px] sm:border sm:border-black/[0.08] sm:shadow-2xl sm:shadow-black/15 overflow-hidden safe-top safe-bottom"
         >
           <section id="app-main-content" className="flex-1 flex flex-col min-h-0 overflow-hidden relative">
             <AuthEntry
@@ -852,9 +852,9 @@ export function AppShell() {
     return (
       <div
         id="app-viewport-root"
-        className="w-full h-full min-h-screen bg-[#E5E5EA] flex items-center justify-center sm:p-4"
+        className="w-full tchat-viewport-shell bg-[#E5E5EA] flex items-center justify-center sm:p-4"
       >
-        <main className="w-full h-full min-h-screen sm:min-h-0 sm:h-[844px] sm:max-w-md landscape:h-full landscape:max-w-none bg-[#F2F2F5] text-neutral-900 flex flex-col items-center justify-center sm:rounded-[40px] sm:border sm:border-black/[0.08] sm:shadow-2xl sm:shadow-black/15 p-6 text-center animate-pulse">
+        <main className="w-full h-full min-h-0 sm:h-[844px] sm:max-w-md landscape:h-full landscape:max-w-none bg-[#F2F2F5] text-neutral-900 flex flex-col items-center justify-center sm:rounded-[40px] sm:border sm:border-black/[0.08] sm:shadow-2xl sm:shadow-black/15 p-6 text-center animate-pulse">
           <div className="w-11 h-11 rounded-[14px] bg-stone-900 flex items-center justify-center text-white font-display text-2xl leading-none shadow-[0_8px_24px_rgba(0,0,0,0.12)]">
             T
           </div>
@@ -868,9 +868,9 @@ export function AppShell() {
     return (
       <div
         id="app-viewport-root"
-        className="w-full h-full min-h-screen bg-[#E5E5EA] flex items-center justify-center sm:p-4"
+        className="w-full tchat-viewport-shell bg-[#E5E5EA] flex items-center justify-center sm:p-4"
       >
-        <main className="w-full h-full min-h-screen sm:min-h-0 sm:h-[844px] sm:max-w-md bg-[#F2F2F5] text-neutral-900 flex flex-col justify-between p-6 sm:rounded-[40px] sm:border sm:border-black/[0.08] sm:shadow-2xl sm:shadow-black/15 overflow-y-auto safe-top safe-bottom">
+        <main className="w-full h-full min-h-0 sm:h-[844px] sm:max-w-md bg-[#F2F2F5] text-neutral-900 flex flex-col justify-between p-6 sm:rounded-[40px] sm:border sm:border-black/[0.08] sm:shadow-2xl sm:shadow-black/15 overflow-y-auto safe-top safe-bottom">
           <div className="space-y-5 pt-6">
             <div className="w-12 h-12 rounded-[16px] bg-red-50 border border-red-200/80 flex items-center justify-center text-[#FF3B30]">
               <ShieldAlert className="w-6 h-6" />
@@ -915,9 +915,9 @@ export function AppShell() {
     return (
       <div
         id="app-viewport-root"
-        className="w-full h-full min-h-screen bg-[#E5E5EA] flex items-center justify-center sm:p-4"
+        className="w-full tchat-viewport-shell bg-[#E5E5EA] flex items-center justify-center sm:p-4"
       >
-        <main className="w-full h-full min-h-screen sm:min-h-0 sm:h-[844px] sm:max-w-md bg-[#F2F2F5] text-neutral-900 flex flex-col justify-between p-6 sm:rounded-[40px] sm:border sm:border-black/[0.08] sm:shadow-2xl sm:shadow-black/15 overflow-y-auto safe-top safe-bottom">
+        <main className="w-full h-full min-h-0 sm:h-[844px] sm:max-w-md bg-[#F2F2F5] text-neutral-900 flex flex-col justify-between p-6 sm:rounded-[40px] sm:border sm:border-black/[0.08] sm:shadow-2xl sm:shadow-black/15 overflow-y-auto safe-top safe-bottom">
           <div className="space-y-5 pt-6">
             <div className="w-12 h-12 rounded-[16px] bg-amber-50 border border-amber-200/80 flex items-center justify-center text-amber-600">
               <Database className="w-6 h-6" />
@@ -970,11 +970,11 @@ export function AppShell() {
     return (
       <div
         id="app-viewport-root"
-        className="w-full h-full min-h-screen bg-[#E5E5EA] flex items-center justify-center sm:p-4 selection:bg-stone-200"
+        className="w-full tchat-viewport-shell bg-[#E5E5EA] flex items-center justify-center sm:p-4 selection:bg-stone-200"
       >
         <main
           id="app-shell-container"
-          className="w-full h-full min-h-screen sm:min-h-0 sm:h-[844px] sm:max-w-md landscape:h-full landscape:max-w-none bg-[#F2F2F5] text-neutral-900 flex flex-col relative sm:rounded-[40px] sm:border sm:border-black/[0.08] sm:shadow-2xl sm:shadow-black/15 overflow-hidden safe-top safe-bottom"
+          className="w-full h-full min-h-0 sm:h-[844px] sm:max-w-md landscape:h-full landscape:max-w-none bg-[#F2F2F5] text-neutral-900 flex flex-col relative sm:rounded-[40px] sm:border sm:border-black/[0.08] sm:shadow-2xl sm:shadow-black/15 overflow-hidden safe-top safe-bottom"
         >
           <section id="app-main-content" className="flex-1 flex flex-col min-h-0 overflow-hidden relative">
             <IdentitySetup
@@ -1372,6 +1372,7 @@ export function AppShell() {
               onSignOut={handleSignOut}
               isSigningOut={isSigningOut}
               onOpenConnections={handleOpenConnections}
+              onNewChat={() => setIsNewChatOpen(true)}
               onFindPeople={() => setIsFindingPeople(true)}
               onCreateGroup={() => {
                 setIsViewingConnections(false);
@@ -1389,8 +1390,10 @@ export function AppShell() {
               }}
               incomingRequestsCount={incomingCount}
               connectionsCount={connectionsCount}
+              connections={connectionsList}
               conversations={conversations}
               isLoadingConversations={isLoadingConversations}
+              onRefreshConversations={() => refreshConversations(user.id)}
               onSelectConversation={handleOpenConversation}
               onOpenHistoryDrawer={(tab) => openHistoryDrawer(tab, false)}
             />

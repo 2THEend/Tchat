@@ -252,12 +252,15 @@ export const ConversationView: React.FC<ConversationViewProps> = ({
   const handleSendMessage = async (
     content: string,
     mediaAssetId?: string,
-    mediaAsset?: TchatMediaAsset
+    mediaAsset?: TchatMediaAsset,
+    options?: { skipReplyEncoding?: boolean }
   ) => {
     setIsSending(true);
-    const activeReply = replyingTo;
+    const activeReply = options?.skipReplyEncoding ? null : replyingTo;
     const encodedContent = activeReply ? encodeReplyMessage(activeReply, content) : content;
-    setReplyingTo(null);
+    if (!options?.skipReplyEncoding) {
+      setReplyingTo(null);
+    }
 
     const tempId = `temp-${Date.now()}-${Math.random().toString(36).substring(2, 7)}`;
     const messageType = mediaAssetId ? 'media' : 'text';
@@ -340,9 +343,15 @@ export const ConversationView: React.FC<ConversationViewProps> = ({
     );
   };
 
-  const handleRetryMessage = async (tempId: string, content: string) => {
-    setMessages((prev) => prev.filter((m) => (m.client_temp_id || m.id) !== tempId));
-    await handleSendMessage(content);
+  const handleRetryMessage = async (failedMsg: TchatMessage) => {
+    const key = failedMsg.client_temp_id || failedMsg.id;
+    setMessages((prev) => prev.filter((m) => (m.client_temp_id || m.id) !== key));
+    await handleSendMessage(
+      failedMsg.content || '',
+      failedMsg.media_asset_id || undefined,
+      failedMsg.media || undefined,
+      { skipReplyEncoding: true }
+    );
   };
 
   const hasPendingStreak = streaks.some((s) => s.state === 'pending');
