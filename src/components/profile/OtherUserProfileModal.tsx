@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useCallback } from 'react';
+import { createPortal } from 'react-dom';
 import {
   X,
   MessageSquare,
@@ -11,12 +12,14 @@ import {
   Loader2,
   Check,
   CheckCircle2,
-  Trash2,
+  UserMinus,
   Plus,
   ChevronDown,
 } from 'lucide-react';
 import { OtherUserProfile } from '../../domains/identity/types';
 import { AvatarLightbox } from './AvatarLightbox';
+import { getFeedInitials } from '../../domains/feed/validation';
+import { StreakMark } from '../streaks/StreakMark';
 import { getOtherUserProfile } from '../../domains/identity/identityService';
 import {
   sendConnectionRequest,
@@ -71,11 +74,10 @@ export const OtherUserProfileModal: React.FC<OtherUserProfileModalProps> = ({
   const [connectError, setConnectError] = useState<string | null>(null);
   const [isConnecting, setIsConnecting] = useState<boolean>(false);
 
-  // Confirmation states
-  const [isConfirmingDecline, setIsConfirmingDecline] = useState<boolean>(false);
-  const [isConfirmingCancel, setIsConfirmingCancel] = useState<boolean>(false);
-  const [isConfirmingBlock, setIsConfirmingBlock] = useState<boolean>(false);
-  const [isConfirmingUnfriend, setIsConfirmingUnfriend] = useState<boolean>(false);
+  // Confirmation sheet state
+  const [confirmAction, setConfirmAction] = useState<
+    'decline' | 'cancel_request' | 'disconnect' | 'block' | null
+  >(null);
   const [isActionInProgress, setIsActionInProgress] = useState<boolean>(false);
 
   const loadStreaks = async (conversationId: string) => {
@@ -127,10 +129,7 @@ export const OtherUserProfileModal: React.FC<OtherUserProfileModalProps> = ({
     if (isOpen && targetUserId) {
       loadProfile();
       setShowConnectModal(false);
-      setIsConfirmingDecline(false);
-      setIsConfirmingCancel(false);
-      setIsConfirmingBlock(false);
-      setIsConfirmingUnfriend(false);
+      setConfirmAction(null);
       setShowStartStreakPicker(false);
       setShowEndedStreaks(false);
       setShowAvatarLightbox(false);
@@ -190,7 +189,7 @@ export const OtherUserProfileModal: React.FC<OtherUserProfileModalProps> = ({
     try {
       const res = await acceptConnectionRequest(requestId, currentUserId, targetUserId);
       if (res.success) {
-        setIsConfirmingDecline(false);
+        setConfirmAction(null);
         flashSuccess('Connection accepted.');
         await loadProfile();
         onRelationshipChange?.();
@@ -208,7 +207,7 @@ export const OtherUserProfileModal: React.FC<OtherUserProfileModalProps> = ({
     try {
       const res = await declineConnectionRequest(requestId, currentUserId, targetUserId);
       if (res.success) {
-        setIsConfirmingDecline(false);
+        setConfirmAction(null);
         flashSuccess('Request declined.');
         await loadProfile();
         onRelationshipChange?.();
@@ -226,7 +225,7 @@ export const OtherUserProfileModal: React.FC<OtherUserProfileModalProps> = ({
     try {
       const res = await cancelConnectionRequest(requestId, targetUserId, currentUserId);
       if (res.success) {
-        setIsConfirmingCancel(false);
+        setConfirmAction(null);
         flashSuccess('Request cancelled.');
         await loadProfile();
         onRelationshipChange?.();
@@ -244,7 +243,7 @@ export const OtherUserProfileModal: React.FC<OtherUserProfileModalProps> = ({
     try {
       const res = await unfriendUser(targetUserId, currentUserId);
       if (res.success) {
-        setIsConfirmingUnfriend(false);
+        setConfirmAction(null);
         flashSuccess('Disconnected.');
         await loadProfile();
         onRelationshipChange?.();
@@ -262,7 +261,7 @@ export const OtherUserProfileModal: React.FC<OtherUserProfileModalProps> = ({
     try {
       const res = await blockUser(targetUserId, currentUserId);
       if (res.success) {
-        setIsConfirmingBlock(false);
+        setConfirmAction(null);
         flashSuccess('User blocked.');
         await loadProfile();
         onRelationshipChange?.();
@@ -330,7 +329,7 @@ export const OtherUserProfileModal: React.FC<OtherUserProfileModalProps> = ({
   const activeOrDormantStreaks = streaks.filter(
     (s) => s.state === 'active' || s.state === 'dormant'
   );
-  const endedStreaks = streaks.filter((s) => s.state === 'ended');
+  const endedStreaks = streaks.filter((s) => s.state === 'ended' && s.progress_count > 0);
   const existingStreakTypes = new Set(
     streaks.filter((s) => s.state !== 'ended').map((s) => s.type)
   );
@@ -345,7 +344,85 @@ export const OtherUserProfileModal: React.FC<OtherUserProfileModalProps> = ({
       })
     : null;
 
-  return (
+  const confirmSheet =
+    confirmAction && profile ? (
+      <div
+        id="other-profile-confirm-sheet"
+        className="fixed inset-0 z-[80] flex flex-col justify-end p-3 bg-black/30 backdrop-blur-[2px]"
+        onClick={() => {
+          if (!isActionInProgress) setConfirmAction(null);
+        }}
+      >
+        <div
+          className="w-full max-w-md mx-auto space-y-2 pb-[env(safe-area-inset-bottom,0px)]"
+          onClick={(e) => e.stopPropagation()}
+        >
+          <div className="rounded-[22px] bg-white/95 backdrop-blur-2xl shadow-[0_14px_40px_rgba(0,0,0,0.16)] overflow-hidden divide-y divide-black/[0.07]">
+            <div className="px-5 py-4 space-y-3 text-center">
+              <p className="text-[15.5px] font-semibold text-neutral-900">
+                {confirmAction === 'decline'
+                  ? `Decline @${profile.username}'s request?`
+                  : confirmAction === 'cancel_request'
+                  ? `Cancel request to @${profile.username}?`
+                  : confirmAction === 'disconnect'
+                  ? `Disconnect @${profile.username}?`
+                  : `Block @${profile.username}?`}
+              </p>
+              <p className="text-[13px] text-neutral-500 leading-relaxed">
+                {confirmAction === 'decline'
+                  ? "They'll see it was declined, without any reason shown."
+                  : confirmAction === 'cancel_request'
+                  ? 'Your note will be removed. You can send another request later.'
+                  : confirmAction === 'disconnect'
+                  ? "They won't be blocked and you can reconnect later with a new request."
+                  : 'This ends the connection and stops them from finding you, viewing your profile, or sending requests.'}
+              </p>
+              <button
+                id="btn-other-profile-confirm-action"
+                type="button"
+                disabled={isActionInProgress}
+                onClick={() => {
+                  if (confirmAction === 'decline' && profile.relationship.pending_request_id) {
+                    handleDeclineRequest(profile.relationship.pending_request_id);
+                  } else if (
+                    confirmAction === 'cancel_request' &&
+                    profile.relationship.pending_request_id
+                  ) {
+                    handleCancelRequest(profile.relationship.pending_request_id);
+                  } else if (confirmAction === 'disconnect') {
+                    handleUnfriend();
+                  } else if (confirmAction === 'block') {
+                    handleBlock();
+                  }
+                }}
+                className="w-full py-3 rounded-[14px] bg-[#FF3B30] hover:bg-[#E0332A] text-white text-[15px] font-semibold transition-colors cursor-pointer disabled:opacity-50"
+              >
+                {isActionInProgress
+                  ? 'Please wait...'
+                  : confirmAction === 'decline'
+                  ? 'Decline Request'
+                  : confirmAction === 'cancel_request'
+                  ? 'Cancel Request'
+                  : confirmAction === 'disconnect'
+                  ? 'Disconnect'
+                  : 'Confirm Block'}
+              </button>
+            </div>
+          </div>
+
+          <button
+            type="button"
+            disabled={isActionInProgress}
+            onClick={() => setConfirmAction(null)}
+            className="w-full py-3.5 rounded-[18px] bg-white hover:bg-neutral-50 text-[16px] font-semibold text-[#007AFF] shadow-[0_6px_20px_rgba(0,0,0,0.08)] transition-colors cursor-pointer disabled:opacity-50"
+          >
+            {confirmAction === 'cancel_request' ? 'Keep Request' : 'Cancel'}
+          </button>
+        </div>
+      </div>
+    ) : null;
+
+  const modal = (
     <div
       id="other-user-profile-backdrop"
       className="fixed inset-0 bg-black/35 backdrop-blur-[3px] z-[60] flex items-end sm:items-center justify-center p-0 sm:p-4"
@@ -426,7 +503,7 @@ export const OtherUserProfileModal: React.FC<OtherUserProfileModalProps> = ({
                 ) : (
                   <div className="w-[80px] h-[80px] rounded-[22px] bg-neutral-100 ring-[0.5px] ring-black/10 flex items-center justify-center text-neutral-600 overflow-hidden shrink-0">
                     <span className="text-[22px] font-semibold uppercase">
-                      {profile.username.slice(0, 2)}
+                      {getFeedInitials(profile.display_name, profile.username)}
                     </span>
                   </div>
                 )}
@@ -573,56 +650,31 @@ export const OtherUserProfileModal: React.FC<OtherUserProfileModalProps> = ({
               {/* Quiet Outgoing Pending Shortcut */}
               {status === 'request_sent' && (
                 <div className="p-3.5 rounded-[20px] ios-tile space-y-2.5">
-                  {isConfirmingCancel && profile.relationship.pending_request_id ? (
-                    <div className="space-y-2.5">
-                      <p className="text-[13.5px] text-neutral-700 text-center">
-                        Cancel your request to @{profile.username}?
-                      </p>
-                      <div className="flex items-center gap-2">
-                        <button
-                          type="button"
-                          onClick={() => setIsConfirmingCancel(false)}
-                          disabled={isActionInProgress}
-                          className="flex-1 h-9 rounded-full bg-transparent hover:bg-black/[0.05] text-[13.5px] font-medium text-neutral-600 cursor-pointer"
-                        >
-                          Keep
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() =>
-                            handleCancelRequest(profile.relationship.pending_request_id!)
-                          }
-                          disabled={isActionInProgress}
-                          className="flex-1 h-9 rounded-full bg-[#FF3B30] hover:bg-[#E0332A] text-white text-[13.5px] font-semibold cursor-pointer disabled:opacity-50"
-                        >
-                          {isActionInProgress ? 'Cancelling...' : 'Cancel Request'}
-                        </button>
-                      </div>
+                  <div className="flex items-center justify-between gap-3">
+                    <div className="flex items-center gap-2 text-[14px] font-medium text-neutral-700">
+                      <Clock className="w-4 h-4 text-neutral-400 stroke-[2]" />
+                      <span>Request sent</span>
                     </div>
-                  ) : (
-                    <>
-                      <div className="flex items-center justify-between gap-3">
-                        <div className="flex items-center gap-2 text-[14px] font-medium text-neutral-700">
-                          <Clock className="w-4 h-4 text-neutral-400 stroke-[2]" />
-                          <span>Request sent</span>
-                        </div>
-                        {profile.relationship.pending_request_id && (
-                          <button
-                            type="button"
-                            onClick={() => setIsConfirmingCancel(true)}
-                            disabled={isActionInProgress}
-                            className="h-8 px-3.5 rounded-full bg-black/[0.06] hover:bg-black/[0.1] text-[13px] font-medium text-neutral-700 transition-colors cursor-pointer"
-                          >
-                            Cancel
-                          </button>
-                        )}
-                      </div>
-                      {profile.relationship.request_context && (
-                        <p className="text-[13.5px] text-neutral-600 bg-black/[0.04] px-3 py-2 rounded-[12px] leading-relaxed">
-                          &ldquo;{profile.relationship.request_context}&rdquo;
-                        </p>
-                      )}
-                    </>
+                    {profile.relationship.pending_request_id && (
+                      <button
+                        type="button"
+                        onClick={() => setConfirmAction('cancel_request')}
+                        disabled={isActionInProgress}
+                        className="h-8 px-3.5 rounded-full bg-black/[0.06] hover:bg-black/[0.1] text-[13px] font-medium text-neutral-700 transition-colors cursor-pointer"
+                      >
+                        Cancel
+                      </button>
+                    )}
+                  </div>
+                  {profile.relationship.request_context && (
+                    <div className="bg-[#F2F2F5] px-3 py-2 rounded-[12px] space-y-0.5">
+                      <span className="block text-[11px] font-medium text-neutral-400">
+                        Note
+                      </span>
+                      <p className="text-[13.5px] text-neutral-700 leading-relaxed break-words">
+                        {profile.relationship.request_context}
+                      </p>
+                    </div>
                   )}
                 </div>
               )}
@@ -630,69 +682,44 @@ export const OtherUserProfileModal: React.FC<OtherUserProfileModalProps> = ({
               {/* Quiet Incoming Request Shortcut */}
               {status === 'request_received' && profile.relationship.pending_request_id && (
                 <div className="p-3.5 rounded-[20px] ios-tile space-y-2.5">
-                  {isConfirmingDecline ? (
-                    <div className="space-y-2.5">
-                      <p className="text-[13.5px] text-neutral-700 text-center">
-                        Decline @{profile.username}&apos;s request? They&apos;ll see it was declined (no reason shown).
+                  {profile.relationship.request_context && (
+                    <div className="bg-[#F2F2F5] px-3 py-2 rounded-[12px] space-y-0.5">
+                      <span className="block text-[11px] font-medium text-neutral-400">
+                        Note
+                      </span>
+                      <p className="text-[13.5px] text-neutral-800 leading-relaxed break-words">
+                        {profile.relationship.request_context}
                       </p>
-                      <div className="flex items-center gap-2">
-                        <button
-                          type="button"
-                          onClick={() => setIsConfirmingDecline(false)}
-                          disabled={isActionInProgress}
-                          className="flex-1 h-9 rounded-full bg-transparent hover:bg-black/[0.05] text-[13.5px] font-medium text-neutral-600 cursor-pointer"
-                        >
-                          Cancel
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() =>
-                            handleDeclineRequest(profile.relationship.pending_request_id!)
-                          }
-                          disabled={isActionInProgress}
-                          className="flex-1 h-9 rounded-full bg-[#FF3B30] hover:bg-[#E0332A] text-white text-[13.5px] font-semibold cursor-pointer disabled:opacity-50"
-                        >
-                          {isActionInProgress ? 'Declining...' : 'Decline'}
-                        </button>
-                      </div>
                     </div>
-                  ) : (
-                    <>
-                      {profile.relationship.request_context && (
-                        <p className="text-[13.5px] text-neutral-700 bg-black/[0.04] px-3 py-2 rounded-[12px] leading-relaxed">
-                          &ldquo;{profile.relationship.request_context}&rdquo;
-                        </p>
-                      )}
-
-                      <div className="flex items-center gap-2">
-                        <button
-                          type="button"
-                          onClick={() =>
-                            handleAcceptRequest(profile.relationship.pending_request_id!)
-                          }
-                          disabled={isActionInProgress}
-                          className="flex-1 h-10 rounded-full bg-[#007AFF] hover:bg-[#006DE6] text-white text-[14.5px] font-semibold flex items-center justify-center gap-1.5 transition-colors disabled:opacity-50 cursor-pointer active:scale-[0.98]"
-                        >
-                          {isActionInProgress ? (
-                            <Loader2 className="w-4 h-4 animate-spin" />
-                          ) : (
-                            <>
-                              <Check className="w-4 h-4 stroke-[2.2]" />
-                              <span>Accept</span>
-                            </>
-                          )}
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => setIsConfirmingDecline(true)}
-                          disabled={isActionInProgress}
-                          className="flex-1 h-10 rounded-full bg-black/[0.06] hover:bg-black/[0.1] text-neutral-800 text-[14.5px] font-medium transition-colors cursor-pointer"
-                        >
-                          Decline
-                        </button>
-                      </div>
-                    </>
                   )}
+
+                  <div className="flex items-center gap-2">
+                    <button
+                      type="button"
+                      onClick={() =>
+                        handleAcceptRequest(profile.relationship.pending_request_id!)
+                      }
+                      disabled={isActionInProgress}
+                      className="flex-1 h-10 rounded-full bg-[#007AFF] hover:bg-[#006DE6] text-white text-[14.5px] font-semibold flex items-center justify-center gap-1.5 transition-colors disabled:opacity-50 cursor-pointer active:scale-[0.98]"
+                    >
+                      {isActionInProgress ? (
+                        <Loader2 className="w-4 h-4 animate-spin" />
+                      ) : (
+                        <>
+                          <Check className="w-4 h-4 stroke-[2.2]" />
+                          <span>Accept</span>
+                        </>
+                      )}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setConfirmAction('decline')}
+                      disabled={isActionInProgress}
+                      className="flex-1 h-10 rounded-full bg-black/[0.06] hover:bg-black/[0.1] text-neutral-800 text-[14.5px] font-medium transition-colors cursor-pointer"
+                    >
+                      Decline
+                    </button>
+                  </div>
                 </div>
               )}
 
@@ -729,8 +756,9 @@ export const OtherUserProfileModal: React.FC<OtherUserProfileModalProps> = ({
                   className="p-4 rounded-[22px] ios-tile space-y-3"
                 >
                   <div className="flex items-center justify-between">
-                    <h3 className="text-[13px] font-semibold text-neutral-500 uppercase tracking-[0.04em]">
-                      Streaks
+                    <h3 className="inline-flex items-center gap-1.5 text-[13px] font-semibold text-neutral-500 uppercase tracking-[0.04em]">
+                      <StreakMark className="w-3.5 h-3.5 text-amber-500" />
+                      <span>Streaks</span>
                     </h3>
 
                     {availableStreakTypes.length > 0 && !showStartStreakPicker && (
@@ -868,81 +896,25 @@ export const OtherUserProfileModal: React.FC<OtherUserProfileModalProps> = ({
               {status !== 'self' && status !== 'viewer_blocked' && (
                 <div className="rounded-[22px] ios-tile overflow-hidden divide-y divide-black/[0.06]">
                   {status === 'connected' && (
-                    <>
-                      {isConfirmingUnfriend ? (
-                        <div className="p-3.5 space-y-2.5">
-                          <p className="text-[13.5px] text-neutral-700 text-center">
-                            Disconnect from {displayName}?
-                          </p>
-                          <div className="flex items-center gap-2">
-                            <button
-                              type="button"
-                              onClick={() => setIsConfirmingUnfriend(false)}
-                              disabled={isActionInProgress}
-                              className="flex-1 h-9 rounded-full bg-transparent hover:bg-black/[0.05] text-[13.5px] font-medium text-neutral-600 cursor-pointer"
-                            >
-                              Cancel
-                            </button>
-                            <button
-                              type="button"
-                              onClick={handleUnfriend}
-                              disabled={isActionInProgress}
-                              className="flex-1 h-9 rounded-full bg-[#FF3B30] hover:bg-[#E0332A] text-white text-[13.5px] font-semibold cursor-pointer disabled:opacity-50"
-                            >
-                              Disconnect
-                            </button>
-                          </div>
-                        </div>
-                      ) : (
-                        <button
-                          type="button"
-                          onClick={() => setIsConfirmingUnfriend(true)}
-                          className="w-full h-12 px-4 flex items-center gap-3 text-[15px] font-medium text-neutral-800 hover:bg-black/[0.02] transition-colors cursor-pointer text-left"
-                        >
-                          <Trash2 className="w-[17px] h-[17px] text-neutral-500 stroke-[2]" />
-                          <span>Disconnect</span>
-                        </button>
-                      )}
-                    </>
+                    <button
+                      type="button"
+                      onClick={() => setConfirmAction('disconnect')}
+                      className="w-full h-12 px-4 flex items-center gap-3 text-[15px] font-medium text-neutral-800 hover:bg-black/[0.02] transition-colors cursor-pointer text-left"
+                    >
+                      <UserMinus className="w-[17px] h-[17px] text-neutral-500 stroke-[2]" />
+                      <span>Disconnect</span>
+                    </button>
                   )}
 
                   {status !== 'blocked' && (
-                    <>
-                      {isConfirmingBlock ? (
-                        <div className="p-3.5 space-y-2.5">
-                          <p className="text-[13.5px] text-neutral-700 text-center">
-                            Block @{profile.username}? They won&apos;t be able to message, find, or send requests to you.
-                          </p>
-                          <div className="flex items-center gap-2">
-                            <button
-                              type="button"
-                              onClick={() => setIsConfirmingBlock(false)}
-                              disabled={isActionInProgress}
-                              className="flex-1 h-9 rounded-full bg-transparent hover:bg-black/[0.05] text-[13.5px] font-medium text-neutral-600 cursor-pointer"
-                            >
-                              Cancel
-                            </button>
-                            <button
-                              type="button"
-                              onClick={handleBlock}
-                              disabled={isActionInProgress}
-                              className="flex-1 h-9 rounded-full bg-[#FF3B30] hover:bg-[#E0332A] text-white text-[13.5px] font-semibold cursor-pointer disabled:opacity-50"
-                            >
-                              Block
-                            </button>
-                          </div>
-                        </div>
-                      ) : (
-                        <button
-                          type="button"
-                          onClick={() => setIsConfirmingBlock(true)}
-                          className="w-full h-12 px-4 flex items-center gap-3 text-[15px] font-medium text-[#FF3B30] hover:bg-rose-50/60 transition-colors cursor-pointer text-left"
-                        >
-                          <Ban className="w-[17px] h-[17px] stroke-[2]" />
-                          <span>Block @{profile.username}</span>
-                        </button>
-                      )}
-                    </>
+                    <button
+                      type="button"
+                      onClick={() => setConfirmAction('block')}
+                      className="w-full h-12 px-4 flex items-center gap-3 text-[15px] font-medium text-[#FF3B30] hover:bg-rose-50/60 transition-colors cursor-pointer text-left"
+                    >
+                      <Ban className="w-[17px] h-[17px] stroke-[2]" />
+                      <span>Block @{profile.username}</span>
+                    </button>
                   )}
                 </div>
               )}
@@ -959,5 +931,22 @@ export const OtherUserProfileModal: React.FC<OtherUserProfileModalProps> = ({
         />
       )}
     </div>
+  );
+
+  if (typeof document === 'undefined') {
+    return (
+      <>
+        {modal}
+        {confirmSheet}
+      </>
+    );
+  }
+
+  return createPortal(
+    <>
+      {modal}
+      {confirmSheet}
+    </>,
+    document.body
   );
 };

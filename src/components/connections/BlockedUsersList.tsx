@@ -1,6 +1,7 @@
 import { useState } from 'react';
-import { User, AlertCircle } from 'lucide-react';
+import { AlertCircle } from 'lucide-react';
 import { TchatBlock } from '../../domains/connections/types';
+import { getFeedInitials } from '../../domains/feed/validation';
 
 interface BlockedUsersListProps {
   blocks: TchatBlock[];
@@ -74,7 +75,9 @@ export function BlockedUsersList({
                       className="w-full h-full object-cover grayscale opacity-60"
                     />
                   ) : (
-                    <User className="w-5 h-5" />
+                    <span className="text-[13px] font-semibold uppercase text-neutral-600">
+                      {getFeedInitials(target?.display_name, target?.username)}
+                    </span>
                   )}
                 </div>
 

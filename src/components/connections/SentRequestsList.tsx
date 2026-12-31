@@ -1,6 +1,8 @@
 import { useState } from 'react';
+import { createPortal } from 'react-dom';
 import { AlertCircle } from 'lucide-react';
 import { TchatConnectionRequest } from '../../domains/connections/types';
+import { getFeedInitials } from '../../domains/feed/validation';
 
 interface SentRequestsListProps {
   requests: TchatConnectionRequest[];
@@ -17,7 +19,7 @@ export function SentRequestsList({
   isLoading,
   onOpenProfile,
 }: SentRequestsListProps) {
-  const [confirmCancelId, setConfirmCancelId] = useState<string | null>(null);
+  const [confirmCancelReq, setConfirmCancelReq] = useState<TchatConnectionRequest | null>(null);
   const [cancellingId, setCancellingId] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
 
@@ -26,10 +28,11 @@ export function SentRequestsList({
     setError(null);
     try {
       await onCancel(requestId, recipientId);
-      setConfirmCancelId(null);
+      setConfirmCancelReq(null);
     } catch (err: unknown) {
       const msg = err instanceof Error ? err.message : 'Failed to cancel request.';
       setError(msg);
+      setConfirmCancelReq(null);
     } finally {
       setCancellingId(null);
     }
@@ -46,6 +49,82 @@ export function SentRequestsList({
     );
   }
 
+  const sheetRecipient = confirmCancelReq?.recipient;
+  const sheetUsername = sheetRecipient?.username || 'member';
+  const sheetName = sheetRecipient?.display_name || sheetUsername;
+  const sheetBusy = confirmCancelReq ? cancellingId === confirmCancelReq.id : false;
+
+  const confirmSheet = confirmCancelReq ? (
+    <div
+      id="sent-request-cancel-sheet"
+      className="fixed inset-0 z-[70] flex flex-col justify-end p-3 bg-black/28 backdrop-blur-[2px]"
+      onClick={() => {
+        if (!sheetBusy) setConfirmCancelReq(null);
+      }}
+    >
+      <div
+        className="w-full max-w-md mx-auto space-y-2 pb-[env(safe-area-inset-bottom,0px)]"
+        onClick={(e) => e.stopPropagation()}
+      >
+        <div className="rounded-[22px] bg-white/95 backdrop-blur-2xl shadow-[0_14px_40px_rgba(0,0,0,0.16)] overflow-hidden divide-y divide-black/[0.07]">
+          <div className="px-5 py-3.5 flex items-center gap-3">
+            <div className="w-10 h-10 rounded-[11px] bg-neutral-100 ring-[0.5px] ring-black/10 overflow-hidden shrink-0 flex items-center justify-center text-neutral-600">
+              {sheetRecipient?.avatar_url ? (
+                <img
+                  src={sheetRecipient.avatar_url}
+                  alt={sheetName}
+                  referrerPolicy="no-referrer"
+                  className="w-full h-full object-cover"
+                />
+              ) : (
+                <span className="text-[12px] font-semibold uppercase">
+                  {getFeedInitials(sheetRecipient?.display_name, sheetRecipient?.username)}
+                </span>
+              )}
+            </div>
+            <div className="min-w-0 flex-1">
+              <p className="text-[15px] font-semibold text-neutral-900 truncate">
+                {sheetName}
+              </p>
+              <p className="text-[12.5px] text-neutral-500 truncate">
+                @{sheetUsername}
+              </p>
+            </div>
+          </div>
+
+          <div className="px-5 py-4 space-y-3 text-center">
+            <p className="text-[15px] font-semibold text-neutral-900">
+              Cancel request to @{sheetUsername}?
+            </p>
+            <p className="text-[13px] text-neutral-500 leading-relaxed">
+              Your note will be removed. You can send another request later.
+            </p>
+            <button
+              id={`btn-confirm-cancel-sent-${confirmCancelReq.id}`}
+              type="button"
+              disabled={sheetBusy}
+              onClick={() =>
+                handleCancelConfirm(confirmCancelReq.id, confirmCancelReq.recipient_id)
+              }
+              className="w-full py-3 rounded-[14px] bg-[#FF3B30] hover:bg-[#E0332A] text-white text-[15px] font-semibold transition-colors cursor-pointer disabled:opacity-50"
+            >
+              {sheetBusy ? 'Cancelling...' : 'Cancel Request'}
+            </button>
+          </div>
+        </div>
+
+        <button
+          type="button"
+          disabled={sheetBusy}
+          onClick={() => setConfirmCancelReq(null)}
+          className="w-full py-3.5 rounded-[18px] bg-white hover:bg-neutral-50 text-[16px] font-semibold text-[#007AFF] shadow-[0_6px_20px_rgba(0,0,0,0.08)] transition-colors cursor-pointer disabled:opacity-50"
+        >
+          Keep Request
+        </button>
+      </div>
+    </div>
+  ) : null;
+
   return (
     <div id="sent-requests-list" className="space-y-3">
       {error && (
@@ -61,7 +140,6 @@ export function SentRequestsList({
         const name = recipient?.display_name || username;
         const isDeclined = req.status === 'declined';
         const isBusy = cancellingId === req.id;
-        const isConfirming = confirmCancelId === req.id;
         const dateFormatted = new Date(isDeclined ? req.updated_at : req.created_at).toLocaleDateString(undefined, {
           month: 'short',
           day: 'numeric',
@@ -90,7 +168,7 @@ export function SentRequestsList({
                     />
                   ) : (
                     <span className="text-[13px] font-semibold uppercase">
-                      {username.slice(0, 2)}
+                      {getFeedInitials(recipient?.display_name, recipient?.username)}
                     </span>
                   )}
                 </div>
@@ -116,7 +194,10 @@ export function SentRequestsList({
               )}
             </div>
 
-            <div className="px-3.5 py-2.5 rounded-[14px] bg-[#F2F2F5]">
+            <div className="px-3.5 py-2.5 rounded-[14px] bg-[#F2F2F5] space-y-0.5">
+              <span className="block text-[11px] font-medium text-neutral-400">
+                Note
+              </span>
               <p className={`text-[14px] leading-relaxed break-words ${isDeclined ? 'text-neutral-600' : 'text-neutral-800'}`}>
                 {req.context}
               </p>
@@ -138,38 +219,13 @@ export function SentRequestsList({
                   </button>
                 )}
               </div>
-            ) : isConfirming ? (
-              <div className="p-3 rounded-[16px] bg-[#F2F2F5] space-y-2.5">
-                <p className="text-[13px] text-neutral-700 leading-snug">
-                  Cancel your request to <span className="font-semibold text-neutral-900">@{username}</span>? Your note will be removed.
-                </p>
-                <div className="flex items-center gap-2">
-                  <button
-                    type="button"
-                    disabled={isBusy}
-                    onClick={() => setConfirmCancelId(null)}
-                    className="flex-1 h-9 rounded-full bg-transparent hover:bg-black/[0.05] text-[13.5px] font-medium text-neutral-600 transition-colors cursor-pointer disabled:opacity-50"
-                  >
-                    Keep
-                  </button>
-                  <button
-                    id={`btn-confirm-cancel-sent-${req.id}`}
-                    type="button"
-                    disabled={isBusy}
-                    onClick={() => handleCancelConfirm(req.id, req.recipient_id)}
-                    className="flex-1 h-9 rounded-full bg-[#FF3B30] hover:bg-[#E0332A] text-white text-[13.5px] font-semibold transition-colors cursor-pointer disabled:opacity-50"
-                  >
-                    {isBusy ? 'Cancelling...' : 'Cancel Request'}
-                  </button>
-                </div>
-              </div>
             ) : (
               <div className="flex justify-end">
                 <button
                   id={`btn-cancel-sent-${req.id}`}
                   type="button"
                   disabled={isBusy}
-                  onClick={() => setConfirmCancelId(req.id)}
+                  onClick={() => setConfirmCancelReq(req)}
                   className="h-9 px-4 rounded-full bg-black/[0.055] hover:bg-rose-50 hover:text-[#FF3B30] text-neutral-700 text-[13.5px] font-medium transition-colors cursor-pointer disabled:opacity-50"
                 >
                   Cancel
@@ -179,6 +235,9 @@ export function SentRequestsList({
           </div>
         );
       })}
+
+      {confirmSheet &&
+        (typeof document !== 'undefined' ? createPortal(confirmSheet, document.body) : confirmSheet)}
     </div>
   );
 }

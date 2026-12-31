@@ -2,7 +2,7 @@ import { useState, useEffect, useCallback, useRef, type TouchEvent } from 'react
 import {
   ChevronLeft,
   Loader2,
-  Database,
+  RotateCcw,
   CheckCircle2,
   AlertCircle,
 } from 'lucide-react';
@@ -350,19 +350,18 @@ export function ConnectionsView({
         <div className="w-10 shrink-0" aria-hidden="true" />
       </header>
 
-      {/* Database Schema Notification if tables need remote execution */}
+      {/* Calm unavailable banner if connections data cannot be loaded yet */}
       {isSchemaPending && (
-        <div className="mx-4 mt-2 p-3.5 rounded-[18px] bg-amber-50 border border-amber-200/80 text-xs text-amber-950 space-y-1.5 shrink-0">
-          <div className="flex items-center gap-2 font-medium text-amber-800">
-            <Database className="w-4 h-4 shrink-0" />
-            <span>Remote Database Migration Ready</span>
-          </div>
-          <p className="text-[11px] text-amber-900/80 leading-relaxed">
-            The SQL migration for Connections, Requests, and Blocks is generated at:
-          </p>
-          <code className="block p-1.5 rounded-lg bg-white/80 font-mono text-[10px] text-amber-900 break-all border border-amber-200">
-            supabase/migrations/20260913010000_create_tchat_connections_and_blocks.sql
-          </code>
+        <div className="mx-4 mt-2 px-3.5 py-3 rounded-[18px] bg-amber-50 border border-amber-200/80 text-[13px] text-amber-900 flex items-center justify-between gap-3 shrink-0">
+          <span>Connections are temporarily unavailable.</span>
+          <button
+            type="button"
+            onClick={handleRefresh}
+            className="inline-flex items-center gap-1.5 h-8 px-3 rounded-full bg-white hover:bg-amber-100/60 border border-amber-200/80 text-[12.5px] font-semibold text-amber-900 shrink-0 cursor-pointer"
+          >
+            <RotateCcw className="w-3.5 h-3.5" />
+            <span>Retry</span>
+          </button>
         </div>
       )}
 

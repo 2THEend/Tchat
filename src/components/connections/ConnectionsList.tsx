@@ -1,4 +1,5 @@
 import { useMemo, useState } from 'react';
+import { createPortal } from 'react-dom';
 import {
   User,
   MoreHorizontal,
@@ -10,6 +11,7 @@ import {
   ShieldAlert,
 } from 'lucide-react';
 import { TchatConnection } from '../../domains/connections/types';
+import { getFeedInitials } from '../../domains/feed/validation';
 
 interface ConnectionsListProps {
   connections: TchatConnection[];
@@ -197,7 +199,7 @@ export function ConnectionsList({
                       />
                     ) : (
                       <span className="text-[13px] font-semibold uppercase text-neutral-600">
-                        {(other?.username || name).slice(0, 2)}
+                        {getFeedInitials(other?.display_name, other?.username)}
                       </span>
                     )}
                   </div>
@@ -257,158 +259,164 @@ export function ConnectionsList({
         </div>
       )}
 
-      {/* Native iOS Action Sheet (keeps Unfriend & Block calm and out of the main list) */}
-      {activeConnection && (
-        <div
-          id="connection-action-sheet"
-          className="absolute inset-0 z-40 flex flex-col justify-end p-3 bg-black/25 backdrop-blur-[2px]"
-          onClick={closeSheet}
-        >
+      {/* Native iOS Action Sheet (portaled to root; keeps Disconnect & Block calm and out of the main list) */}
+      {activeConnection && (() => {
+        const sheet = (
           <div
-            className="w-full space-y-2 pb-[env(safe-area-inset-bottom,0px)]"
-            onClick={(e) => e.stopPropagation()}
+            id="connection-action-sheet"
+            className="fixed inset-0 z-[70] flex flex-col justify-end p-3 bg-black/28 backdrop-blur-[2px]"
+            onClick={closeSheet}
           >
-            <div className="rounded-[22px] bg-white/95 backdrop-blur-2xl shadow-[0_14px_40px_rgba(0,0,0,0.16)] overflow-hidden divide-y divide-black/[0.07]">
-              {/* Person Header + Quiet Metadata */}
-              <div className="px-5 py-4 flex items-center gap-3.5">
-                <div className="w-11 h-11 rounded-[12px] bg-neutral-100 ring-[0.5px] ring-black/10 overflow-hidden shrink-0 flex items-center justify-center text-neutral-400">
-                  {sheetOther?.avatar_url ? (
-                    <img
-                      src={sheetOther.avatar_url}
-                      alt={sheetOther.display_name || sheetOther.username}
-                      referrerPolicy="no-referrer"
-                      className="w-full h-full object-cover"
-                    />
-                  ) : (
-                    <User className="w-5 h-5" />
-                  )}
+            <div
+              className="w-full max-w-md mx-auto space-y-2 pb-[env(safe-area-inset-bottom,0px)]"
+              onClick={(e) => e.stopPropagation()}
+            >
+              <div className="rounded-[22px] bg-white/95 backdrop-blur-2xl shadow-[0_14px_40px_rgba(0,0,0,0.16)] overflow-hidden divide-y divide-black/[0.07]">
+                {/* Person Header + Quiet Metadata */}
+                <div className="px-5 py-4 flex items-center gap-3.5">
+                  <div className="w-11 h-11 rounded-[12px] bg-neutral-100 ring-[0.5px] ring-black/10 overflow-hidden shrink-0 flex items-center justify-center text-neutral-600">
+                    {sheetOther?.avatar_url ? (
+                      <img
+                        src={sheetOther.avatar_url}
+                        alt={sheetOther.display_name || sheetOther.username}
+                        referrerPolicy="no-referrer"
+                        className="w-full h-full object-cover"
+                      />
+                    ) : (
+                      <span className="text-[13px] font-semibold uppercase">
+                        {getFeedInitials(sheetOther?.display_name, sheetOther?.username)}
+                      </span>
+                    )}
+                  </div>
+                  <div className="min-w-0 flex-1">
+                    <p className="text-[15.5px] font-semibold text-neutral-900 truncate">
+                      {sheetOther?.display_name || sheetOther?.username || 'Tchat Member'}
+                    </p>
+                    <p className="text-[12.5px] text-neutral-500 truncate">
+                      @{sheetOther?.username || 'member'} · Connected {sheetConnectedDate}
+                    </p>
+                  </div>
                 </div>
-                <div className="min-w-0 flex-1">
-                  <p className="text-[15.5px] font-semibold text-neutral-900 truncate">
-                    {sheetOther?.display_name || sheetOther?.username || 'Tchat Member'}
-                  </p>
-                  <p className="text-[12.5px] text-neutral-500 truncate">
-                    @{sheetOther?.username || 'member'} · Connected {sheetConnectedDate}
-                  </p>
-                </div>
+
+                {error && (
+                  <div className="px-5 py-2.5 bg-rose-50 text-[12.5px] text-rose-700 flex items-center gap-2">
+                    <AlertCircle className="w-4 h-4 shrink-0" />
+                    <span>{error}</span>
+                  </div>
+                )}
+
+                {confirmMode === 'unfriend' ? (
+                  <div className="px-5 py-4 space-y-3 text-center">
+                    <p className="text-[15px] font-semibold text-neutral-900">
+                      Disconnect @{sheetOther?.username}?
+                    </p>
+                    <p className="text-[13px] text-neutral-500 leading-relaxed">
+                      They won&apos;t be blocked and you can reconnect later with a new request.
+                    </p>
+                    <button
+                      id={`btn-confirm-unfriend-${sheetOtherId}`}
+                      type="button"
+                      disabled={sheetBusy}
+                      onClick={() => handleUnfriendConfirm(sheetOtherId)}
+                      className="w-full py-3 rounded-[14px] bg-[#FF3B30] hover:bg-[#E0332A] text-white text-[15px] font-semibold transition-colors cursor-pointer disabled:opacity-50"
+                    >
+                      {sheetBusy ? 'Disconnecting...' : 'Disconnect'}
+                    </button>
+                  </div>
+                ) : confirmMode === 'block' ? (
+                  <div className="px-5 py-4 space-y-3 text-center">
+                    <p className="text-[15px] font-semibold text-neutral-900">
+                      Block @{sheetOther?.username}?
+                    </p>
+                    <p className="text-[13px] text-neutral-500 leading-relaxed">
+                      This ends the connection and stops them from finding you, viewing your profile, or sending requests.
+                    </p>
+                    <button
+                      id={`btn-confirm-block-${sheetOtherId}`}
+                      type="button"
+                      disabled={sheetBusy}
+                      onClick={() => handleBlockConfirm(sheetOtherId)}
+                      className="w-full py-3 rounded-[14px] bg-[#FF3B30] hover:bg-[#E0332A] text-white text-[15px] font-semibold transition-colors cursor-pointer disabled:opacity-50"
+                    >
+                      {sheetBusy ? 'Blocking...' : 'Confirm Block'}
+                    </button>
+                  </div>
+                ) : (
+                  <>
+                    {onOpenConversation && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          triggerTapHaptic();
+                          closeSheet();
+                          onOpenConversation(sheetOtherId, sheetOther);
+                        }}
+                        className="w-full py-3.5 px-5 flex items-center gap-3.5 text-left text-[15.5px] font-medium text-neutral-900 hover:bg-black/[0.03] transition-colors cursor-pointer"
+                      >
+                        <MessageCircle className="w-[18px] h-[18px] text-[#007AFF] shrink-0" />
+                        <span>Send Message</span>
+                      </button>
+                    )}
+
+                    {sheetOther?.id && onOpenProfile && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          triggerTapHaptic();
+                          const targetId = sheetOther.id;
+                          closeSheet();
+                          onOpenProfile(targetId);
+                        }}
+                        className="w-full py-3.5 px-5 flex items-center gap-3.5 text-left text-[15.5px] font-medium text-neutral-900 hover:bg-black/[0.03] transition-colors cursor-pointer"
+                      >
+                        <User className="w-[18px] h-[18px] text-neutral-500 shrink-0" />
+                        <span>View Profile</span>
+                      </button>
+                    )}
+
+                    <button
+                      id={`btn-unfriend-${sheetOtherId}`}
+                      type="button"
+                      onClick={() => {
+                        triggerTapHaptic();
+                        setConfirmMode('unfriend');
+                      }}
+                      className="w-full py-3.5 px-5 flex items-center gap-3.5 text-left text-[15.5px] font-medium text-neutral-900 hover:bg-black/[0.03] transition-colors cursor-pointer"
+                    >
+                      <UserMinus className="w-[18px] h-[18px] text-neutral-500 shrink-0" />
+                      <span>Disconnect</span>
+                    </button>
+
+                    <button
+                      id={`btn-block-${sheetOtherId}`}
+                      type="button"
+                      onClick={() => {
+                        triggerTapHaptic();
+                        setConfirmMode('block');
+                      }}
+                      className="w-full py-3.5 px-5 flex items-center gap-3.5 text-left text-[15.5px] font-medium text-[#FF3B30] hover:bg-rose-50/70 transition-colors cursor-pointer"
+                    >
+                      <ShieldAlert className="w-[18px] h-[18px] text-[#FF3B30] shrink-0" />
+                      <span>Block @{sheetOther?.username || 'user'}</span>
+                    </button>
+                  </>
+                )}
               </div>
 
-              {error && (
-                <div className="px-5 py-2.5 bg-rose-50 text-[12.5px] text-rose-700 flex items-center gap-2">
-                  <AlertCircle className="w-4 h-4 shrink-0" />
-                  <span>{error}</span>
-                </div>
-              )}
-
-              {confirmMode === 'unfriend' ? (
-                <div className="px-5 py-4 space-y-3 text-center">
-                  <p className="text-[15px] font-semibold text-neutral-900">
-                    Remove @{sheetOther?.username}?
-                  </p>
-                  <p className="text-[13px] text-neutral-500 leading-relaxed">
-                    They will not be blocked and you can reconnect later with a new request.
-                  </p>
-                  <button
-                    id={`btn-confirm-unfriend-${sheetOtherId}`}
-                    type="button"
-                    disabled={sheetBusy}
-                    onClick={() => handleUnfriendConfirm(sheetOtherId)}
-                    className="w-full py-3 rounded-[14px] bg-[#FF3B30] hover:bg-[#E0332A] text-white text-[15px] font-semibold transition-colors cursor-pointer disabled:opacity-50"
-                  >
-                    {sheetBusy ? 'Removing...' : 'Confirm Remove'}
-                  </button>
-                </div>
-              ) : confirmMode === 'block' ? (
-                <div className="px-5 py-4 space-y-3 text-center">
-                  <p className="text-[15px] font-semibold text-neutral-900">
-                    Block @{sheetOther?.username}?
-                  </p>
-                  <p className="text-[13px] text-neutral-500 leading-relaxed">
-                    This ends the connection and stops them from finding you, viewing your profile, or sending requests.
-                  </p>
-                  <button
-                    id={`btn-confirm-block-${sheetOtherId}`}
-                    type="button"
-                    disabled={sheetBusy}
-                    onClick={() => handleBlockConfirm(sheetOtherId)}
-                    className="w-full py-3 rounded-[14px] bg-[#FF3B30] hover:bg-[#E0332A] text-white text-[15px] font-semibold transition-colors cursor-pointer disabled:opacity-50"
-                  >
-                    {sheetBusy ? 'Blocking...' : 'Confirm Block'}
-                  </button>
-                </div>
-              ) : (
-                <>
-                  {onOpenConversation && (
-                    <button
-                      type="button"
-                      onClick={() => {
-                        triggerTapHaptic();
-                        closeSheet();
-                        onOpenConversation(sheetOtherId, sheetOther);
-                      }}
-                      className="w-full py-3.5 px-5 flex items-center gap-3.5 text-left text-[15.5px] font-medium text-neutral-900 hover:bg-black/[0.03] transition-colors cursor-pointer"
-                    >
-                      <MessageCircle className="w-[18px] h-[18px] text-[#007AFF] shrink-0" />
-                      <span>Send Message</span>
-                    </button>
-                  )}
-
-                  {sheetOther?.id && onOpenProfile && (
-                    <button
-                      type="button"
-                      onClick={() => {
-                        triggerTapHaptic();
-                        const targetId = sheetOther.id;
-                        closeSheet();
-                        onOpenProfile(targetId);
-                      }}
-                      className="w-full py-3.5 px-5 flex items-center gap-3.5 text-left text-[15.5px] font-medium text-neutral-900 hover:bg-black/[0.03] transition-colors cursor-pointer"
-                    >
-                      <User className="w-[18px] h-[18px] text-neutral-500 shrink-0" />
-                      <span>View Profile</span>
-                    </button>
-                  )}
-
-                  <button
-                    id={`btn-unfriend-${sheetOtherId}`}
-                    type="button"
-                    onClick={() => {
-                      triggerTapHaptic();
-                      setConfirmMode('unfriend');
-                    }}
-                    className="w-full py-3.5 px-5 flex items-center gap-3.5 text-left text-[15.5px] font-medium text-neutral-900 hover:bg-black/[0.03] transition-colors cursor-pointer"
-                  >
-                    <UserMinus className="w-[18px] h-[18px] text-neutral-500 shrink-0" />
-                    <span>Unfriend</span>
-                  </button>
-
-                  <button
-                    id={`btn-block-${sheetOtherId}`}
-                    type="button"
-                    onClick={() => {
-                      triggerTapHaptic();
-                      setConfirmMode('block');
-                    }}
-                    className="w-full py-3.5 px-5 flex items-center gap-3.5 text-left text-[15.5px] font-medium text-[#FF3B30] hover:bg-rose-50/70 transition-colors cursor-pointer"
-                  >
-                    <ShieldAlert className="w-[18px] h-[18px] text-[#FF3B30] shrink-0" />
-                    <span>Block</span>
-                  </button>
-                </>
-              )}
+              <button
+                type="button"
+                disabled={sheetBusy}
+                onClick={closeSheet}
+                className="w-full py-3.5 rounded-[18px] bg-white hover:bg-neutral-50 text-[16px] font-semibold text-[#007AFF] shadow-[0_6px_20px_rgba(0,0,0,0.08)] transition-colors cursor-pointer disabled:opacity-50"
+              >
+                Cancel
+              </button>
             </div>
-
-            <button
-              type="button"
-              disabled={sheetBusy}
-              onClick={closeSheet}
-              className="w-full py-3.5 rounded-[18px] bg-white hover:bg-neutral-50 text-[16px] font-semibold text-[#007AFF] shadow-[0_6px_20px_rgba(0,0,0,0.08)] transition-colors cursor-pointer disabled:opacity-50"
-            >
-              Cancel
-            </button>
           </div>
-        </div>
-      )}
+        );
+
+        return typeof document !== 'undefined' ? createPortal(sheet, document.body) : sheet;
+      })()}
     </div>
   );
 }

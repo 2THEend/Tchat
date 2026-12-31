@@ -1,6 +1,8 @@
 import { useState } from 'react';
-import { MoreHorizontal, AlertCircle } from 'lucide-react';
+import { createPortal } from 'react-dom';
+import { MoreHorizontal, AlertCircle, User, EyeOff } from 'lucide-react';
 import { TchatConnectionRequest } from '../../domains/connections/types';
+import { getFeedInitials } from '../../domains/feed/validation';
 
 interface IncomingRequestsListProps {
   requests: TchatConnectionRequest[];
@@ -11,6 +13,11 @@ interface IncomingRequestsListProps {
   onOpenProfile?: (userId: string) => void;
 }
 
+type SheetState =
+  | { req: TchatConnectionRequest; step: 'menu' }
+  | { req: TchatConnectionRequest; step: 'confirm_decline' }
+  | { req: TchatConnectionRequest; step: 'confirm_ignore' };
+
 export function IncomingRequestsList({
   requests,
   onAccept,
@@ -20,8 +27,13 @@ export function IncomingRequestsList({
   onOpenProfile,
 }: IncomingRequestsListProps) {
   const [processingId, setProcessingId] = useState<string | null>(null);
-  const [confirmState, setConfirmState] = useState<{ id: string; mode: 'decline' | 'ignore' } | null>(null);
+  const [sheetState, setSheetState] = useState<SheetState | null>(null);
   const [actionError, setActionError] = useState<string | null>(null);
+
+  const closeSheet = () => {
+    if (processingId) return;
+    setSheetState(null);
+  };
 
   const handleAction = async (
     requestId: string,
@@ -31,10 +43,11 @@ export function IncomingRequestsList({
     setActionError(null);
     try {
       await action();
-      setConfirmState(null);
+      setSheetState(null);
     } catch (err: unknown) {
       const msg = err instanceof Error ? err.message : 'Action failed.';
       setActionError(msg);
+      setSheetState(null);
     } finally {
       setProcessingId(null);
     }
@@ -51,6 +64,138 @@ export function IncomingRequestsList({
     );
   }
 
+  const activeReq = sheetState?.req || null;
+  const activeSender = activeReq?.sender;
+  const activeUsername = activeSender?.username || 'member';
+  const activeName = activeSender?.display_name || activeUsername;
+  const activeBusy = activeReq ? processingId === activeReq.id : false;
+
+  const sheetPortal =
+    sheetState && activeReq ? (
+      <div
+        id="incoming-request-action-sheet"
+        className="fixed inset-0 z-[70] flex flex-col justify-end p-3 bg-black/28 backdrop-blur-[2px]"
+        onClick={closeSheet}
+      >
+        <div
+          className="w-full max-w-md mx-auto space-y-2 pb-[env(safe-area-inset-bottom,0px)]"
+          onClick={(e) => e.stopPropagation()}
+        >
+          <div className="rounded-[22px] bg-white/95 backdrop-blur-2xl shadow-[0_14px_40px_rgba(0,0,0,0.16)] overflow-hidden divide-y divide-black/[0.07]">
+            {/* Person Header */}
+            <div className="px-5 py-3.5 flex items-center gap-3">
+              <div className="w-10 h-10 rounded-[11px] bg-neutral-100 ring-[0.5px] ring-black/10 overflow-hidden shrink-0 flex items-center justify-center text-neutral-600">
+                {activeSender?.avatar_url ? (
+                  <img
+                    src={activeSender.avatar_url}
+                    alt={activeName}
+                    referrerPolicy="no-referrer"
+                    className="w-full h-full object-cover"
+                  />
+                ) : (
+                  <span className="text-[12px] font-semibold uppercase">
+                    {getFeedInitials(activeSender?.display_name, activeSender?.username)}
+                  </span>
+                )}
+              </div>
+              <div className="min-w-0 flex-1">
+                <p className="text-[15px] font-semibold text-neutral-900 truncate">
+                  {activeName}
+                </p>
+                <p className="text-[12.5px] text-neutral-500 truncate">
+                  @{activeUsername}
+                </p>
+              </div>
+            </div>
+
+            {sheetState.step === 'menu' && (
+              <>
+                {activeSender?.id && onOpenProfile && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const targetId = activeSender.id;
+                      setSheetState(null);
+                      onOpenProfile(targetId);
+                    }}
+                    className="w-full py-3.5 px-5 flex items-center gap-3.5 text-left text-[15.5px] font-medium text-neutral-900 hover:bg-black/[0.03] transition-colors cursor-pointer"
+                  >
+                    <User className="w-[18px] h-[18px] text-neutral-500 shrink-0" />
+                    <span>View Profile</span>
+                  </button>
+                )}
+
+                <button
+                  id={`btn-menu-ignore-${activeReq.id}`}
+                  type="button"
+                  onClick={() => setSheetState({ req: activeReq, step: 'confirm_ignore' })}
+                  className="w-full py-3.5 px-5 flex items-center gap-3.5 text-left text-[15.5px] font-medium text-neutral-700 hover:bg-black/[0.03] transition-colors cursor-pointer"
+                >
+                  <EyeOff className="w-[18px] h-[18px] text-neutral-500 shrink-0" />
+                  <span>Ignore Quietly</span>
+                </button>
+              </>
+            )}
+
+            {sheetState.step === 'confirm_decline' && (
+              <div className="px-5 py-4 space-y-3 text-center">
+                <p className="text-[15px] font-semibold text-neutral-900">
+                  Decline @{activeUsername}&apos;s request?
+                </p>
+                <p className="text-[13px] text-neutral-500 leading-relaxed">
+                  They&apos;ll see it was declined, without any reason shown.
+                </p>
+                <button
+                  id={`btn-confirm-decline-${activeReq.id}`}
+                  type="button"
+                  disabled={activeBusy}
+                  onClick={() =>
+                    handleAction(activeReq.id, () =>
+                      onDecline(activeReq.id, activeReq.sender_id)
+                    )
+                  }
+                  className="w-full py-3 rounded-[14px] bg-[#FF3B30] hover:bg-[#E0332A] text-white text-[15px] font-semibold transition-colors cursor-pointer disabled:opacity-50"
+                >
+                  {activeBusy ? 'Declining...' : 'Decline Request'}
+                </button>
+              </div>
+            )}
+
+            {sheetState.step === 'confirm_ignore' && (
+              <div className="px-5 py-4 space-y-3 text-center">
+                <p className="text-[15px] font-semibold text-neutral-900">
+                  Ignore @{activeUsername}&apos;s request?
+                </p>
+                <p className="text-[13px] text-neutral-500 leading-relaxed">
+                  It will be quietly removed and they won&apos;t get any update.
+                </p>
+                <button
+                  id={`btn-confirm-ignore-${activeReq.id}`}
+                  type="button"
+                  disabled={activeBusy}
+                  onClick={() =>
+                    handleAction(activeReq.id, () => onIgnore(activeReq.id))
+                  }
+                  className="w-full py-3 rounded-[14px] bg-neutral-700 hover:bg-neutral-800 text-white text-[15px] font-semibold transition-colors cursor-pointer disabled:opacity-50"
+                >
+                  {activeBusy ? 'Removing...' : 'Ignore Quietly'}
+                </button>
+              </div>
+            )}
+          </div>
+
+          <button
+            type="button"
+            disabled={activeBusy}
+            onClick={closeSheet}
+            className="w-full py-3.5 rounded-[18px] bg-white hover:bg-neutral-50 text-[16px] font-semibold text-[#007AFF] shadow-[0_6px_20px_rgba(0,0,0,0.08)] transition-colors cursor-pointer disabled:opacity-50"
+          >
+            Cancel
+          </button>
+        </div>
+      </div>
+    ) : null;
+
   return (
     <div id="incoming-requests-list" className="space-y-3">
       {actionError && (
@@ -65,7 +210,6 @@ export function IncomingRequestsList({
         const username = sender?.username || 'member';
         const name = sender?.display_name || username;
         const isBusy = processingId === req.id;
-        const activeConfirm = confirmState?.id === req.id ? confirmState.mode : null;
         const dateFormatted = new Date(req.created_at).toLocaleDateString(undefined, {
           month: 'short',
           day: 'numeric',
@@ -95,7 +239,7 @@ export function IncomingRequestsList({
                     />
                   ) : (
                     <span className="text-[13px] font-semibold uppercase">
-                      {username.slice(0, 2)}
+                      {getFeedInitials(sender?.display_name, sender?.username)}
                     </span>
                   )}
                 </div>
@@ -116,101 +260,55 @@ export function IncomingRequestsList({
             </div>
 
             {/* Sender Context Note */}
-            <div className="px-3.5 py-2.5 rounded-[14px] bg-[#F2F2F5]">
+            <div className="px-3.5 py-2.5 rounded-[14px] bg-[#F2F2F5] space-y-0.5">
+              <span className="block text-[11px] font-medium text-neutral-400">
+                Note
+              </span>
               <p className="text-[14px] text-neutral-800 leading-relaxed break-words">
                 {req.context}
               </p>
             </div>
 
-            {/* Confirmation Panel or Actions */}
-            {activeConfirm === 'decline' ? (
-              <div className="p-3 rounded-[16px] bg-[#F2F2F5] space-y-2.5">
-                <p className="text-[13px] text-neutral-700 leading-snug">
-                  Decline <span className="font-semibold text-neutral-900">@{username}</span>&apos;s request? They&apos;ll see it was declined (no reason shown).
-                </p>
-                <div className="flex items-center gap-2">
-                  <button
-                    type="button"
-                    disabled={isBusy}
-                    onClick={() => setConfirmState(null)}
-                    className="flex-1 h-9 rounded-full bg-transparent hover:bg-black/[0.05] text-[13.5px] font-medium text-neutral-600 transition-colors cursor-pointer disabled:opacity-50"
-                  >
-                    Keep
-                  </button>
-                  <button
-                    id={`btn-confirm-decline-${req.id}`}
-                    type="button"
-                    disabled={isBusy}
-                    onClick={() => handleAction(req.id, () => onDecline(req.id, req.sender_id))}
-                    className="flex-1 h-9 rounded-full bg-[#FF3B30] hover:bg-[#E0332A] text-white text-[13.5px] font-semibold transition-colors cursor-pointer disabled:opacity-50"
-                  >
-                    {isBusy ? 'Declining...' : 'Decline'}
-                  </button>
-                </div>
-              </div>
-            ) : activeConfirm === 'ignore' ? (
-              <div className="p-3 rounded-[16px] bg-[#F2F2F5] space-y-2.5">
-                <p className="text-[13px] text-neutral-700 leading-snug">
-                  Quietly remove <span className="font-semibold text-neutral-900">@{username}</span>&apos;s request? They won&apos;t get any update.
-                </p>
-                <div className="flex items-center gap-2">
-                  <button
-                    type="button"
-                    disabled={isBusy}
-                    onClick={() => setConfirmState(null)}
-                    className="flex-1 h-9 rounded-full bg-transparent hover:bg-black/[0.05] text-[13.5px] font-medium text-neutral-600 transition-colors cursor-pointer disabled:opacity-50"
-                  >
-                    Keep
-                  </button>
-                  <button
-                    id={`btn-confirm-ignore-${req.id}`}
-                    type="button"
-                    disabled={isBusy}
-                    onClick={() => handleAction(req.id, () => onIgnore(req.id))}
-                    className="flex-1 h-9 rounded-full bg-neutral-900 hover:bg-neutral-800 text-white text-[13.5px] font-semibold transition-colors cursor-pointer disabled:opacity-50"
-                  >
-                    {isBusy ? 'Removing...' : 'Ignore Quietly'}
-                  </button>
-                </div>
-              </div>
-            ) : (
-              <div className="flex items-center gap-2">
-                <button
-                  id={`btn-accept-${req.id}`}
-                  type="button"
-                  disabled={isBusy}
-                  onClick={() => handleAction(req.id, () => onAccept(req.id, req.sender_id))}
-                  className="flex-1 h-10 px-4 rounded-full bg-[#007AFF] hover:bg-[#006DE6] text-white text-[14px] font-semibold transition-colors disabled:opacity-50 cursor-pointer active:scale-[0.98]"
-                >
-                  {isBusy ? 'Accepting...' : 'Accept'}
-                </button>
+            {/* Actions */}
+            <div className="flex items-center gap-2">
+              <button
+                id={`btn-accept-${req.id}`}
+                type="button"
+                disabled={isBusy}
+                onClick={() => handleAction(req.id, () => onAccept(req.id, req.sender_id))}
+                className="flex-1 h-10 px-4 rounded-full bg-[#007AFF] hover:bg-[#006DE6] text-white text-[14px] font-semibold transition-colors disabled:opacity-50 cursor-pointer active:scale-[0.98]"
+              >
+                {isBusy ? 'Accepting...' : 'Accept'}
+              </button>
 
-                <button
-                  id={`btn-decline-${req.id}`}
-                  type="button"
-                  disabled={isBusy}
-                  onClick={() => setConfirmState({ id: req.id, mode: 'decline' })}
-                  className="flex-1 h-10 px-4 rounded-full bg-black/[0.06] hover:bg-black/[0.1] text-neutral-800 text-[14px] font-semibold transition-colors disabled:opacity-50 cursor-pointer active:scale-[0.98]"
-                >
-                  Decline
-                </button>
+              <button
+                id={`btn-decline-${req.id}`}
+                type="button"
+                disabled={isBusy}
+                onClick={() => setSheetState({ req, step: 'confirm_decline' })}
+                className="flex-1 h-10 px-4 rounded-full bg-black/[0.06] hover:bg-black/[0.1] text-neutral-800 text-[14px] font-semibold transition-colors disabled:opacity-50 cursor-pointer active:scale-[0.98]"
+              >
+                Decline
+              </button>
 
-                <button
-                  id={`btn-ignore-${req.id}`}
-                  type="button"
-                  disabled={isBusy}
-                  onClick={() => setConfirmState({ id: req.id, mode: 'ignore' })}
-                  aria-label="Ignore quietly"
-                  title="Ignore quietly (doesn't notify them)"
-                  className="w-10 h-10 rounded-full bg-black/[0.04] hover:bg-black/[0.08] text-neutral-500 hover:text-neutral-800 flex items-center justify-center transition-colors disabled:opacity-50 cursor-pointer active:scale-95 shrink-0"
-                >
-                  <MoreHorizontal className="w-[18px] h-[18px]" />
-                </button>
-              </div>
-            )}
+              <button
+                id={`btn-ignore-${req.id}`}
+                type="button"
+                disabled={isBusy}
+                onClick={() => setSheetState({ req, step: 'menu' })}
+                aria-label={`More options for ${name}`}
+                title="More options"
+                className="w-10 h-10 rounded-full bg-black/[0.04] hover:bg-black/[0.08] text-neutral-500 hover:text-neutral-800 flex items-center justify-center transition-colors disabled:opacity-50 cursor-pointer active:scale-95 shrink-0"
+              >
+                <MoreHorizontal className="w-[18px] h-[18px]" />
+              </button>
+            </div>
           </div>
         );
       })}
+
+      {sheetPortal &&
+        (typeof document !== 'undefined' ? createPortal(sheetPortal, document.body) : sheetPortal)}
     </div>
   );
 }
