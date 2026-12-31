@@ -86,6 +86,7 @@ export const ConversationView: React.FC<ConversationViewProps> = ({
   };
 
   const isMountedRef = useRef(true);
+  const prevConversationIdRef = useRef(conversationId);
 
   useEffect(() => {
     isMountedRef.current = true;
@@ -150,11 +151,16 @@ export const ConversationView: React.FC<ConversationViewProps> = ({
   }, [conversationId, currentUserId]);
 
   useEffect(() => {
-    setReplyingTo(null);
+    if (prevConversationIdRef.current !== conversationId) {
+      prevConversationIdRef.current = conversationId;
+      if (!initialReplyTarget) {
+        setReplyingTo(null);
+      }
+    }
     loadMessages();
     loadStreaks();
     loadActiveCall();
-  }, [loadMessages, loadStreaks, loadActiveCall]);
+  }, [conversationId, loadMessages, loadStreaks, loadActiveCall]);
 
   useEffect(() => {
     const unsubscribe = subscribeToConversation(conversationId, {
