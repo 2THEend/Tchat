@@ -36,6 +36,7 @@ import { CircleMembersModal } from './CircleMembersModal';
 import { GroupMediaBubble } from './GroupMediaBubble';
 import { OtherUserProfileModal } from '../profile/OtherUserProfileModal';
 import { FeedVoiceRecorder } from '../feed/FeedVoiceRecorder';
+import { JumpToBottomButton, NewMessagesDivider } from '../shared/JumpToBottomButton';
 import { FeedMediaDraft } from '../../domains/feed/types';
 import { MediaAttachmentPreview } from '../conversations/MediaAttachmentPreview';
 
@@ -79,10 +80,23 @@ export function CircleConversationView({
   const messagesEndRef = useRef<HTMLDivElement>(null);
   const scrollContainerRef = useRef<HTMLDivElement>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
+  const isNearBottomRef = useRef<boolean>(true);
+  const prevLastIdRef = useRef<string | null>(null);
+  const [showJumpButton, setShowJumpButton] = useState<boolean>(false);
+  const [newBelowCount, setNewBelowCount] = useState<number>(0);
+  const [firstNewMessageId, setFirstNewMessageId] = useState<string | null>(null);
 
   useEffect(() => {
     lastSeqRef.current = messages.length > 0 ? messages[messages.length - 1].sequence_number : 0;
   }, [messages]);
+
+  useEffect(() => {
+    prevLastIdRef.current = null;
+    isNearBottomRef.current = true;
+    setShowJumpButton(false);
+    setNewBelowCount(0);
+    setFirstNewMessageId(null);
+  }, [circle.id]);
 
   const isExpired =
     circle.lifecycle_status === 'expired' ||
@@ -158,9 +172,48 @@ export function CircleConversationView({
     return unsub;
   }, [circle.id, advanceReadMarker]);
 
+  const handleStreamScroll = () => {
+    const el = scrollContainerRef.current;
+    if (!el) return;
+    const distance = el.scrollHeight - el.scrollTop - el.clientHeight;
+    const nearBottom = distance < 140;
+    isNearBottomRef.current = nearBottom;
+    setShowJumpButton(!nearBottom);
+    if (nearBottom) {
+      setNewBelowCount(0);
+    }
+  };
+
+  const scrollToBottom = (behavior: ScrollBehavior = 'smooth') => {
+    messagesEndRef.current?.scrollIntoView({ behavior });
+    setNewBelowCount(0);
+    setShowJumpButton(false);
+    isNearBottomRef.current = true;
+  };
+
   useEffect(() => {
-    messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' });
-  }, [messages]);
+    if (isLoadingMessages || messages.length === 0) return;
+    const lastMsg = messages[messages.length - 1];
+    const isInitial = prevLastIdRef.current === null;
+    const isNewLast = prevLastIdRef.current !== lastMsg.id;
+    prevLastIdRef.current = lastMsg.id;
+
+    if (isInitial) {
+      messagesEndRef.current?.scrollIntoView({ behavior: 'auto' });
+      return;
+    }
+
+    if (!isNewLast) return;
+
+    if (lastMsg.sender_id === currentUserId || isNearBottomRef.current) {
+      messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' });
+      setNewBelowCount(0);
+    } else {
+      setNewBelowCount((c) => c + 1);
+      setFirstNewMessageId((prev) => prev || lastMsg.id);
+      setShowJumpButton(true);
+    }
+  }, [messages, isLoadingMessages, currentUserId]);
 
   const handleVoiceRecorded = (draft: FeedMediaDraft) => {
     setIsRecordingVoice(false);
@@ -458,11 +511,13 @@ export function CircleConversationView({
       )}
 
       {/* 2. Message Stream */}
-      <div
-        ref={scrollContainerRef}
-        id="circle-message-stream"
-        className="flex-1 overflow-y-auto px-4 py-4 space-y-2"
-      >
+      <div className="relative flex-1 min-h-0 flex flex-col">
+        <div
+          ref={scrollContainerRef}
+          id="circle-message-stream"
+          onScroll={handleStreamScroll}
+          className="flex-1 overflow-y-auto px-4 py-4 space-y-2"
+        >
         {isLoadingMessages ? (
           <div className="flex flex-col items-center justify-center py-16 text-neutral-500 gap-2">
             <Loader2 className="w-5 h-5 animate-spin text-neutral-400" />
@@ -502,65 +557,73 @@ export function CircleConversationView({
             });
 
             return (
-              <div
-                key={msg.id}
-                className={`flex flex-col ${isMe ? 'items-end' : 'items-start'} space-y-1`}
-              >
-                {!isMe && (
-                  <button
-                    type="button"
-                    onClick={() => setViewingProfileUserId(msg.sender_id)}
-                    className="text-[12px] font-semibold text-neutral-600 hover:text-neutral-900 px-1.5 text-left cursor-pointer transition-colors"
-                  >
-                    {msg.sender_display_name || msg.sender_username || 'Member'}
-                  </button>
-                )}
-
-                <div className={`max-w-[85%] sm:max-w-[75%] flex flex-col ${isMe ? 'items-end' : 'items-start'}`}>
-                  {msg.media && (
-                    <div className="mb-1">
-                      <GroupMediaBubble
-                        media={msg.media}
-                        groupId={parentGroup.id}
-                        isMine={isMe}
-                        currentUserId={currentUserId}
-                        context="circle"
-                        onMediaSaved={(updatedAsset) => {
-                          setMessages((prev) =>
-                            prev.map((m) =>
-                              m.media && m.media.id === updatedAsset.id
-                                ? { ...m, media: updatedAsset }
-                                : m
-                            )
-                          );
-                        }}
-                      />
-                    </div>
+              <React.Fragment key={msg.id}>
+                {firstNewMessageId === msg.id && <NewMessagesDivider />}
+                <div
+                  className={`flex flex-col ${isMe ? 'items-end' : 'items-start'} space-y-1`}
+                >
+                  {!isMe && (
+                    <button
+                      type="button"
+                      onClick={() => setViewingProfileUserId(msg.sender_id)}
+                      className="text-[12px] font-semibold text-neutral-600 hover:text-neutral-900 px-1.5 text-left cursor-pointer transition-colors"
+                    >
+                      {msg.sender_display_name || msg.sender_username || 'Member'}
+                    </button>
                   )}
 
-                  {msg.content &&
-                    msg.content.trim().length > 0 &&
-                    (!msg.media || msg.content !== msg.media.original_filename) && (
-                      <div
-                        className={`px-3.5 py-2 rounded-[20px] text-[15px] leading-[1.38] break-words ${
-                          isMe
-                            ? 'bg-[#007AFF] text-white rounded-br-[6px]'
-                            : 'bg-white text-neutral-900 ring-[0.5px] ring-black/[0.07] rounded-bl-[6px] shadow-[0_1px_2px_rgba(0,0,0,0.03)]'
-                        }`}
-                      >
-                        {msg.content}
+                  <div className={`max-w-[85%] sm:max-w-[75%] flex flex-col ${isMe ? 'items-end' : 'items-start'}`}>
+                    {msg.media && (
+                      <div className="mb-1">
+                        <GroupMediaBubble
+                          media={msg.media}
+                          groupId={parentGroup.id}
+                          isMine={isMe}
+                          currentUserId={currentUserId}
+                          context="circle"
+                          onMediaSaved={(updatedAsset) => {
+                            setMessages((prev) =>
+                              prev.map((m) =>
+                                m.media && m.media.id === updatedAsset.id
+                                  ? { ...m, media: updatedAsset }
+                                  : m
+                              )
+                            );
+                          }}
+                        />
                       </div>
                     )}
 
-                  <span className="text-[10.5px] text-neutral-400 select-none px-1.5 tabular-nums">
-                    {timeStr}
-                  </span>
+                    {msg.content &&
+                      msg.content.trim().length > 0 &&
+                      (!msg.media || msg.content !== msg.media.original_filename) && (
+                        <div
+                          className={`px-3.5 py-2 rounded-[20px] text-[15px] leading-[1.38] break-words ${
+                            isMe
+                              ? 'bg-[#007AFF] text-white rounded-br-[6px]'
+                              : 'bg-white text-neutral-900 ring-[0.5px] ring-black/[0.07] rounded-bl-[6px] shadow-[0_1px_2px_rgba(0,0,0,0.03)]'
+                          }`}
+                        >
+                          {msg.content}
+                        </div>
+                      )}
+
+                    <span className="text-[10.5px] text-neutral-400 select-none px-1.5 tabular-nums">
+                      {timeStr}
+                    </span>
+                  </div>
                 </div>
-              </div>
+              </React.Fragment>
             );
           })
         )}
-        <div ref={messagesEndRef} />
+          <div ref={messagesEndRef} />
+        </div>
+        <JumpToBottomButton
+          visible={showJumpButton}
+          newCount={newBelowCount}
+          onClick={() => scrollToBottom('smooth')}
+        />
       </div>
 
       {/* 3. Composer or Join Bar */}

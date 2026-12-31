@@ -18,6 +18,7 @@ import {
   parseReplyMessage,
 } from '../../domains/groups/replyFormat';
 import { MediaBubble } from './MediaBubble';
+import { JumpToBottomButton, NewMessagesDivider } from '../shared/JumpToBottomButton';
 
 interface MessageListProps {
   messages: TchatMessage[];
@@ -78,6 +79,12 @@ export const MessageList: React.FC<MessageListProps> = ({
 }) => {
   const scrollEndRef = useRef<HTMLDivElement>(null);
   const containerRef = useRef<HTMLDivElement>(null);
+  const isNearBottomRef = useRef<boolean>(true);
+  const prevLastIdRef = useRef<string | null>(null);
+  const initializedUnreadRef = useRef<boolean>(false);
+  const [showJumpButton, setShowJumpButton] = useState<boolean>(false);
+  const [newBelowCount, setNewBelowCount] = useState<number>(0);
+  const [firstNewMessageId, setFirstNewMessageId] = useState<string | null>(null);
 
   // Swipe-right to reply + long-press/right-click context menu
   const [swipeOffsets, setSwipeOffsets] = useState<Record<string, number>>({});
@@ -91,10 +98,73 @@ export const MessageList: React.FC<MessageListProps> = ({
 
   const partnerDisplayName = partner.display_name || partner.username;
 
-  // Auto-scroll to bottom on message list changes
+  // Reset divider/scroll state when switching conversations
   useEffect(() => {
-    scrollEndRef.current?.scrollIntoView({ behavior: 'smooth' });
-  }, [messages.length, messages[messages.length - 1]?.id, messages[messages.length - 1]?.status]);
+    initializedUnreadRef.current = false;
+    prevLastIdRef.current = null;
+    isNearBottomRef.current = true;
+    setShowJumpButton(false);
+    setNewBelowCount(0);
+    setFirstNewMessageId(null);
+  }, [conversationId]);
+
+  // Capture initial unread incoming message once on open
+  useEffect(() => {
+    if (initializedUnreadRef.current || messages.length === 0) return;
+    initializedUnreadRef.current = true;
+    const firstUnread = messages.find(
+      (m) => m.sender_id !== currentUserId && m.status !== 'read' && !m.read_at
+    );
+    if (firstUnread) {
+      setFirstNewMessageId(firstUnread.client_temp_id || firstUnread.id);
+    }
+  }, [messages, currentUserId]);
+
+  const handleScroll = () => {
+    const el = containerRef.current;
+    if (!el) return;
+    const distance = el.scrollHeight - el.scrollTop - el.clientHeight;
+    const nearBottom = distance < 140;
+    isNearBottomRef.current = nearBottom;
+    setShowJumpButton(!nearBottom);
+    if (nearBottom) {
+      setNewBelowCount(0);
+    }
+  };
+
+  const scrollToBottom = (behavior: ScrollBehavior = 'smooth') => {
+    scrollEndRef.current?.scrollIntoView({ behavior });
+    setNewBelowCount(0);
+    setShowJumpButton(false);
+    isNearBottomRef.current = true;
+  };
+
+  // Smart auto-scroll: follow bottom if user is near bottom, sent the message, or initial load
+  useEffect(() => {
+    if (messages.length === 0) return;
+    const lastMsg = messages[messages.length - 1];
+    const lastKey = lastMsg.client_temp_id || lastMsg.id;
+    const isInitial = prevLastIdRef.current === null;
+    const isNewLast = prevLastIdRef.current !== lastKey;
+    prevLastIdRef.current = lastKey;
+
+    if (isInitial) {
+      scrollEndRef.current?.scrollIntoView({ behavior: 'auto' });
+      return;
+    }
+
+    if (!isNewLast) return;
+
+    const isMine = lastMsg.sender_id === currentUserId;
+    if (isMine || isNearBottomRef.current) {
+      scrollEndRef.current?.scrollIntoView({ behavior: 'smooth' });
+      setNewBelowCount(0);
+    } else {
+      setNewBelowCount((c) => c + 1);
+      setFirstNewMessageId((prev) => prev || lastKey);
+      setShowJumpButton(true);
+    }
+  }, [messages, currentUserId]);
 
   const clearLongPress = () => {
     if (longPressRef.current !== null) {
@@ -137,11 +207,13 @@ export const MessageList: React.FC<MessageListProps> = ({
   }
 
   return (
-    <div
-      ref={containerRef}
-      id="conversation-message-list"
-      className="flex-1 overflow-y-auto px-3.5 py-4 space-y-1.5"
-    >
+    <div className="relative flex-1 min-h-0 flex flex-col">
+      <div
+        ref={containerRef}
+        id="conversation-message-list"
+        onScroll={handleScroll}
+        className="flex-1 overflow-y-auto px-3.5 py-4 space-y-1.5"
+      >
       {messages.map((msg, index) => {
         const key = msg.client_temp_id || msg.id;
         const isMine = msg.sender_id === currentUserId;
@@ -190,6 +262,7 @@ export const MessageList: React.FC<MessageListProps> = ({
                 </span>
               </div>
             )}
+            {firstNewMessageId === key && <NewMessagesDivider />}
             <div
               id={`message-item-${key}`}
               className={`relative flex flex-col ${isMine ? 'items-end' : 'items-start'} ${
@@ -431,6 +504,12 @@ export const MessageList: React.FC<MessageListProps> = ({
           </>,
           document.body
         )}
+      </div>
+      <JumpToBottomButton
+        visible={showJumpButton}
+        newCount={newBelowCount}
+        onClick={() => scrollToBottom('smooth')}
+      />
     </div>
   );
 };

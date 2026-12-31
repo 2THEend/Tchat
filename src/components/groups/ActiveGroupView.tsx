@@ -18,6 +18,7 @@ import {
 } from '../../domains/groups/types';
 import { GroupJoinRequestsModal } from './GroupJoinRequestsModal';
 import { GroupLeaveModal } from './GroupLeaveModal';
+import { JumpToBottomButton, NewMessagesDivider } from '../shared/JumpToBottomButton';
 import { GroupMessageBubble } from './GroupMessageBubble';
 import { GroupMessageComposer } from './GroupMessageComposer';
 import { GroupCirclesSheet } from './GroupCirclesSheet';
@@ -91,10 +92,23 @@ export function ActiveGroupView({
   const lastSeqRef = useRef<number>(0);
   const messagesEndRef = useRef<HTMLDivElement>(null);
   const scrollContainerRef = useRef<HTMLDivElement>(null);
+  const isNearBottomRef = useRef<boolean>(true);
+  const prevLastIdRef = useRef<string | null>(null);
+  const [showJumpButton, setShowJumpButton] = useState<boolean>(false);
+  const [newBelowCount, setNewBelowCount] = useState<number>(0);
+  const [firstNewMessageId, setFirstNewMessageId] = useState<string | null>(null);
 
   useEffect(() => {
     lastSeqRef.current = messages.length > 0 ? messages[messages.length - 1].sequence_number : 0;
   }, [messages]);
+
+  useEffect(() => {
+    prevLastIdRef.current = null;
+    isNearBottomRef.current = true;
+    setShowJumpButton(false);
+    setNewBelowCount(0);
+    setFirstNewMessageId(null);
+  }, [group.id]);
 
   const userRole: GroupRole = group.membership?.role || 'member';
   const isAdminOrMod = userRole === 'admin' || userRole === 'mod';
@@ -205,12 +219,49 @@ export function ActiveGroupView({
     };
   }, [group.id, advanceReadMarker]);
 
-  // Auto-scroll to bottom when messages load or change
-  useEffect(() => {
-    if (!isLoadingMessages) {
-      messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' });
+  const handleStreamScroll = () => {
+    const el = scrollContainerRef.current;
+    if (!el) return;
+    const distance = el.scrollHeight - el.scrollTop - el.clientHeight;
+    const nearBottom = distance < 140;
+    isNearBottomRef.current = nearBottom;
+    setShowJumpButton(!nearBottom);
+    if (nearBottom) {
+      setNewBelowCount(0);
     }
-  }, [messages.length, isLoadingMessages]);
+  };
+
+  const scrollToBottom = (behavior: ScrollBehavior = 'smooth') => {
+    messagesEndRef.current?.scrollIntoView({ behavior });
+    setNewBelowCount(0);
+    setShowJumpButton(false);
+    isNearBottomRef.current = true;
+  };
+
+  // Smart auto-scroll: follow bottom unless user scrolled up (ignore pagination prepends)
+  useEffect(() => {
+    if (isLoadingMessages || messages.length === 0) return;
+    const lastMsg = messages[messages.length - 1];
+    const isInitial = prevLastIdRef.current === null;
+    const isNewLast = prevLastIdRef.current !== lastMsg.id;
+    prevLastIdRef.current = lastMsg.id;
+
+    if (isInitial) {
+      messagesEndRef.current?.scrollIntoView({ behavior: 'auto' });
+      return;
+    }
+
+    if (!isNewLast) return;
+
+    if (lastMsg.sender_id === currentUserId || isNearBottomRef.current) {
+      messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' });
+      setNewBelowCount(0);
+    } else {
+      setNewBelowCount((c) => c + 1);
+      setFirstNewMessageId((prev) => prev || lastMsg.id);
+      setShowJumpButton(true);
+    }
+  }, [messages, isLoadingMessages, currentUserId]);
 
   // 5. Load older messages (pagination)
   const handleLoadOlder = async () => {
@@ -530,11 +581,13 @@ export function ActiveGroupView({
       )}
 
       {/* 2. Message Stream Container */}
-      <div
-        ref={scrollContainerRef}
-        id="group-message-stream"
-        className="flex-1 overflow-y-auto px-4 py-4 space-y-1"
-      >
+      <div className="relative flex-1 min-h-0 flex flex-col">
+        <div
+          ref={scrollContainerRef}
+          id="group-message-stream"
+          onScroll={handleStreamScroll}
+          className="flex-1 overflow-y-auto px-4 py-4 space-y-1"
+        >
         {isLoadingMessages && (
           <div className="flex flex-col items-center justify-center py-12 text-neutral-500 gap-2">
             <div className="w-5 h-5 border-2 border-black/[0.12] border-t-neutral-600 rounded-full animate-spin" />
@@ -610,20 +663,28 @@ export function ActiveGroupView({
             const showSenderHeader = !isSameSender || !isCloseInTime || msg.message_type === 'system';
 
             return (
-              <GroupMessageBubble
-                key={msg.id}
-                message={msg}
-                currentUserId={currentUserId}
-                groupId={group.id}
-                showSenderHeader={showSenderHeader}
-                onMediaSaved={handleMediaSaved}
-                onOpenProfile={setViewingProfileUserId}
-                onReply={isGroupActive ? setReplyingTo : undefined}
-              />
+              <React.Fragment key={msg.id}>
+                {firstNewMessageId === msg.id && <NewMessagesDivider />}
+                <GroupMessageBubble
+                  message={msg}
+                  currentUserId={currentUserId}
+                  groupId={group.id}
+                  showSenderHeader={showSenderHeader}
+                  onMediaSaved={handleMediaSaved}
+                  onOpenProfile={setViewingProfileUserId}
+                  onReply={isGroupActive ? setReplyingTo : undefined}
+                />
+              </React.Fragment>
             );
           })}
 
-        <div ref={messagesEndRef} />
+          <div ref={messagesEndRef} />
+        </div>
+        <JumpToBottomButton
+          visible={showJumpButton}
+          newCount={newBelowCount}
+          onClick={() => scrollToBottom('smooth')}
+        />
       </div>
 
       {/* 3. Composer */}
