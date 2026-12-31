@@ -12,9 +12,11 @@ import { CallRequestModal } from '../conversations/calls/CallRequestModal';
 import { OtherUserProfileModal } from '../profile/OtherUserProfileModal';
 import {
   subscribeToActivePresences,
+  subscribeToSignals,
+  getActiveSignalForContact,
   filterMutualActiveConnections,
 } from '../../domains/presence/presenceService';
-import { TchatPresenceUser } from '../../domains/presence/types';
+import { TchatPresenceUser, SignalsState } from '../../domains/presence/types';
 import { getConnections } from '../../domains/connections/connectionsService';
 import { getOrCreateConversation } from '../../domains/conversations/conversationsService';
 
@@ -90,8 +92,9 @@ export function HomeView({
   const [isRefreshing, setIsRefreshing] = useState(false);
   const [streaksRefreshNonce, setStreaksRefreshNonce] = useState(0);
 
-  // Presence State (Genuine Realtime Presence)
+  // Presence & Signals State (Genuine Realtime, zero persistence)
   const [rawActiveUsers, setRawActiveUsers] = useState<TchatPresenceUser[]>([]);
+  const [signalsState, setSignalsState] = useState<SignalsState>({ incoming: {}, outgoing: {} });
   const [fallbackConnectionIds, setFallbackConnectionIds] = useState<Set<string>>(new Set());
   const [selectedActiveContact, setSelectedActiveContact] = useState<TchatPresenceUser | null>(null);
 
@@ -100,16 +103,20 @@ export function HomeView({
   const [callingPartnerName, setCallingPartnerName] = useState<string>('');
   const [viewingProfileUserId, setViewingProfileUserId] = useState<string | null>(null);
 
-  // Subscribe to active presence (tracking lifecycle lives globally in AppShell)
+  // Subscribe to active presence & transient Signals (tracking lifecycle lives globally in AppShell)
   useEffect(() => {
     if (!user || !profile) return;
 
     const unsubPresence = subscribeToActivePresences((users) => {
       setRawActiveUsers(users);
     });
+    const unsubSignals = subscribeToSignals((next) => {
+      setSignalsState(next);
+    });
 
     return () => {
       unsubPresence();
+      unsubSignals();
     };
   }, [user, profile]);
 
@@ -287,6 +294,8 @@ export function HomeView({
       <ActivePresenceStrip
         activeUsers={activeMutualConnections}
         onSelectUser={(u) => setSelectedActiveContact(u)}
+        signalsState={signalsState}
+        connectionIds={connectionIds}
       />
 
       {/* 3. Today's Conversations (Primary Living Social Activity) */}
@@ -314,6 +323,15 @@ export function HomeView({
         onOpenMessage={handleOpenMessageForContact}
         onInitiateCall={handleInitiateCallForContact}
         onViewProfile={(targetUserId) => setViewingProfileUserId(targetUserId)}
+        activeSignal={
+          selectedActiveContact
+            ? getActiveSignalForContact(
+                selectedActiveContact.userId,
+                signalsState,
+                connectionIds
+              )
+            : null
+        }
       />
 
       {/* Contextual Call Request Modal */}
