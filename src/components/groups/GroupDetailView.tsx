@@ -16,6 +16,7 @@ import {
   ChevronRight,
   Copy,
   Check,
+  UserPlus,
 } from 'lucide-react';
 import {
   GroupDetails,
@@ -38,6 +39,7 @@ import {
 import { GroupMembersModal } from './GroupMembersModal';
 import { GroupJoinRequestsModal } from './GroupJoinRequestsModal';
 import { GroupLeaveModal } from './GroupLeaveModal';
+import { GroupInviteSheet } from './GroupInviteSheet';
 
 interface GroupDetailViewProps {
   groupId: string;
@@ -84,6 +86,7 @@ export function GroupDetailView({
   const [isMembersModalOpen, setIsMembersModalOpen] = useState(false);
   const [isRequestsModalOpen, setIsRequestsModalOpen] = useState(false);
   const [isLeaveModalOpen, setIsLeaveModalOpen] = useState(false);
+  const [isInviteSheetOpen, setIsInviteSheetOpen] = useState(false);
 
   // Action busy states
   const [isSubmitting, setIsSubmitting] = useState(false);
@@ -670,26 +673,44 @@ export function GroupDetailView({
               </div>
             </button>
 
-            <button
-              id="btn-copy-group-invite-id"
-              type="button"
-              onClick={handleCopyInviteId}
-              className="w-full h-12 px-4 flex items-center justify-between text-[15px] font-medium text-neutral-900 hover:bg-black/[0.02] active:bg-black/[0.04] transition-colors cursor-pointer"
-            >
-              <div className="flex items-center gap-3">
-                {inviteCopied ? (
-                  <Check className="w-[17px] h-[17px] text-[#007AFF] stroke-[2.2]" />
-                ) : (
-                  <Copy className="w-[17px] h-[17px] text-neutral-500 stroke-[2]" />
-                )}
-                <span className={inviteCopied ? 'text-[#007AFF]' : ''}>
-                  {inviteCopied ? 'Invite ID Copied' : 'Copy Invite ID'}
+            {isAdminOrMod && !isExpired ? (
+              <button
+                id="btn-open-group-invite-sheet"
+                type="button"
+                onClick={() => setIsInviteSheetOpen(true)}
+                className="w-full h-12 px-4 flex items-center justify-between text-[15px] font-medium text-neutral-900 hover:bg-black/[0.02] active:bg-black/[0.04] transition-colors cursor-pointer"
+              >
+                <div className="flex items-center gap-3">
+                  <UserPlus className="w-[17px] h-[17px] text-[#007AFF] stroke-[2]" />
+                  <span>Invite People</span>
+                </div>
+                <div className="flex items-center gap-1.5 text-neutral-400">
+                  <span className="text-[13px]">Link & friends</span>
+                  <ChevronRight className="w-4 h-4" />
+                </div>
+              </button>
+            ) : (
+              <button
+                id="btn-copy-group-invite-id"
+                type="button"
+                onClick={handleCopyInviteId}
+                className="w-full h-12 px-4 flex items-center justify-between text-[15px] font-medium text-neutral-900 hover:bg-black/[0.02] active:bg-black/[0.04] transition-colors cursor-pointer"
+              >
+                <div className="flex items-center gap-3">
+                  {inviteCopied ? (
+                    <Check className="w-[17px] h-[17px] text-[#007AFF] stroke-[2.2]" />
+                  ) : (
+                    <Copy className="w-[17px] h-[17px] text-neutral-500 stroke-[2]" />
+                  )}
+                  <span className={inviteCopied ? 'text-[#007AFF]' : ''}>
+                    {inviteCopied ? 'Group ID Copied' : 'Copy Group ID'}
+                  </span>
+                </div>
+                <span className="text-[12.5px] text-neutral-400 font-mono truncate max-w-[110px]">
+                  {group.id.slice(0, 8)}…
                 </span>
-              </div>
-              <span className="text-[12.5px] text-neutral-400 font-mono truncate max-w-[110px]">
-                {group.id.slice(0, 8)}…
-              </span>
-            </button>
+              </button>
+            )}
 
             <button
               id="btn-open-leave-modal"
@@ -731,6 +752,13 @@ export function GroupDetailView({
         isOpen={isLeaveModalOpen}
         onClose={() => setIsLeaveModalOpen(false)}
         onLeaveSuccess={onLeaveSuccess}
+      />
+
+      <GroupInviteSheet
+        groupId={group.id}
+        groupName={group.name}
+        isOpen={isInviteSheetOpen}
+        onClose={() => setIsInviteSheetOpen(false)}
       />
     </div>
   );

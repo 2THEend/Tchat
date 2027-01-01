@@ -57,8 +57,14 @@ import { ActiveGroupView } from '../groups/ActiveGroupView';
 import { GroupsHubView } from '../groups/GroupsHubView';
 import { DiscoverGroupsModal } from '../groups/DiscoverGroupsModal';
 import { MyCirclesSheet } from '../groups/MyCirclesSheet';
+import { JoinByInviteSheet } from '../groups/JoinByInviteSheet';
 import { GroupDetails, TchatCircle, UserActiveGroupItem } from '../../domains/groups/types';
 import { getUserActiveGroups, getGroupDetails } from '../../domains/groups/groupsService';
+import {
+  MyGroupInvite,
+  getMyGroupInvites,
+  respondToGroupInvite,
+} from '../../domains/groups/invitesService';
 import { onGroupEvent } from '../../domains/groups/events';
 import { TchatCall, TchatIncomingCall, TchatCallerProfile } from '../../domains/calls/types';
 import {
@@ -93,6 +99,9 @@ export function AppShell() {
   const [isDiscoveringGroups, setIsDiscoveringGroups] = useState<boolean>(false);
   const [activeUserGroups, setActiveUserGroups] = useState<UserActiveGroupItem[]>([]);
   const [isLoadingActiveGroups, setIsLoadingActiveGroups] = useState<boolean>(false);
+  const [pendingGroupInvites, setPendingGroupInvites] = useState<MyGroupInvite[]>([]);
+  const [busyGroupInviteId, setBusyGroupInviteId] = useState<string | null>(null);
+  const [pendingInviteCode, setPendingInviteCode] = useState<string | null>(null);
   const [incomingCount, setIncomingCount] = useState<number>(0);
   const [connectionsCount, setConnectionsCount] = useState<number>(0);
   const [blockedCount, setBlockedCount] = useState<number>(0);
@@ -241,7 +250,18 @@ export function AppShell() {
     return unsub;
   }, [user, refreshConversations]);
 
-  // Refresh User Active Groups
+  // Refresh User Active Groups & Pending Group Invites
+  const refreshGroupInvites = useCallback(async () => {
+    try {
+      const res = await getMyGroupInvites();
+      if (res.data) {
+        setPendingGroupInvites(res.data);
+      }
+    } catch {
+      // Gracefully ignore
+    }
+  }, []);
+
   const refreshUserGroups = useCallback(async (userId: string) => {
     setIsLoadingActiveGroups(true);
     try {
@@ -254,13 +274,51 @@ export function AppShell() {
     } finally {
       setIsLoadingActiveGroups(false);
     }
-  }, []);
+    refreshGroupInvites();
+  }, [refreshGroupInvites]);
 
   useEffect(() => {
     if (user && profile) {
       refreshUserGroups(user.id);
     }
   }, [user, profile, refreshUserGroups]);
+
+  // Capture ?invite=<code> deep links once authenticated
+  useEffect(() => {
+    if (!user || !profile || typeof window === 'undefined') return;
+    const params = new URLSearchParams(window.location.search);
+    const code = params.get('invite')?.trim();
+    if (!code) return;
+    setPendingInviteCode(code.toLowerCase());
+    params.delete('invite');
+    const qs = params.toString();
+    const cleanUrl = `${window.location.pathname}${qs ? `?${qs}` : ''}${window.location.hash}`;
+    window.history.replaceState({}, '', cleanUrl);
+  }, [user, profile]);
+
+  // Realtime listener for incoming direct group invites
+  useEffect(() => {
+    if (!user || !profile || !supabase) return;
+    const channel = supabase
+      .channel(`group-invites:${user.id}`)
+      .on(
+        'postgres_changes',
+        {
+          event: '*',
+          schema: 'public',
+          table: 'group_invites',
+          filter: `invitee_id=eq.${user.id}`,
+        },
+        () => {
+          refreshGroupInvites();
+        }
+      )
+      .subscribe();
+
+    return () => {
+      supabase?.removeChannel(channel);
+    };
+  }, [user, profile, refreshGroupInvites]);
 
   // Subscribe to group domain events
   useEffect(() => {
@@ -1465,10 +1523,25 @@ export function AppShell() {
           {!activeConversation && !isCreatingGroup && !viewingGroup && !selectedGroupId && !activeGroupSpace && !isViewingSettings && currentPlace === 'groups' && (
             <GroupsHubView
               activeGroups={activeUserGroups}
+              pendingInvites={pendingGroupInvites}
+              busyInviteId={busyGroupInviteId}
               isLoading={isLoadingActiveGroups}
               onSelectGroup={handleOpenJoinedGroup}
               onCreateGroup={handleStartCreateGroup}
               onFindGroups={() => setIsDiscoveringGroups(true)}
+              onRespondInvite={async (inviteId, accept) => {
+                if (busyGroupInviteId) return;
+                setBusyGroupInviteId(inviteId);
+                const res = await respondToGroupInvite(inviteId, accept);
+                setBusyGroupInviteId(null);
+                if (!res.error) {
+                  setPendingGroupInvites((prev) => prev.filter((i) => i.id !== inviteId));
+                  if (accept && res.data?.group_id) {
+                    refreshUserGroups(user.id);
+                    handleOpenJoinedGroup(res.data.group_id);
+                  }
+                }
+              }}
               onRefresh={() => refreshUserGroups(user.id)}
             />
           )}
@@ -1588,6 +1661,20 @@ export function AppShell() {
           onSelectGroup={(groupId) => {
             setReturnToGroupSpace(null);
             setSelectedGroupId(groupId);
+          }}
+          onSelectInviteCode={(code) => {
+            setPendingInviteCode(code);
+          }}
+        />
+
+        {/* Join via Invite Link Sheet */}
+        <JoinByInviteSheet
+          inviteCode={pendingInviteCode}
+          onClose={() => setPendingInviteCode(null)}
+          onJoined={(groupId) => {
+            setPendingInviteCode(null);
+            refreshUserGroups(user.id);
+            handleOpenJoinedGroup(groupId);
           }}
         />
 

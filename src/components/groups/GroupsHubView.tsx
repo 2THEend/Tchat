@@ -1,13 +1,17 @@
 import React, { useState, useRef } from 'react';
 import { ChevronRight, Search, Loader2, Users } from 'lucide-react';
 import { UserActiveGroupItem } from '../../domains/groups/types';
+import { MyGroupInvite } from '../../domains/groups/invitesService';
 
 interface GroupsHubViewProps {
   activeGroups: UserActiveGroupItem[];
+  pendingInvites?: MyGroupInvite[];
+  busyInviteId?: string | null;
   isLoading: boolean;
   onSelectGroup: (groupId: string) => void;
   onCreateGroup: () => void;
   onFindGroups: () => void;
+  onRespondInvite?: (inviteId: string, accept: boolean) => Promise<void> | void;
   onRefresh?: () => Promise<void> | void;
 }
 
@@ -36,10 +40,13 @@ const PULL_THRESHOLD = 52;
 
 export const GroupsHubView: React.FC<GroupsHubViewProps> = ({
   activeGroups,
+  pendingInvites = [],
+  busyInviteId = null,
   isLoading,
   onSelectGroup,
   onCreateGroup,
   onFindGroups,
+  onRespondInvite,
   onRefresh,
 }) => {
   const [pullOffset, setPullOffset] = useState(0);
@@ -142,6 +149,78 @@ export const GroupsHubView: React.FC<GroupsHubViewProps> = ({
         <Search className="w-[18px] h-[18px] text-neutral-500 shrink-0 stroke-[2]" />
         <span>Browse groups</span>
       </button>
+
+      {/* Pending Direct Group Invites */}
+      {pendingInvites.length > 0 && onRespondInvite && (
+        <section id="groups-hub-invites" className="space-y-1.5">
+          <div className="flex items-center justify-between px-2">
+            <h2 className="text-[12px] font-medium uppercase tracking-[0.04em] text-neutral-500">
+              Invites
+            </h2>
+            <span className="text-[12px] font-medium text-[#007AFF] tabular-nums">
+              {pendingInvites.length}
+            </span>
+          </div>
+
+          <div className="rounded-[22px] ios-tile overflow-hidden divide-y divide-black/[0.06]">
+            {pendingInvites.map((invite) => {
+              const isBusy = busyInviteId === invite.id;
+              return (
+                <div key={invite.id} className="px-4 py-3.5 space-y-2.5">
+                  <div className="flex items-center gap-3">
+                    <div className="w-11 h-11 rounded-[12px] bg-neutral-100 ring-[0.5px] ring-black/10 overflow-hidden shrink-0 flex items-center justify-center text-neutral-500">
+                      {invite.group_cover_url ? (
+                        <img
+                          src={invite.group_cover_url}
+                          alt={invite.group_name}
+                          referrerPolicy="no-referrer"
+                          className="w-full h-full object-cover"
+                        />
+                      ) : (
+                        <Users className="w-5 h-5 stroke-[1.8]" />
+                      )}
+                    </div>
+
+                    <div className="flex-1 min-w-0">
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="text-[15.5px] font-semibold text-neutral-900 truncate">
+                          {invite.group_name}
+                        </span>
+                        <span className="text-[12px] text-neutral-400 tabular-nums shrink-0">
+                          {formatTimeRemaining(invite.group_expires_at)}
+                        </span>
+                      </div>
+                      <p className="text-[13px] text-neutral-500 truncate">
+                        Invited by {invite.inviter_name} · {invite.group_member_count}/{invite.group_max_size}
+                      </p>
+                    </div>
+                  </div>
+
+                  <div className="flex items-center gap-2">
+                    <button
+                      type="button"
+                      disabled={isBusy}
+                      onClick={() => onRespondInvite(invite.id, false)}
+                      className="flex-1 h-9 rounded-full bg-black/[0.06] hover:bg-black/[0.1] text-neutral-800 text-[13.5px] font-semibold transition-colors cursor-pointer disabled:opacity-50"
+                    >
+                      Decline
+                    </button>
+                    <button
+                      type="button"
+                      disabled={isBusy}
+                      onClick={() => onRespondInvite(invite.id, true)}
+                      className="flex-1 h-9 rounded-full bg-[#007AFF] hover:bg-[#006DE6] text-white text-[13.5px] font-semibold transition-colors cursor-pointer flex items-center justify-center gap-1.5 disabled:opacity-50"
+                    >
+                      {isBusy && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
+                      <span>Join</span>
+                    </button>
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        </section>
+      )}
 
       {/* Active Groups List */}
       {isLoading ? (

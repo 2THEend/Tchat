@@ -3,12 +3,14 @@ import { createPortal } from 'react-dom';
 import { X, Search, Users, ChevronRight, Loader2, KeyRound } from 'lucide-react';
 import { TchatGroup } from '../../domains/groups/types';
 import { getDiscoverableGroups } from '../../domains/groups/groupsService';
+import { extractInviteCodeFromInput } from '../../domains/groups/invitesService';
 import { formatGroupError } from '../../domains/groups/validation';
 
 interface DiscoverGroupsModalProps {
   isOpen: boolean;
   onClose: () => void;
   onSelectGroup: (groupId: string) => void;
+  onSelectInviteCode?: (code: string) => void;
 }
 
 const UUID_REGEX = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -23,6 +25,7 @@ export function DiscoverGroupsModal({
   isOpen,
   onClose,
   onSelectGroup,
+  onSelectInviteCode,
 }: DiscoverGroupsModalProps) {
   const [groups, setGroups] = useState<TchatGroup[]>([]);
   const [isLoading, setIsLoading] = useState(true);
@@ -62,6 +65,7 @@ export function DiscoverGroupsModal({
 
   const trimmedQuery = searchQuery.trim();
   const isUuidQuery = UUID_REGEX.test(trimmedQuery);
+  const parsedInviteCode = onSelectInviteCode ? extractInviteCodeFromInput(trimmedQuery) : null;
   const normalizedQuery = trimmedQuery.toLowerCase();
 
   const filteredGroups = normalizedQuery
@@ -78,9 +82,17 @@ export function DiscoverGroupsModal({
     onClose();
   };
 
+  const handleOpenByInviteCode = () => {
+    if (!parsedInviteCode || !onSelectInviteCode) return;
+    onSelectInviteCode(parsedInviteCode);
+    onClose();
+  };
+
   const handleFormSubmit = (e: React.FormEvent) => {
     e.preventDefault();
-    if (isUuidQuery) {
+    if (parsedInviteCode) {
+      handleOpenByInviteCode();
+    } else if (isUuidQuery) {
       handleOpenById();
     } else if (filteredGroups.length === 1) {
       onSelectGroup(filteredGroups[0].id);
@@ -131,8 +143,8 @@ export function DiscoverGroupsModal({
                 type="text"
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
-                placeholder="Search by name or invite ID"
-                aria-label="Search groups by name or invite ID"
+                placeholder="Search or paste invite link"
+                aria-label="Search groups or paste invite link"
                 autoComplete="off"
                 autoCorrect="off"
                 autoCapitalize="none"
@@ -152,6 +164,31 @@ export function DiscoverGroupsModal({
             </div>
           </form>
 
+          {/* Invite Link / Code Shortcut */}
+          {parsedInviteCode && (
+            <button
+              id="btn-submit-invite-code"
+              type="button"
+              onClick={handleOpenByInviteCode}
+              className="w-full p-3.5 rounded-[20px] ios-tile hover:bg-[#FAFAFC] flex items-center justify-between gap-3 text-left transition-colors cursor-pointer active:scale-[0.99]"
+            >
+              <div className="flex items-center gap-3 min-w-0">
+                <div className="w-10 h-10 rounded-[11px] bg-[#007AFF]/[0.1] flex items-center justify-center text-[#007AFF] shrink-0">
+                  <KeyRound className="w-[18px] h-[18px] stroke-[2]" />
+                </div>
+                <div className="min-w-0">
+                  <div className="text-[15px] font-semibold text-neutral-900">
+                    Open group invite
+                  </div>
+                  <div className="text-[12.5px] text-neutral-500 font-mono truncate">
+                    {parsedInviteCode}
+                  </div>
+                </div>
+              </div>
+              <ChevronRight className="w-4 h-4 text-neutral-400 shrink-0" />
+            </button>
+          )}
+
           {/* Valid UUID Invite Shortcut */}
           {isUuidQuery && (
             <button
@@ -166,7 +203,7 @@ export function DiscoverGroupsModal({
                 </div>
                 <div className="min-w-0">
                   <div className="text-[15px] font-semibold text-neutral-900">
-                    Open group by invite ID
+                    Open group by ID
                   </div>
                   <div className="text-[12.5px] text-neutral-500 truncate">
                     {trimmedQuery}
