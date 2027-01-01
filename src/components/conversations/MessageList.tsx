@@ -9,6 +9,7 @@ import {
   RotateCcw,
   Reply,
   Copy,
+  BellOff,
 } from 'lucide-react';
 import { TchatMessage, TchatParticipantProfile } from '../../domains/conversations/types';
 import { TchatMediaAsset } from '../../domains/media/types';
@@ -16,6 +17,8 @@ import {
   ReplyTarget,
   getReplyPreviewText,
   parseReplyMessage,
+  isSilentMessage,
+  stripSilentMarker,
 } from '../../domains/groups/replyFormat';
 import { MediaBubble } from './MediaBubble';
 import { JumpToBottomButton, NewMessagesDivider } from '../shared/JumpToBottomButton';
@@ -220,8 +223,10 @@ export const MessageList: React.FC<MessageListProps> = ({
         const isFailed = msg.status === 'failed';
         const hasMedia = Boolean(msg.media || msg.media_asset_id);
         const rawText = msg.content || '';
-        const parsedReply = parseReplyMessage(rawText);
-        const bodyText = parsedReply ? parsedReply.body : rawText;
+        const isSilent = isSilentMessage(rawText);
+        const cleanRawText = stripSilentMarker(rawText);
+        const parsedReply = parseReplyMessage(cleanRawText);
+        const bodyText = parsedReply ? parsedReply.body : cleanRawText;
         const hasText = Boolean(bodyText && bodyText.trim().length > 0);
 
         const prevMsg = index > 0 ? messages[index - 1] : null;
@@ -413,6 +418,12 @@ export const MessageList: React.FC<MessageListProps> = ({
                 }`}
               >
                 <span>{formatMessageTime(msg.created_at)}</span>
+                {isSilent && (
+                  <BellOff
+                    className="w-2.5 h-2.5 text-neutral-400 shrink-0"
+                    aria-label="Sent silently"
+                  />
+                )}
 
                 {isMine && (
                   <span className="inline-flex items-center">
@@ -484,13 +495,14 @@ export const MessageList: React.FC<MessageListProps> = ({
                 </button>
               )}
 
-              {contextMenu.message.content && (
+              {stripSilentMarker(contextMenu.message.content || '').trim().length > 0 && (
                 <button
                   type="button"
                   role="menuitem"
                   onClick={() => {
-                    const parsed = parseReplyMessage(contextMenu.message.content || '');
-                    const textToCopy = parsed ? parsed.body : contextMenu.message.content || '';
+                    const cleaned = stripSilentMarker(contextMenu.message.content || '');
+                    const parsed = parseReplyMessage(cleaned);
+                    const textToCopy = parsed ? parsed.body : cleaned;
                     navigator.clipboard?.writeText(textToCopy).catch(() => {});
                     setContextMenu(null);
                   }}

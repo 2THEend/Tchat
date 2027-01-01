@@ -1,6 +1,6 @@
 import React, { useState, useRef, useEffect } from 'react';
 import { createPortal } from 'react-dom';
-import { Copy, Check, Bookmark, Download, Reply } from 'lucide-react';
+import { Copy, Check, Bookmark, Download, Reply, BellOff } from 'lucide-react';
 import { GroupMessage, GroupMessageMedia } from '../../domains/groups/types';
 import { GroupMediaBubble } from './GroupMediaBubble';
 import { isMediaExpired } from '../../domains/media/validation';
@@ -10,6 +10,8 @@ import {
   ReplyTarget,
   parseReplyMessage,
   getReplyPreviewText,
+  isSilentMessage,
+  stripSilentMarker,
 } from '../../domains/groups/replyFormat';
 import { getFeedInitials } from '../../domains/feed/validation';
 
@@ -123,8 +125,11 @@ export const GroupMessageBubble: React.FC<GroupMessageBubbleProps> = ({
   const senderRole = message.sender?.role || 'member';
   const initials = getFeedInitials(message.sender?.display_name, message.sender?.username);
 
-  const parsedReply = parseReplyMessage(message.content || '');
-  const displayContent = parsedReply ? parsedReply.body : (message.content || '');
+  const rawContent = message.content || '';
+  const isSilent = isSilentMessage(rawContent);
+  const cleanContent = stripSilentMarker(rawContent);
+  const parsedReply = parseReplyMessage(cleanContent);
+  const displayContent = parsedReply ? parsedReply.body : cleanContent;
   const hasText = Boolean(displayContent && displayContent.trim().length > 0);
   const hasActiveMedia = Boolean(
     message.media && !isMediaExpired(message.media.expires_at, message.media.is_saved)
@@ -489,6 +494,12 @@ export const GroupMessageBubble: React.FC<GroupMessageBubbleProps> = ({
             <span className="text-[10.5px] text-neutral-400 select-none tabular-nums">
               {timeFormatted}
             </span>
+            {isSilent && (
+              <BellOff
+                className="w-2.5 h-2.5 text-neutral-400 shrink-0"
+                aria-label="Sent silently"
+              />
+            )}
           </div>
         </div>
       </div>

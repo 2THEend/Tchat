@@ -39,7 +39,7 @@ import {
   resyncGroupMessages,
 } from '../../domains/groups/realtime';
 import { onGroupEvent } from '../../domains/groups/events';
-import { ReplyTarget, encodeReplyMessage } from '../../domains/groups/replyFormat';
+import { ReplyTarget, encodeReplyMessage, encodeSilentMessage } from '../../domains/groups/replyFormat';
 
 interface ActiveGroupViewProps {
   group: GroupDetails;
@@ -386,10 +386,17 @@ export function ActiveGroupView({
   }, [group.id, onRefreshGroup, fetchCircles]);
 
   // 8. Send message handler
-  const handleSendMessage = async (content: string, mediaAssetId?: string) => {
-    const finalContent = replyingTo
+  const handleSendMessage = async (
+    content: string,
+    mediaAssetId?: string,
+    options?: { silent?: boolean }
+  ) => {
+    const replyEncoded = replyingTo
       ? encodeReplyMessage(replyingTo, content)
       : content;
+    const finalContent = options?.silent
+      ? encodeSilentMessage(replyEncoded)
+      : replyEncoded;
 
     const res = await sendGroupMessage(
       group.id,

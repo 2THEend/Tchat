@@ -1,8 +1,9 @@
 import React, { useState, useRef, useEffect, ChangeEvent, KeyboardEvent } from 'react';
-import { ArrowUp, Paperclip, AlertCircle, X, Lock, Mic } from 'lucide-react';
+import { Paperclip, AlertCircle, X, Lock, Mic } from 'lucide-react';
 import { GroupLifecycleStatus, GroupMessageMedia } from '../../domains/groups/types';
 import { MediaAttachmentPreview } from '../conversations/MediaAttachmentPreview';
 import { FeedVoiceRecorder } from '../feed/FeedVoiceRecorder';
+import { SendMessageButton } from '../shared/SendMessageButton';
 import { FeedMediaDraft } from '../../domains/feed/types';
 import { validateMediaFile } from '../../domains/media/validation';
 import { ReplyTarget } from '../../domains/groups/replyFormat';
@@ -13,7 +14,11 @@ interface GroupMessageComposerProps {
   lifecycleStatus: GroupLifecycleStatus;
   replyingTo?: ReplyTarget | null;
   onCancelReply?: () => void;
-  onSendMessage: (content: string, mediaAssetId?: string) => Promise<{ error: string | null }>;
+  onSendMessage: (
+    content: string,
+    mediaAssetId?: string,
+    options?: { silent?: boolean }
+  ) => Promise<{ error: string | null }>;
   onUploadMedia: (file: File, options?: { allowRecipientSave?: boolean }) => Promise<{ data: GroupMessageMedia | null; error: string | null }>;
 }
 
@@ -136,7 +141,7 @@ export const GroupMessageComposer: React.FC<GroupMessageComposerProps> = ({
     }
   };
 
-  const handleSend = async () => {
+  const handleSend = async (silent = false) => {
     if (isSending) return;
 
     const trimmed = content.trim();
@@ -163,7 +168,7 @@ export const GroupMessageComposer: React.FC<GroupMessageComposerProps> = ({
         mediaAssetId = uploadRes.data.id;
       }
 
-      const sendRes = await onSendMessage(trimmed, mediaAssetId);
+      const sendRes = await onSendMessage(trimmed, mediaAssetId, silent ? { silent: true } : undefined);
 
       if (sendRes.error) {
         setErrorMessage(sendRes.error);
@@ -308,21 +313,14 @@ export const GroupMessageComposer: React.FC<GroupMessageComposerProps> = ({
 
           {/* Right Action: Mic when empty & no attachment, Send otherwise */}
           {canSend ? (
-            <button
-              type="button"
+            <SendMessageButton
               id="btn-group-send-message"
-              onClick={handleSend}
               disabled={isSending}
-              className="w-[38px] h-[38px] rounded-full bg-[#007AFF] hover:bg-[#006DE6] text-white flex items-center justify-center transition-all shrink-0 cursor-pointer active:scale-95 shadow-sm disabled:opacity-60"
-              title="Send message"
-              aria-label="Send message"
-            >
-              {isSending ? (
-                <div className="w-4 h-4 border-2 border-white/80 border-t-transparent rounded-full animate-spin" />
-              ) : (
-                <ArrowUp className="w-[19px] h-[19px] stroke-[2.4]" />
-              )}
-            </button>
+              isBusy={isSending}
+              sizeClass="w-[38px] h-[38px]"
+              onSend={() => handleSend(false)}
+              onSendSilent={() => handleSend(true)}
+            />
           ) : (
             <button
               type="button"

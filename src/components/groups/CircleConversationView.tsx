@@ -8,11 +8,11 @@ import {
   PowerOff,
   AlertCircle,
   Loader2,
-  ArrowUp,
   Paperclip,
   Lock,
   CircleDot,
   Mic,
+  BellOff,
 } from 'lucide-react';
 import {
   CircleMessage,
@@ -37,6 +37,12 @@ import { GroupMediaBubble } from './GroupMediaBubble';
 import { OtherUserProfileModal } from '../profile/OtherUserProfileModal';
 import { FeedVoiceRecorder } from '../feed/FeedVoiceRecorder';
 import { JumpToBottomButton, NewMessagesDivider } from '../shared/JumpToBottomButton';
+import { SendMessageButton } from '../shared/SendMessageButton';
+import {
+  encodeSilentMessage,
+  isSilentMessage,
+  stripSilentMarker,
+} from '../../domains/groups/replyFormat';
 import { FeedMediaDraft } from '../../domains/feed/types';
 import { MediaAttachmentPreview } from '../conversations/MediaAttachmentPreview';
 
@@ -225,8 +231,7 @@ export function CircleConversationView({
     setAllowRecipientSave(true);
   };
 
-  const handleSend = async (e: React.FormEvent) => {
-    e.preventDefault();
+  const submitCircleMessage = async (silent = false) => {
     if ((!inputText.trim() && !pendingVoiceFile) || isSending || isUploadingMedia || !canInteract) return;
 
     const content = inputText.trim();
@@ -252,9 +257,12 @@ export function CircleConversationView({
     setAllowRecipientSave(true);
     setIsSending(true);
 
+    const rawBody = content || (mediaAssetId && !silent ? sentFileName || '' : '');
+    const finalContent = silent ? encodeSilentMessage(rawBody) : rawBody;
+
     const res = await sendCircleMessage(
       circle.id,
-      content || sentFileName || '',
+      finalContent,
       mediaAssetId ? 'media' : 'text',
       mediaAssetId
     );
@@ -270,6 +278,11 @@ export function CircleConversationView({
     } else if (res.error) {
       setActionError(res.error);
     }
+  };
+
+  const handleSend = async (e: React.FormEvent) => {
+    e.preventDefault();
+    await submitCircleMessage(false);
   };
 
   const handleFileChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -594,23 +607,39 @@ export function CircleConversationView({
                       </div>
                     )}
 
-                    {msg.content &&
-                      msg.content.trim().length > 0 &&
-                      (!msg.media || msg.content !== msg.media.original_filename) && (
-                        <div
-                          className={`px-3.5 py-2 rounded-[20px] text-[15px] leading-[1.38] break-words ${
-                            isMe
-                              ? 'bg-[#007AFF] text-white rounded-br-[6px]'
-                              : 'bg-white text-neutral-900 ring-[0.5px] ring-black/[0.07] rounded-bl-[6px] shadow-[0_1px_2px_rgba(0,0,0,0.03)]'
-                          }`}
-                        >
-                          {msg.content}
-                        </div>
-                      )}
+                    {(() => {
+                      const raw = msg.content || '';
+                      const isSilent = isSilentMessage(raw);
+                      const clean = stripSilentMarker(raw);
+                      const showBubble =
+                        clean.trim().length > 0 &&
+                        (!msg.media || clean !== msg.media.original_filename);
+                      return (
+                        <>
+                          {showBubble && (
+                            <div
+                              className={`px-3.5 py-2 rounded-[20px] text-[15px] leading-[1.38] break-words ${
+                                isMe
+                                  ? 'bg-[#007AFF] text-white rounded-br-[6px]'
+                                  : 'bg-white text-neutral-900 ring-[0.5px] ring-black/[0.07] rounded-bl-[6px] shadow-[0_1px_2px_rgba(0,0,0,0.03)]'
+                              }`}
+                            >
+                              {clean}
+                            </div>
+                          )}
 
-                    <span className="text-[10.5px] text-neutral-400 select-none px-1.5 tabular-nums">
-                      {timeStr}
-                    </span>
+                          <span className="inline-flex items-center gap-1 text-[10.5px] text-neutral-400 select-none px-1.5 tabular-nums">
+                            <span>{timeStr}</span>
+                            {isSilent && (
+                              <BellOff
+                                className="w-2.5 h-2.5 text-neutral-400 shrink-0"
+                                aria-label="Sent silently"
+                              />
+                            )}
+                          </span>
+                        </>
+                      );
+                    })()}
                   </div>
                 </div>
               </React.Fragment>
@@ -707,18 +736,14 @@ export function CircleConversationView({
               />
 
               {inputText.trim() || pendingVoiceFile ? (
-                <button
-                  type="submit"
+                <SendMessageButton
+                  id="btn-circle-send-message"
                   disabled={isSending || isUploadingMedia}
-                  className="w-[38px] h-[38px] rounded-full bg-[#007AFF] hover:bg-[#006DE6] text-white flex items-center justify-center transition-all shrink-0 cursor-pointer active:scale-95 shadow-sm disabled:opacity-60"
-                  aria-label="Send message"
-                >
-                  {isSending || isUploadingMedia ? (
-                    <Loader2 className="w-4 h-4 animate-spin" />
-                  ) : (
-                    <ArrowUp className="w-[19px] h-[19px] stroke-[2.4]" />
-                  )}
-                </button>
+                  isBusy={isSending || isUploadingMedia}
+                  sizeClass="w-[38px] h-[38px]"
+                  onSend={() => submitCircleMessage(false)}
+                  onSendSilent={() => submitCircleMessage(true)}
+                />
               ) : (
                 <button
                   type="button"

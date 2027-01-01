@@ -1,5 +1,5 @@
 import React, { useState, useRef, useEffect, KeyboardEvent } from 'react';
-import { ArrowUp, AlertCircle, Plus, Mic, X } from 'lucide-react';
+import { AlertCircle, Plus, Mic, X } from 'lucide-react';
 import { MAX_MESSAGE_LENGTH, validateTextMessageContent } from '../../domains/conversations/validation';
 import { validateMediaFile } from '../../domains/media/validation';
 import { uploadMediaFile } from '../../domains/media/mediaService';
@@ -11,12 +11,18 @@ import {
 import { ReplyTarget, isPostReplyTarget } from '../../domains/groups/replyFormat';
 import { FeedMediaDraft } from '../../domains/feed/types';
 import { FeedVoiceRecorder } from '../feed/FeedVoiceRecorder';
+import { SendMessageButton } from '../shared/SendMessageButton';
 import { MediaAttachmentPreview } from './MediaAttachmentPreview';
 import { MediaCategory, TchatMediaAsset } from '../../domains/media/types';
 
 interface MessageComposerProps {
   conversationId: string;
-  onSend: (content: string, mediaAssetId?: string, mediaAsset?: TchatMediaAsset) => Promise<void>;
+  onSend: (
+    content: string,
+    mediaAssetId?: string,
+    mediaAsset?: TchatMediaAsset,
+    options?: { silent?: boolean }
+  ) => Promise<void>;
   isSending: boolean;
   disabled?: boolean;
   replyingTo?: ReplyTarget | null;
@@ -127,7 +133,7 @@ export const MessageComposer: React.FC<MessageComposerProps> = ({
     }
   };
 
-  const handleSubmit = async () => {
+  const handleSubmit = async (silent = false) => {
     if (isSending || isUploadingMedia || disabled) return;
 
     let contentToSend = text.trim();
@@ -186,7 +192,7 @@ export const MessageComposer: React.FC<MessageComposerProps> = ({
     }
 
     try {
-      await onSend(contentToSend, uploadedAsset?.id, uploadedAsset);
+      await onSend(contentToSend, uploadedAsset?.id, uploadedAsset, silent ? { silent: true } : undefined);
     } catch (err: any) {
       setText(contentToSend);
       storeConversationDraft(conversationId, contentToSend);
@@ -318,20 +324,14 @@ export const MessageComposer: React.FC<MessageComposerProps> = ({
 
           {/* Right Action: Mic when empty & no attachment, Send (#007AFF) otherwise */}
           {hasContent ? (
-            <button
+            <SendMessageButton
               id="btn-send-message"
-              type="button"
-              onClick={handleSubmit}
               disabled={!canSend}
-              aria-label="Send message"
-              className="w-9 h-9 rounded-full bg-[#007AFF] hover:bg-[#0066D6] text-white flex items-center justify-center transition-all disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer shrink-0 shadow-sm active:scale-95"
-            >
-              {isUploadingMedia ? (
-                <div className="w-4 h-4 border-2 border-white/40 border-t-white rounded-full animate-spin" />
-              ) : (
-                <ArrowUp className="w-5 h-5 stroke-[2.3]" />
-              )}
-            </button>
+              isBusy={isUploadingMedia}
+              sizeClass="w-9 h-9"
+              onSend={() => handleSubmit(false)}
+              onSendSilent={() => handleSubmit(true)}
+            />
           ) : (
             <button
               id="btn-record-voice-note"

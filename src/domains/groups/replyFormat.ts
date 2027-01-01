@@ -15,9 +15,29 @@ export interface ParsedReply {
 
 const MAX_PREVIEW_LEN = 90;
 const POST_REPLY_SUFFIX = ' · Post';
+const SILENT_MARKER = '[[quiet]]';
 
 function sanitizeSingleLine(text: string): string {
   return text.replace(/\s+/g, ' ').trim();
+}
+
+export function isSilentMessage(content: string | null | undefined): boolean {
+  if (!content) return false;
+  return content === SILENT_MARKER || content.startsWith(`${SILENT_MARKER}\n`);
+}
+
+export function stripSilentMarker(content: string): string {
+  if (!content) return '';
+  if (content === SILENT_MARKER) return '';
+  if (content.startsWith(`${SILENT_MARKER}\n`)) {
+    return content.slice(SILENT_MARKER.length + 1);
+  }
+  return content;
+}
+
+export function encodeSilentMessage(content: string): string {
+  const clean = stripSilentMarker(content || '');
+  return clean.length > 0 ? `${SILENT_MARKER}\n${clean}` : SILENT_MARKER;
 }
 
 export interface ReplyPreviewMessageLike {
@@ -29,8 +49,9 @@ export interface ReplyPreviewMessageLike {
 }
 
 export function getReplyPreviewText(message: GroupMessage | ReplyPreviewMessageLike): string {
-  const parsed = parseReplyMessage(message.content || '');
-  const rawBody = parsed ? parsed.body : (message.content || '');
+  const cleaned = stripSilentMarker(message.content || '');
+  const parsed = parseReplyMessage(cleaned);
+  const rawBody = parsed ? parsed.body : cleaned;
   const clean = sanitizeSingleLine(rawBody);
 
   if (clean.length > 0) {
@@ -67,7 +88,8 @@ export function encodeReplyMessage(replyTo: ReplyTarget, body: string): string {
   return `> ${safeSender}: ${safePreview}\n\n${body}`;
 }
 
-export function parseReplyMessage(content: string): ParsedReply | null {
+export function parseReplyMessage(rawContent: string): ParsedReply | null {
+  const content = stripSilentMarker(rawContent || '');
   if (!content || !content.startsWith('> ')) return null;
   const splitIndex = content.indexOf('\n\n');
   if (splitIndex === -1) return null;
@@ -93,18 +115,21 @@ export function formatConversationPreview(
   fallback = 'No messages yet'
 ): string {
   if (!preview || !preview.trim()) return fallback;
-  const parsed = parseReplyMessage(preview);
+  const stripped = stripSilentMarker(preview);
+  if (!stripped.trim()) return isSilentMessage(preview) ? 'Quiet attachment' : fallback;
+
+  const parsed = parseReplyMessage(stripped);
   if (parsed) {
     const cleanBody = sanitizeSingleLine(parsed.body);
     if (cleanBody) return cleanBody;
     return parsed.isPostReply ? 'Replied to a post' : `Replied to ${parsed.senderName}`;
   }
-  if (preview.startsWith('> ')) {
-    const colonIdx = preview.indexOf(': ');
+  if (stripped.startsWith('> ')) {
+    const colonIdx = stripped.indexOf(': ');
     if (colonIdx > 2 && colonIdx < 50) {
-      const rest = sanitizeSingleLine(preview.slice(colonIdx + 2));
+      const rest = sanitizeSingleLine(stripped.slice(colonIdx + 2));
       return rest || fallback;
     }
   }
-  return preview;
+  return stripped;
 }

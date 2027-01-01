@@ -22,7 +22,7 @@ import { subscribeToConversationCalls } from '../../domains/calls/realtime';
 import { onMediaEvent } from '../../domains/media/events';
 import { onStreakEvent } from '../../domains/streaks/events';
 import { onCallEvent } from '../../domains/calls/events';
-import { ReplyTarget, encodeReplyMessage } from '../../domains/groups/replyFormat';
+import { ReplyTarget, encodeReplyMessage, encodeSilentMessage } from '../../domains/groups/replyFormat';
 import { ConversationHeader } from './ConversationHeader';
 import { MessageList } from './MessageList';
 import { MessageComposer } from './MessageComposer';
@@ -255,11 +255,12 @@ export const ConversationView: React.FC<ConversationViewProps> = ({
     content: string,
     mediaAssetId?: string,
     mediaAsset?: TchatMediaAsset,
-    options?: { skipReplyEncoding?: boolean }
+    options?: { skipReplyEncoding?: boolean; silent?: boolean }
   ) => {
     setIsSending(true);
     const activeReply = options?.skipReplyEncoding ? null : replyingTo;
-    const encodedContent = activeReply ? encodeReplyMessage(activeReply, content) : content;
+    const replyEncoded = activeReply ? encodeReplyMessage(activeReply, content) : content;
+    const encodedContent = options?.silent ? encodeSilentMessage(replyEncoded) : replyEncoded;
     if (!options?.skipReplyEncoding) {
       setReplyingTo(null);
     }
