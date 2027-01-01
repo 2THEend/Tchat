@@ -49,6 +49,7 @@ export interface TchatConnectionRequest {
   status: ConnectionRequestStatus;
   created_at: string;
   updated_at: string;
+  recipient_seen_at?: string | null;
   sender?: TchatProfileSummary;
   recipient?: TchatProfileSummary;
 }

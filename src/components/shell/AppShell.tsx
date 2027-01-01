@@ -176,7 +176,9 @@ export function AppShell() {
         getBlockedUsers(userId),
       ]);
       const seenIds = getSeenIncomingRequestIds(userId);
-      const unseenCount = (inRes.data || []).filter((r) => !seenIds.has(r.id)).length;
+      const unseenCount = (inRes.data || []).filter((r) =>
+        'recipient_seen_at' in r ? !r.recipient_seen_at : !seenIds.has(r.id)
+      ).length;
       setIncomingCount(unseenCount);
       setConnectionsList(connRes.data || []);
       setConnectionsCount(connRes.data?.length || 0);

@@ -844,3 +844,50 @@ export function markIncomingRequestsSeen(userId: string, requestIds: string[]): 
   }
 }
 
+export async function updateSentRequestNote(
+  requestId: string,
+  context: string
+): Promise<{ success: boolean; request?: TchatConnectionRequest; error?: string }> {
+  if (!supabase) {
+    return { success: false, error: 'Supabase client is not ready.' };
+  }
+
+  const validation = validateRequestContext(context);
+  if (!validation.isValid || !validation.cleaned) {
+    return { success: false, error: validation.error || 'Please enter a valid note.' };
+  }
+
+  try {
+    const { data, error } = await supabase.rpc('update_sent_connection_request_note', {
+      p_request_id: requestId,
+      p_context: validation.cleaned,
+    });
+
+    if (error) {
+      return { success: false, error: error.message };
+    }
+
+    return { success: true, request: data as TchatConnectionRequest };
+  } catch (err: unknown) {
+    const msg = err instanceof Error ? err.message : 'Error updating note.';
+    return { success: false, error: msg };
+  }
+}
+
+export async function syncIncomingRequestsSeen(
+  userId: string,
+  requestIds: string[]
+): Promise<void> {
+  if (!userId || requestIds.length === 0) return;
+  markIncomingRequestsSeen(userId, requestIds);
+  if (!supabase) return;
+  try {
+    await supabase.rpc('mark_incoming_requests_seen', {
+      p_request_ids: requestIds,
+    });
+  } catch {
+    // Best-effort cross-device sync; local state already updated
+  }
+}
+
+

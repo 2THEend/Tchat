@@ -7,6 +7,7 @@ import { getFeedInitials } from '../../domains/feed/validation';
 interface SentRequestsListProps {
   requests: TchatConnectionRequest[];
   onCancel: (requestId: string, recipientId: string) => Promise<void>;
+  onEditNote?: (requestId: string, newContext: string) => Promise<void>;
   onDismissDeclined?: (requestId: string) => void;
   isLoading: boolean;
   onOpenProfile?: (userId: string) => void;
@@ -15,13 +16,47 @@ interface SentRequestsListProps {
 export function SentRequestsList({
   requests,
   onCancel,
+  onEditNote,
   onDismissDeclined,
   isLoading,
   onOpenProfile,
 }: SentRequestsListProps) {
   const [confirmCancelReq, setConfirmCancelReq] = useState<TchatConnectionRequest | null>(null);
   const [cancellingId, setCancellingId] = useState<string | null>(null);
+  const [editingReq, setEditingReq] = useState<TchatConnectionRequest | null>(null);
+  const [editDraft, setEditDraft] = useState<string>('');
+  const [editError, setEditError] = useState<string | null>(null);
+  const [isSavingNote, setIsSavingNote] = useState<boolean>(false);
   const [error, setError] = useState<string | null>(null);
+
+  const openEditNote = (req: TchatConnectionRequest) => {
+    setEditingReq(req);
+    setEditDraft(req.context || '');
+    setEditError(null);
+  };
+
+  const handleSaveNote = async () => {
+    if (!editingReq || !onEditNote || isSavingNote) return;
+    const trimmed = editDraft.trim();
+    if (trimmed.length < 3) {
+      setEditError('Note must be at least 3 characters.');
+      return;
+    }
+    if (trimmed.length > 300) {
+      setEditError('Note cannot exceed 300 characters.');
+      return;
+    }
+    setIsSavingNote(true);
+    setEditError(null);
+    try {
+      await onEditNote(editingReq.id, trimmed);
+      setEditingReq(null);
+    } catch (err: unknown) {
+      setEditError(err instanceof Error ? err.message : 'Could not update note.');
+    } finally {
+      setIsSavingNote(false);
+    }
+  };
 
   const handleCancelConfirm = async (requestId: string, recipientId: string) => {
     setCancellingId(requestId);
@@ -220,7 +255,18 @@ export function SentRequestsList({
                 )}
               </div>
             ) : (
-              <div className="flex justify-end">
+              <div className="flex items-center justify-end gap-2">
+                {onEditNote && (
+                  <button
+                    id={`btn-edit-sent-${req.id}`}
+                    type="button"
+                    disabled={isBusy}
+                    onClick={() => openEditNote(req)}
+                    className="h-9 px-4 rounded-full bg-[#007AFF]/10 hover:bg-[#007AFF]/16 text-[#007AFF] text-[13.5px] font-semibold transition-colors cursor-pointer disabled:opacity-50"
+                  >
+                    Edit note
+                  </button>
+                )}
                 <button
                   id={`btn-cancel-sent-${req.id}`}
                   type="button"
@@ -238,6 +284,71 @@ export function SentRequestsList({
 
       {confirmSheet &&
         (typeof document !== 'undefined' ? createPortal(confirmSheet, document.body) : confirmSheet)}
+
+      {editingReq &&
+        typeof document !== 'undefined' &&
+        createPortal(
+          <div
+            id="sent-request-edit-sheet"
+            className="fixed inset-0 z-[70] flex flex-col justify-end sm:justify-center p-3 bg-black/28 backdrop-blur-[2px]"
+            onClick={() => {
+              if (!isSavingNote) setEditingReq(null);
+            }}
+          >
+            <div
+              className="w-full max-w-md mx-auto space-y-2 pb-[env(safe-area-inset-bottom,0px)]"
+              onClick={(e) => e.stopPropagation()}
+            >
+              <div className="rounded-[24px] bg-white/95 backdrop-blur-2xl ring-[0.5px] ring-black/[0.08] shadow-[0_14px_40px_rgba(0,0,0,0.16)] p-4 space-y-3">
+                <div className="px-1 text-center space-y-0.5">
+                  <p className="text-[16px] font-semibold text-neutral-900">
+                    Edit note
+                  </p>
+                  <p className="text-[12.5px] text-neutral-500">
+                    To @{editingReq.recipient?.username || 'member'}
+                  </p>
+                </div>
+
+                <textarea
+                  rows={3}
+                  maxLength={300}
+                  value={editDraft}
+                  onChange={(e) => {
+                    setEditDraft(e.target.value);
+                    if (editError) setEditError(null);
+                  }}
+                  placeholder="Why you want to connect..."
+                  className="w-full rounded-[16px] bg-[#F2F2F5] px-3.5 py-2.5 text-[14.5px] text-neutral-900 placeholder:text-neutral-400 focus:outline-none focus:ring-2 focus:ring-[#007AFF]/35 resize-none"
+                />
+
+                <div className="flex items-center justify-between px-1 text-[12px]">
+                  <span className="text-[#FF3B30]">{editError || ''}</span>
+                  <span className="text-neutral-400 tabular-nums">{editDraft.length}/300</span>
+                </div>
+
+                <button
+                  id="btn-save-edited-note"
+                  type="button"
+                  disabled={isSavingNote || editDraft.trim().length < 3}
+                  onClick={handleSaveNote}
+                  className="w-full h-12 rounded-[14px] bg-[#007AFF] hover:bg-[#006DE6] text-white text-[15.5px] font-semibold transition-colors cursor-pointer disabled:opacity-45"
+                >
+                  {isSavingNote ? 'Saving...' : 'Save Note'}
+                </button>
+              </div>
+
+              <button
+                type="button"
+                disabled={isSavingNote}
+                onClick={() => setEditingReq(null)}
+                className="w-full h-[52px] rounded-[18px] bg-white hover:bg-neutral-50 text-[16px] font-semibold text-[#007AFF] shadow-[0_6px_20px_rgba(0,0,0,0.08)] transition-colors cursor-pointer disabled:opacity-50"
+              >
+                Cancel
+              </button>
+            </div>
+          </div>,
+          document.body
+        )}
     </div>
   );
 }

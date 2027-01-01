@@ -25,7 +25,8 @@ import {
   unfriendUser,
   blockUser,
   unblockUser,
-  markIncomingRequestsSeen,
+  syncIncomingRequestsSeen,
+  updateSentRequestNote,
 } from '../../domains/connections/connectionsService';
 import { ConnectionsList } from './ConnectionsList';
 import { IncomingRequestsList } from './IncomingRequestsList';
@@ -152,11 +153,14 @@ export function ConnectionsView({
 
   useEffect(() => {
     if (activeTab === 'incoming' && !isLoading && incoming.length > 0) {
-      markIncomingRequestsSeen(
-        currentUserId,
-        incoming.map((r) => r.id)
-      );
-      onIncomingSeen?.();
+      const unseenIds = incoming.filter((r) => !r.recipient_seen_at).map((r) => r.id);
+      if (unseenIds.length > 0) {
+        syncIncomingRequestsSeen(currentUserId, unseenIds).then(() => {
+          onIncomingSeen?.();
+        });
+      } else {
+        onIncomingSeen?.();
+      }
     }
   }, [activeTab, isLoading, incoming, currentUserId, onIncomingSeen]);
 
@@ -273,6 +277,27 @@ export function ConnectionsView({
     }
     setStatusMessage({ type: 'success', text: 'Request cancelled.' });
     await loadData();
+  };
+
+  // 5b. Edit Sent Request Note
+  const handleEditSentNote = async (requestId: string, newContext: string) => {
+    setStatusMessage(null);
+    const res = await updateSentRequestNote(requestId, newContext);
+    if (!res.success) {
+      throw new Error(res.error || 'Failed to update note.');
+    }
+    setSent((prev) =>
+      prev.map((r) =>
+        r.id === requestId
+          ? {
+              ...r,
+              context: res.request?.context || newContext,
+              updated_at: res.request?.updated_at || new Date().toISOString(),
+            }
+          : r
+      )
+    );
+    setStatusMessage({ type: 'success', text: 'Note updated.' });
   };
 
   // 6. Unfriend User
@@ -491,6 +516,7 @@ export function ConnectionsView({
           <SentRequestsList
             requests={visibleSent}
             onCancel={handleCancelSentRequest}
+            onEditNote={handleEditSentNote}
             onDismissDeclined={handleDismissDeclined}
             isLoading={isLoading}
             onOpenProfile={setViewingProfileUserId}
