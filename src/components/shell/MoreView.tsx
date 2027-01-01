@@ -1,12 +1,12 @@
 import React, { useMemo, useState } from 'react';
 import {
   Search,
+  UserPlus,
   X,
 } from 'lucide-react';
 import { TchatConversation } from '../../domains/conversations/types';
 import { TchatConnection } from '../../domains/connections/types';
 import { getFeedInitials } from '../../domains/feed/validation';
-import { formatConversationPreview } from '../../domains/groups/replyFormat';
 
 interface MoreViewProps {
   incomingRequestsCount: number;
@@ -110,36 +110,19 @@ export const MoreView: React.FC<MoreViewProps> = ({
 
   const normalizedQuery = searchQuery.trim().toLowerCase();
 
-  const matchingConversations = useMemo(() => {
-    if (!normalizedQuery) return [];
-    return conversations.filter((c) => {
-      const p = c.other_participant;
-      const cleanPreview = formatConversationPreview(c.last_message_preview, '').toLowerCase();
-      return (
-        p?.display_name?.toLowerCase().includes(normalizedQuery) ||
-        p?.username?.toLowerCase().includes(normalizedQuery) ||
-        cleanPreview.includes(normalizedQuery)
-      );
-    });
-  }, [conversations, normalizedQuery]);
-
   const matchingConnections = useMemo(() => {
     if (!normalizedQuery) return [];
-    const convPartnerIds = new Set(
-      matchingConversations.map((c) => c.other_participant?.id).filter(Boolean)
-    );
     return connections.filter((conn) => {
       const other = conn.other_user;
-      if (!other || convPartnerIds.has(other.id)) return false;
+      if (!other) return false;
       return (
         other.display_name?.toLowerCase().includes(normalizedQuery) ||
         other.username?.toLowerCase().includes(normalizedQuery)
       );
     });
-  }, [connections, matchingConversations, normalizedQuery]);
+  }, [connections, normalizedQuery]);
 
   const hasSearch = normalizedQuery.length > 0;
-  const totalResults = matchingConversations.length + matchingConnections.length;
   const showCenteredPlaceholder = !isSearchFocused && !searchQuery;
 
   const tiles = [
@@ -183,93 +166,81 @@ export const MoreView: React.FC<MoreViewProps> = ({
         {hasSearch ? (
           <div id="more-search-results" className="space-y-3">
             <div className="flex items-center px-1 text-xs text-neutral-500">
-              <span className="font-medium text-neutral-700">Results</span>
+              <span className="font-medium text-neutral-700">Connections</span>
             </div>
 
-            {totalResults === 0 ? (
-              <div className="p-8 rounded-[20px] ios-tile text-center space-y-1">
-                <p className="text-sm font-medium text-neutral-800">No matches</p>
-                <p className="text-xs text-neutral-500">
-                  Try a name, username, or recent message.
-                </p>
-              </div>
-            ) : (
-              <div className="space-y-2">
-                {matchingConversations.map((conv) => {
-                  const p = conv.other_participant;
-                  const name = p?.display_name || p?.username || 'Tchat member';
-                  return (
-                    <button
-                      key={`conv-${conv.id}`}
-                      type="button"
-                      onClick={() => onSelectConversation(conv)}
-                      className="w-full p-3 rounded-[18px] ios-tile hover:bg-neutral-50 flex items-center gap-3 text-left transition-colors cursor-pointer"
-                    >
-                      <div className="w-10 h-10 rounded-xl bg-neutral-100 overflow-hidden shrink-0 flex items-center justify-center text-neutral-500">
-                        {p?.avatar_url ? (
-                          <img
-                            src={p.avatar_url}
-                            alt={name}
-                            referrerPolicy="no-referrer"
-                            className="w-full h-full object-cover"
-                          />
-                        ) : (
-                          <span className="text-[12px] font-semibold uppercase text-neutral-600">
-                            {getFeedInitials(p?.display_name, p?.username)}
-                          </span>
-                        )}
-                      </div>
-                      <div className="flex-1 min-w-0">
-                        <p className="text-sm font-medium text-neutral-900 truncate">
-                          {name}
-                        </p>
-                        <p className="text-xs text-neutral-500 truncate">
-                          {conv.is_archived ? 'Archived · ' : ''}
-                          {formatConversationPreview(conv.last_message_preview, 'Open conversation')}
-                        </p>
-                      </div>
-                    </button>
-                  );
-                })}
+            <div className="space-y-2">
+              {matchingConnections.map((conn) => {
+                const other = conn.other_user;
+                if (!other) return null;
+                const name = other.display_name || other.username;
+                const existingConv = conversations.find(
+                  (c) => c.other_participant?.id === other.id
+                );
+                return (
+                  <button
+                    key={`conn-${conn.id}`}
+                    type="button"
+                    onClick={() =>
+                      existingConv
+                        ? onSelectConversation(existingConv)
+                        : onOpenConnectionChat(other.id, other)
+                    }
+                    className="w-full p-3 rounded-[18px] ios-tile hover:bg-neutral-50 flex items-center gap-3 text-left transition-colors cursor-pointer"
+                  >
+                    <div className="w-10 h-10 rounded-xl bg-neutral-100 overflow-hidden shrink-0 flex items-center justify-center text-neutral-500">
+                      {other.avatar_url ? (
+                        <img
+                          src={other.avatar_url}
+                          alt={name}
+                          referrerPolicy="no-referrer"
+                          className="w-full h-full object-cover"
+                        />
+                      ) : (
+                        <span className="text-[12px] font-semibold uppercase text-neutral-600">
+                          {getFeedInitials(other.display_name, other.username)}
+                        </span>
+                      )}
+                    </div>
+                    <div className="flex-1 min-w-0">
+                      <p className="text-sm font-medium text-neutral-900 truncate">
+                        {name}
+                      </p>
+                      <p className="text-xs text-neutral-500 truncate">
+                        @{other.username}
+                      </p>
+                    </div>
+                  </button>
+                );
+              })}
 
-                {matchingConnections.map((conn) => {
-                  const other = conn.other_user;
-                  if (!other) return null;
-                  const name = other.display_name || other.username;
-                  return (
-                    <button
-                      key={`conn-${conn.id}`}
-                      type="button"
-                      onClick={() => onOpenConnectionChat(other.id, other)}
-                      className="w-full p-3 rounded-[18px] ios-tile hover:bg-neutral-50 flex items-center gap-3 text-left transition-colors cursor-pointer"
-                    >
-                      <div className="w-10 h-10 rounded-xl bg-neutral-100 overflow-hidden shrink-0 flex items-center justify-center text-neutral-500">
-                        {other.avatar_url ? (
-                          <img
-                            src={other.avatar_url}
-                            alt={name}
-                            referrerPolicy="no-referrer"
-                            className="w-full h-full object-cover"
-                          />
-                        ) : (
-                          <span className="text-[12px] font-semibold uppercase text-neutral-600">
-                            {getFeedInitials(other.display_name, other.username)}
-                          </span>
-                        )}
-                      </div>
-                      <div className="flex-1 min-w-0">
-                        <p className="text-sm font-medium text-neutral-900 truncate">
-                          {name}
-                        </p>
-                        <p className="text-xs text-neutral-500 truncate">
-                          @{other.username}
-                        </p>
-                      </div>
-                    </button>
-                  );
-                })}
-              </div>
-            )}
+              {matchingConnections.length === 0 && (
+                <div className="p-6 rounded-[20px] ios-tile text-center space-y-1">
+                  <p className="text-sm font-medium text-neutral-800">Not in your connections</p>
+                  <p className="text-xs text-neutral-500">
+                    Search all of Tchat to find someone new.
+                  </p>
+                </div>
+              )}
+
+              <button
+                type="button"
+                onClick={onFindPeople}
+                className="w-full p-3 rounded-[18px] ios-tile hover:bg-neutral-50 flex items-center gap-3 text-left transition-colors cursor-pointer"
+              >
+                <div className="w-10 h-10 rounded-xl bg-[#189E68]/10 text-[#189E68] flex items-center justify-center shrink-0">
+                  <UserPlus className="w-5 h-5" />
+                </div>
+                <div className="flex-1 min-w-0">
+                  <p className="text-sm font-semibold text-neutral-900 truncate">
+                    Find “{searchQuery.trim()}” in Find People
+                  </p>
+                  <p className="text-xs text-neutral-500 truncate">
+                    Look up users by username
+                  </p>
+                </div>
+              </button>
+            </div>
           </div>
         ) : (
           <div className="grid grid-cols-2 gap-3.5">
@@ -319,16 +290,16 @@ export const MoreView: React.FC<MoreViewProps> = ({
               onFocus={() => setIsSearchFocused(true)}
               onBlur={() => setIsSearchFocused(false)}
               onChange={(e) => setSearchQuery(e.target.value)}
-              placeholder={showCenteredPlaceholder ? '' : 'Search'}
-              aria-label="Search chats and connections"
+              placeholder={showCenteredPlaceholder ? '' : 'Find a connection'}
+              aria-label="Search connections"
               className="flex-1 bg-transparent text-[15px] text-neutral-900 placeholder-neutral-500 focus:outline-none min-w-0"
             />
             {showCenteredPlaceholder && (
               <span
                 aria-hidden="true"
-                className="pointer-events-none absolute left-1/2 -translate-x-1/2 text-[15px] font-normal text-neutral-500"
+                className="pointer-events-none absolute left-1/2 -translate-x-1/2 text-[15px] font-normal text-neutral-500 whitespace-nowrap"
               >
-                Search
+                Connections
               </span>
             )}
             {searchQuery && (

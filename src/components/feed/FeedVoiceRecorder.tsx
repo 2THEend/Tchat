@@ -5,6 +5,7 @@ import {
   formatFeedDuration,
   MAX_FEED_AUDIO_SECONDS,
 } from '../../domains/feed/validation';
+import { VoiceWaveform } from '../shared/VoiceWaveform';
 
 interface FeedVoiceRecorderProps {
   onRecorded: (draft: FeedMediaDraft) => void;
@@ -242,28 +243,22 @@ export const FeedVoiceRecorder: React.FC<FeedVoiceRecorderProps> = ({
         </button>
 
         <div className="flex-1 min-w-0 flex items-center gap-2">
-          <div className="relative flex-1 h-4 flex items-center">
-            <div className="w-full h-1.5 rounded-full bg-black/[0.08] overflow-hidden">
-              <div
-                className="h-full rounded-full bg-[#007AFF] transition-[width] duration-75"
-                style={{ width: `${progressPct}%` }}
-              />
-            </div>
-            <input
-              type="range"
-              min={0}
-              max={total || 1}
-              step={0.1}
-              value={Math.min(previewTime, total || 1)}
-              aria-label="Seek preview"
-              onChange={(e) => {
-                const next = Number(e.target.value);
+          <div className="flex-1 min-w-0">
+            <VoiceWaveform
+              seed={previewDraft.previewUrl}
+              progressPct={progressPct}
+              isPlaying={isPreviewPlaying}
+              tone="on-light"
+              compact
+              duration={total}
+              currentTime={previewTime}
+              ariaLabel="Seek preview"
+              onSeek={(next) => {
                 setPreviewTime(next);
                 if (previewAudioRef.current) {
                   previewAudioRef.current.currentTime = next;
                 }
               }}
-              className="absolute inset-0 w-full h-full opacity-0 cursor-pointer"
             />
           </div>
           <span className="text-[11px] text-neutral-500 tabular-nums shrink-0">
@@ -296,25 +291,44 @@ export const FeedVoiceRecorder: React.FC<FeedVoiceRecorderProps> = ({
   }
 
   return (
-    <div className="flex items-center justify-between gap-2.5 px-3 py-2 rounded-full bg-red-50 border border-red-200/80 text-neutral-900">
-      <div className="flex items-center gap-2 min-w-0">
+    <div
+      className={`flex items-center justify-between gap-2.5 px-3 py-2 rounded-full transition-colors text-neutral-900 ${
+        isActive
+          ? 'bg-red-50 border border-red-200/80'
+          : 'bg-white ring-[0.5px] ring-black/[0.08] shadow-[0_1px_6px_rgba(0,0,0,0.04)]'
+      }`}
+    >
+      <div className="flex items-center gap-2 min-w-0 flex-1">
         {isActive ? (
           <>
             <span className="w-2.5 h-2.5 rounded-full bg-[#FF3B30] animate-pulse shrink-0" />
-            <Mic className="w-3.5 h-3.5 text-[#FF3B30] shrink-0" />
-            <span className="text-xs font-medium tabular-nums">
+            <span className="text-xs font-semibold tabular-nums shrink-0">
               {formatFeedDuration(elapsed)}
             </span>
-            <span className="text-[11px] text-neutral-500 tabular-nums">
+            <div className="flex items-center gap-[2.5px] h-5 px-1" aria-hidden="true">
+              {[0, 1, 2, 3, 4, 5, 6, 7].map((i) => (
+                <span
+                  key={i}
+                  className="w-[2.5px] rounded-full bg-[#FF3B30]/75 vn-wave-bar"
+                  style={{
+                    height: `${45 + ((i * 19) % 50)}%`,
+                    animationDelay: `${i * 95}ms`,
+                    animationDuration: `${560 + (i % 3) * 110}ms`,
+                  }}
+                />
+              ))}
+            </div>
+            <span className="text-[11px] text-neutral-500 tabular-nums shrink-0">
               / {formatFeedDuration(MAX_FEED_AUDIO_SECONDS)}
             </span>
           </>
         ) : (
           <>
-            <span className="w-2.5 h-2.5 rounded-full bg-neutral-300 shrink-0" />
-            <Mic className="w-3.5 h-3.5 text-neutral-400 shrink-0" />
+            <span className="w-7 h-7 rounded-full bg-neutral-100 flex items-center justify-center shrink-0">
+              <Mic className="w-3.5 h-3.5 text-neutral-500 animate-pulse" />
+            </span>
             <span className="text-xs font-medium text-neutral-500">
-              Connecting...
+              Starting mic...
             </span>
           </>
         )}

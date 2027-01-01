@@ -25,6 +25,7 @@ import {
   getSignedMediaUrl,
   saveMediaAsset,
 } from '../../domains/media/mediaService';
+import { VoiceWaveform } from '../shared/VoiceWaveform';
 
 interface MediaBubbleProps {
   media: TchatMediaAsset;
@@ -183,14 +184,6 @@ export const MediaBubble: React.FC<MediaBubbleProps> = ({
     if (audioRef.current) {
       audioRef.current.playbackRate = next;
     }
-  };
-
-  const handleSeekAudio = (e: React.ChangeEvent<HTMLInputElement>) => {
-    const el = audioRef.current;
-    const val = Number(e.target.value);
-    if (!el || !Number.isFinite(val)) return;
-    el.currentTime = val;
-    setAudioCurrentTime(val);
   };
 
   const closeViewer = () => {
@@ -599,31 +592,22 @@ export const MediaBubble: React.FC<MediaBubbleProps> = ({
             </button>
 
             <div className="flex-1 min-w-0 space-y-1">
-              <div className="relative h-4 flex items-center">
-                <div
-                  className={`w-full h-1 rounded-full overflow-hidden ${
-                    isMine ? 'bg-white/30' : 'bg-black/[0.1]'
-                  }`}
-                >
-                  <div
-                    className={`h-full rounded-full transition-[width] duration-100 ${
-                      isMine ? 'bg-white' : 'bg-[#007AFF]'
-                    }`}
-                    style={{ width: `${progressPct}%` }}
-                  />
-                </div>
-                <input
-                  type="range"
-                  min={0}
-                  max={audioDuration || 1}
-                  step={0.1}
-                  value={Math.min(audioCurrentTime, audioDuration || 1)}
-                  onChange={handleSeekAudio}
-                  disabled={!signedUrl}
-                  aria-label="Seek voice note"
-                  className="absolute inset-0 w-full h-full opacity-0 cursor-pointer"
-                />
-              </div>
+              <VoiceWaveform
+                seed={assetState.id}
+                progressPct={progressPct}
+                isPlaying={isPlaying}
+                tone={isMine ? 'on-blue' : 'on-light'}
+                duration={audioDuration}
+                currentTime={audioCurrentTime}
+                disabled={!signedUrl}
+                ariaLabel="Seek voice note"
+                onSeek={(nextVal) => {
+                  const el = audioRef.current;
+                  if (!el || !Number.isFinite(nextVal)) return;
+                  el.currentTime = nextVal;
+                  setAudioCurrentTime(nextVal);
+                }}
+              />
 
               <div
                 className={`flex items-center justify-between text-[10.5px] tabular-nums ${

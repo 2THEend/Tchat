@@ -631,7 +631,7 @@ export const HistoryDrawer: React.FC<HistoryDrawerProps> = ({
                 type="text"
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
-                placeholder={activeTab === 'archive' ? 'Search archive...' : 'Search chats...'}
+                placeholder={activeTab === 'archive' ? 'Search archive...' : 'Search chats & archive...'}
                 className="flex-1 bg-transparent text-[14.5px] text-neutral-900 placeholder:text-neutral-400 focus:outline-none min-w-0"
               />
               <button

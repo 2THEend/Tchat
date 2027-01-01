@@ -4,6 +4,7 @@ import { Pause, Play, X, Mic } from 'lucide-react';
 import { FeedMediaType } from '../../domains/feed/types';
 import { getFeedMediaSignedUrl } from '../../domains/feed/feedService';
 import { formatFeedDuration } from '../../domains/feed/validation';
+import { VoiceWaveform } from '../shared/VoiceWaveform';
 
 interface FeedMediaAttachmentProps {
   storagePath: string;
@@ -148,31 +149,23 @@ export const FeedMediaAttachment: React.FC<FeedMediaAttachmentProps> = ({
         </button>
 
         <div className="flex-1 min-w-0 space-y-1">
-          <div className="relative h-4 flex items-center">
-            <div className="w-full h-1.5 rounded-full bg-black/[0.08] overflow-hidden">
-              <div
-                className="h-full rounded-full bg-[#007AFF] transition-[width] duration-75"
-                style={{ width: `${progress}%` }}
-              />
-            </div>
-            <input
-              type="range"
-              min={0}
-              max={total || 1}
-              step={0.1}
-              value={Math.min(currentTime, total || 1)}
-              disabled={!url || isLoading || failed || total <= 0}
-              aria-label="Seek voice note"
-              onChange={(e) => {
-                const nextTime = Number(e.target.value);
-                setCurrentTime(nextTime);
-                if (audioRef.current) {
-                  audioRef.current.currentTime = nextTime;
-                }
-              }}
-              className="absolute inset-0 w-full h-full opacity-0 cursor-pointer disabled:cursor-default"
-            />
-          </div>
+          <VoiceWaveform
+            seed={storagePath || 'feed-audio'}
+            progressPct={progress}
+            isPlaying={isPlaying}
+            tone="on-light"
+            compact={compact}
+            duration={total}
+            currentTime={currentTime}
+            disabled={!url || isLoading || failed || total <= 0}
+            ariaLabel="Seek voice note"
+            onSeek={(nextTime) => {
+              setCurrentTime(nextTime);
+              if (audioRef.current) {
+                audioRef.current.currentTime = nextTime;
+              }
+            }}
+          />
           <div className="flex items-center justify-between text-[11px] text-neutral-500 tabular-nums -mt-0.5">
             <span className="inline-flex items-center gap-1">
               <Mic className="w-3 h-3" />

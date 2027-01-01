@@ -1,6 +1,6 @@
 import React, { useState, useEffect, useMemo, useCallback, useRef } from 'react';
 import { User } from '@supabase/supabase-js';
-import { Loader2 } from 'lucide-react';
+import { Loader2, Users, ChevronRight } from 'lucide-react';
 import { TchatProfile, TchatAccount } from '../../domains/identity/types';
 import { TchatConversation } from '../../domains/conversations/types';
 import { TchatConnection, ConnectionsActiveTab } from '../../domains/connections/types';
@@ -19,6 +19,10 @@ import {
 import { TchatPresenceUser, SignalsState } from '../../domains/presence/types';
 import { getConnections } from '../../domains/connections/connectionsService';
 import { getOrCreateConversation } from '../../domains/conversations/conversationsService';
+import {
+  getManualUnreadIds,
+  subscribeManualUnread,
+} from '../../domains/conversations/unreadMarks';
 
 const PULL_THRESHOLD = 58;
 
@@ -54,6 +58,15 @@ export interface HomeViewProps {
   onOpenHistoryDrawer?: (tab: 'chats' | 'archive') => void;
 }
 
+function formatGroupTimeLeft(expiresAt: string): string {
+  const diffMs = new Date(expiresAt).getTime() - Date.now();
+  if (diffMs <= 0) return 'Ending';
+  const totalHours = Math.floor(diffMs / (1000 * 60 * 60));
+  if (totalHours >= 24) return `${Math.floor(totalHours / 24)}d left`;
+  if (totalHours >= 1) return `${totalHours}h left`;
+  return `${Math.max(1, Math.floor(diffMs / (1000 * 60)))}m left`;
+}
+
 export function HomeView({
   user,
   profile,
@@ -64,8 +77,43 @@ export function HomeView({
   isLoadingConversations = false,
   onRefreshConversations,
   onSelectConversation,
+  onCreateGroup,
+  activeGroups = [],
+  isLoadingActiveGroups = false,
+  onSelectGroup,
+  onFindGroups,
   onOpenHistoryDrawer,
 }: HomeViewProps) {
+  const [inboxFilter, setInboxFilter] = useState<'all' | 'unread' | 'groups'>('all');
+  const [manualUnreadIds, setManualUnreadIds] = useState<Set<string>>(() =>
+    getManualUnreadIds(user?.id)
+  );
+
+  useEffect(() => {
+    setManualUnreadIds(getManualUnreadIds(user?.id));
+    return subscribeManualUnread(() => {
+      setManualUnreadIds(getManualUnreadIds(user?.id));
+    });
+  }, [user?.id]);
+
+  const hasAnyUnread = useMemo(
+    () =>
+      conversations.some(
+        (c) =>
+          !c.is_archived &&
+          (Number(c.unread_count || 0) > 0 || manualUnreadIds.has(c.id))
+      ),
+    [conversations, manualUnreadIds]
+  );
+
+  const currentActiveGroups = useMemo(() => {
+    const now = Date.now();
+    return activeGroups.filter(
+      (item) =>
+        item.group.lifecycle_status === 'active' &&
+        new Date(item.group.expires_at).getTime() > now
+    );
+  }, [activeGroups]);
   // Keep Today date label accurate if app stays open past midnight
   const [todayFormatted, setTodayFormatted] = useState<string>(() => formatTodayLabel());
   useEffect(() => {
@@ -298,22 +346,158 @@ export function HomeView({
         connectionIds={connectionIds}
       />
 
-      {/* 3. Today's Conversations (Primary Living Social Activity) */}
-      <TodayConversationsList
-        conversations={conversations}
-        isLoading={isLoadingConversations}
-        onSelectConversation={(conv) => onSelectConversation?.(conv)}
-        onOpenConnections={() => onOpenConnections?.('connections')}
-        onNewChat={onNewChat}
-        currentUserId={user.id}
-        refreshNonce={streaksRefreshNonce}
-        onOpenHistoryModal={
-          onOpenHistoryDrawer ? () => onOpenHistoryDrawer('chats') : undefined
-        }
-        onOpenArchiveModal={
-          onOpenHistoryDrawer ? () => onOpenHistoryDrawer('archive') : undefined
-        }
-      />
+      {/* 3. Quick Inbox Filters (All / Unread / Groups) */}
+      <div
+        role="tablist"
+        aria-label="Inbox filter"
+        className="flex items-center gap-1.5 px-0.5"
+      >
+        {(
+          [
+            { id: 'all', label: 'All' },
+            { id: 'unread', label: 'Unread' },
+            { id: 'groups', label: 'Groups' },
+          ] as const
+        ).map((tab) => {
+          const isSelected = inboxFilter === tab.id;
+          return (
+            <button
+              key={tab.id}
+              id={`btn-home-filter-${tab.id}`}
+              type="button"
+              role="tab"
+              aria-selected={isSelected}
+              onClick={() => setInboxFilter(tab.id)}
+              className={`h-8 px-3.5 rounded-full text-[13px] font-medium inline-flex items-center gap-1.5 transition-all cursor-pointer active:scale-95 ${
+                isSelected
+                  ? 'bg-neutral-900 text-white shadow-[0_1px_4px_rgba(0,0,0,0.12)]'
+                  : 'bg-white/80 hover:bg-white text-neutral-600 ring-[0.5px] ring-black/[0.06]'
+              }`}
+            >
+              <span>{tab.label}</span>
+              {tab.id === 'unread' && hasAnyUnread && (
+                <span
+                  aria-label="Has unread"
+                  className={`w-1.5 h-1.5 rounded-full ${
+                    isSelected ? 'bg-[#60A5FA]' : 'bg-[#007AFF]'
+                  }`}
+                />
+              )}
+            </button>
+          );
+        })}
+      </div>
+
+      {/* 4. Filtered Inbox Content */}
+      {inboxFilter === 'groups' ? (
+        <div id="home-groups-filter-section" className="space-y-2.5">
+          {currentActiveGroups.length > 0 && (
+            <div className="px-1 text-[12px] font-medium text-neutral-500">
+              Active groups
+            </div>
+          )}
+
+          {isLoadingActiveGroups ? (
+            <div className="p-8 rounded-3xl ios-tile flex items-center justify-center">
+              <div className="w-4 h-4 border-2 border-neutral-200 border-t-neutral-700 rounded-full animate-spin" />
+            </div>
+          ) : currentActiveGroups.length === 0 ? (
+            <div className="p-7 rounded-3xl ios-tile space-y-3.5 text-center">
+              <div className="w-12 h-12 rounded-2xl bg-neutral-100 border border-black/[0.04] flex items-center justify-center mx-auto text-neutral-500">
+                <Users className="w-5 h-5" />
+              </div>
+              <div className="space-y-1">
+                <p className="text-[16px] text-neutral-900 font-semibold tracking-tight">
+                  No active groups
+                </p>
+                <p className="text-[13px] text-neutral-500 max-w-xs mx-auto leading-relaxed">
+                  Temporary groups you join or start appear here.
+                </p>
+              </div>
+              <div className="flex flex-wrap items-center justify-center gap-2 pt-0.5">
+                {onCreateGroup && (
+                  <button
+                    type="button"
+                    onClick={onCreateGroup}
+                    className="h-10 px-5 rounded-full bg-[#007AFF] hover:bg-[#0066D6] text-white text-[14px] font-semibold transition-colors cursor-pointer active:scale-95"
+                  >
+                    Create group
+                  </button>
+                )}
+                {onFindGroups && (
+                  <button
+                    type="button"
+                    onClick={onFindGroups}
+                    className="h-10 px-4 rounded-full bg-neutral-100 hover:bg-neutral-200/80 text-neutral-700 text-[13px] font-medium transition-colors cursor-pointer"
+                  >
+                    Browse groups
+                  </button>
+                )}
+              </div>
+            </div>
+          ) : (
+            <div className="rounded-3xl ios-tile divide-y divide-black/[0.06] overflow-hidden">
+              {currentActiveGroups.map((item) => (
+                <button
+                  key={item.group.id}
+                  type="button"
+                  onClick={() => onSelectGroup?.(item.group.id)}
+                  className="w-full px-3.5 py-3 bg-white hover:bg-neutral-50 active:bg-neutral-100/80 flex items-center gap-3 text-left transition-colors cursor-pointer"
+                >
+                  <div className="w-12 h-12 rounded-xl bg-neutral-200/80 border border-black/[0.05] overflow-hidden flex items-center justify-center text-neutral-600 shrink-0">
+                    {item.group.cover_url ? (
+                      <img
+                        src={item.group.cover_url}
+                        alt={item.group.name}
+                        referrerPolicy="no-referrer"
+                        className="w-full h-full object-cover"
+                      />
+                    ) : (
+                      <Users className="w-5 h-5" />
+                    )}
+                  </div>
+                  <div className="flex-1 min-w-0">
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="text-[15px] font-semibold text-neutral-900 truncate">
+                        {item.group.name}
+                      </span>
+                      <span className="text-[12px] text-neutral-400 tabular-nums shrink-0">
+                        {formatGroupTimeLeft(item.group.expires_at)}
+                      </span>
+                    </div>
+                    <p className="text-[13px] text-neutral-500 truncate mt-0.5">
+                      {item.group.reason ||
+                        (item.group.lifetime === '1_day'
+                          ? '1d group'
+                          : item.group.lifetime === '3_days'
+                          ? '3d group'
+                          : '1w group')}
+                    </p>
+                  </div>
+                  <ChevronRight className="w-4 h-4 text-neutral-300 shrink-0" />
+                </button>
+              ))}
+            </div>
+          )}
+        </div>
+      ) : (
+        <TodayConversationsList
+          conversations={conversations}
+          isLoading={isLoadingConversations}
+          onSelectConversation={(conv) => onSelectConversation?.(conv)}
+          onOpenConnections={() => onOpenConnections?.('connections')}
+          onNewChat={onNewChat}
+          currentUserId={user.id}
+          mode={inboxFilter === 'unread' ? 'unread' : 'today'}
+          refreshNonce={streaksRefreshNonce}
+          onOpenHistoryModal={
+            onOpenHistoryDrawer ? () => onOpenHistoryDrawer('chats') : undefined
+          }
+          onOpenArchiveModal={
+            onOpenHistoryDrawer ? () => onOpenHistoryDrawer('archive') : undefined
+          }
+        />
+      )}
 
       {/* Active Contact Contextual Action Modal */}
       <ActiveContactActionModal

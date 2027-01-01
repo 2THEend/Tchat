@@ -7,12 +7,22 @@ import {
   Archive,
   ArchiveRestore,
   User,
+  MicOff,
+  Loader2,
+  AlertCircle,
 } from 'lucide-react';
 import { TchatParticipantProfile } from '../../domains/conversations/types';
+import {
+  ActiveCallUISnapshot,
+  formatCallDuration,
+  getActiveCallUISnapshot,
+  subscribeActiveCallUI,
+} from '../../domains/calls/activeCallUi';
 import { getFeedInitials } from '../../domains/feed/validation';
 import { StreakMark } from '../streaks/StreakMark';
 
 interface ConversationHeaderProps {
+  conversationId?: string;
   partner: TchatParticipantProfile;
   onBack: () => void;
   onOpenPartnerProfile?: () => void;
@@ -26,6 +36,7 @@ interface ConversationHeaderProps {
 }
 
 export function ConversationHeader({
+  conversationId,
   partner,
   onBack,
   onOpenPartnerProfile,
@@ -39,10 +50,18 @@ export function ConversationHeader({
 }: ConversationHeaderProps) {
   const [isMenuOpen, setIsMenuOpen] = useState(false);
   const [menuPos, setMenuPos] = useState<{ top: number; right: number }>({ top: 64, right: 16 });
+  const [callUI, setCallUI] = useState<ActiveCallUISnapshot>(() => getActiveCallUISnapshot());
   const menuBtnRef = useRef<HTMLButtonElement>(null);
 
   const displayName = partner.display_name || partner.username;
   const initials = getFeedInitials(partner.display_name, partner.username);
+
+  useEffect(() => {
+    return subscribeActiveCallUI(setCallUI);
+  }, []);
+
+  const isLiveCallHere =
+    callUI.isActive && Boolean(conversationId) && callUI.conversationId === conversationId;
 
   useEffect(() => {
     if (!isMenuOpen) return;
@@ -111,20 +130,57 @@ export function ConversationHeader({
       </div>
 
       <div className="flex items-center gap-2 shrink-0">
-        {onOpenCallRequest && (
+        {isLiveCallHere ? (
           <button
-            id="btn-header-call"
+            id="btn-header-call-pill"
             type="button"
-            onClick={onOpenCallRequest}
-            aria-label="Request call"
-            title="Request Call"
-            className="relative w-10 h-10 rounded-full ios-glass flex items-center justify-center text-neutral-900 hover:text-[#007AFF] transition-all cursor-pointer active:scale-95"
+            onClick={callUI.openControls}
+            aria-label="Open call controls"
+            title="Call controls"
+            className={`h-10 px-3.5 rounded-full inline-flex items-center gap-1.5 text-[13px] font-semibold tabular-nums transition-all duration-200 cursor-pointer active:scale-95 shadow-sm ${
+              callUI.webrtcStatus === 'connected'
+                ? 'bg-[#34C759] text-white'
+                : callUI.webrtcStatus === 'failed'
+                ? 'bg-[#FF3B30] text-white'
+                : 'bg-[#007AFF] text-white'
+            }`}
           >
-            <Phone className="w-[17px] h-[17px] stroke-[2]" />
-            {hasActiveCall && (
-              <span className="absolute top-2 right-2 w-2 h-2 rounded-full bg-emerald-500 ring-2 ring-[#F2F2F5] animate-pulse" />
+            {callUI.webrtcStatus === 'connected' ? (
+              <Phone className="w-3.5 h-3.5 fill-current shrink-0" />
+            ) : callUI.webrtcStatus === 'failed' ? (
+              <AlertCircle className="w-3.5 h-3.5 shrink-0" />
+            ) : (
+              <Loader2 className="w-3.5 h-3.5 animate-spin shrink-0" />
+            )}
+            <span>
+              {callUI.webrtcStatus === 'connected'
+                ? formatCallDuration(callUI.durationSeconds)
+                : callUI.webrtcStatus === 'requesting_permissions'
+                ? 'Mic'
+                : callUI.webrtcStatus === 'failed'
+                ? 'Retry'
+                : '...'}
+            </span>
+            {callUI.isMuted && callUI.webrtcStatus === 'connected' && (
+              <MicOff className="w-3.5 h-3.5 opacity-90 shrink-0" />
             )}
           </button>
+        ) : (
+          onOpenCallRequest && (
+            <button
+              id="btn-header-call"
+              type="button"
+              onClick={onOpenCallRequest}
+              aria-label="Request call"
+              title="Request Call"
+              className="relative w-10 h-10 rounded-full ios-glass flex items-center justify-center text-neutral-900 hover:text-[#007AFF] transition-all cursor-pointer active:scale-95"
+            >
+              <Phone className="w-[17px] h-[17px] stroke-[2]" />
+              {hasActiveCall && (
+                <span className="absolute top-2 right-2 w-2 h-2 rounded-full bg-emerald-500 ring-2 ring-[#F2F2F5] animate-pulse" />
+              )}
+            </button>
+          )
         )}
 
         <button

@@ -1212,6 +1212,12 @@ export function AppShell() {
               conversations.find((c) => c.id === ongoingCall.conversation_id)?.other_participant?.username ||
               'Call'
             }
+            partnerAvatarUrl={
+              ongoingCall.caller_profile?.avatar_url ||
+              conversations.find((c) => c.id === ongoingCall.conversation_id)?.other_participant?.avatar_url ||
+              null
+            }
+            isViewingCallConversation={activeConversation?.id === ongoingCall.conversation_id}
             onCallUpdated={() => {
               refreshOngoingCall(user.id);
               refreshPendingIncomingCall(user.id);

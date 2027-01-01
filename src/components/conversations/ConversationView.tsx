@@ -364,6 +364,7 @@ export const ConversationView: React.FC<ConversationViewProps> = ({
       className="flex-1 flex flex-col h-full bg-[#F2F2F5] overflow-hidden relative"
     >
       <ConversationHeader
+        conversationId={conversationId}
         partner={partner}
         onBack={onBack}
         onOpenPartnerProfile={() => setIsPartnerProfileOpen(true)}

@@ -30,15 +30,24 @@ interface TodayConversationsListProps {
   currentUserId?: string;
   searchQuery?: string;
   refreshNonce?: number;
+  mode?: 'today' | 'unread';
   onOpenHistoryModal?: () => void;
   onOpenArchiveModal?: () => void;
 }
 
-function formatTodayTime(dateStr: string | null): string {
+function formatConversationTimestamp(dateStr: string | null): string {
   if (!dateStr) return '';
   try {
     const d = new Date(dateStr);
-    return d.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+    const now = new Date();
+    const isSameDay =
+      d.getFullYear() === now.getFullYear() &&
+      d.getMonth() === now.getMonth() &&
+      d.getDate() === now.getDate();
+    if (isSameDay) {
+      return d.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+    }
+    return d.toLocaleDateString([], { month: 'short', day: 'numeric' });
   } catch {
     return '';
   }
@@ -53,6 +62,7 @@ export const TodayConversationsList: React.FC<TodayConversationsListProps> = ({
   currentUserId,
   searchQuery = '',
   refreshNonce = 0,
+  mode = 'today',
   onOpenHistoryModal,
   onOpenArchiveModal,
 }) => {
@@ -78,10 +88,17 @@ export const TodayConversationsList: React.FC<TodayConversationsListProps> = ({
     left: number;
   } | null>(null);
 
-  // Home semantics: 1:1 conversations with qualifying activity during user's current local day
+  // Home semantics: 'today' shows qualifying local-day 1:1 chats; 'unread' shows all non-archived unread or marked-unread 1:1 chats
   const rawTodayConversations = useMemo(
-    () => conversations.filter((conv) => shouldConversationAppearOnHome(conv)),
-    [conversations]
+    () =>
+      mode === 'unread'
+        ? conversations.filter(
+            (conv) =>
+              !conv.is_archived &&
+              (Number(conv.unread_count || 0) > 0 || manualUnreadIds.has(conv.id))
+          )
+        : conversations.filter((conv) => shouldConversationAppearOnHome(conv)),
+    [conversations, mode, manualUnreadIds]
   );
 
   // Normal persistent conversation history (all non-archived conversations)
@@ -279,7 +296,7 @@ export const TodayConversationsList: React.FC<TodayConversationsListProps> = ({
         <div className="flex items-center justify-between px-1 text-[12px]">
           <div className="flex items-center">
             <h2 className="font-medium text-neutral-500">
-              Today's chats
+              {mode === 'unread' ? 'Unread chats' : "Today's chats"}
             </h2>
           </div>
 
@@ -306,11 +323,17 @@ export const TodayConversationsList: React.FC<TodayConversationsListProps> = ({
           </div>
           <div className="space-y-1">
             <p className="text-[16px] text-neutral-900 font-semibold tracking-tight">
-              {searchQuery.trim() ? 'No matching chats today' : 'Quiet day so far'}
+              {searchQuery.trim()
+                ? 'No matching chats today'
+                : mode === 'unread'
+                ? 'All caught up'
+                : 'Quiet day so far'}
             </p>
             <p className="text-[13px] text-neutral-500 max-w-xs mx-auto leading-relaxed">
               {searchQuery.trim()
                 ? 'Try another name or check History.'
+                : mode === 'unread'
+                ? 'New messages or chats you swipe unread show up here.'
                 : 'Chats from today show up here.'}
             </p>
           </div>
@@ -350,7 +373,7 @@ export const TodayConversationsList: React.FC<TodayConversationsListProps> = ({
             const partner = conv.other_participant;
             const displayName = partner?.display_name || partner?.username || 'Tchat Member';
             const initials = getFeedInitials(partner?.display_name, partner?.username);
-            const timeDisplay = formatTodayTime(conv.last_activity_at);
+            const timeDisplay = formatConversationTimestamp(conv.last_activity_at);
             const unread = Number(conv.unread_count || 0);
             const isManualUnread = manualUnreadIds.has(conv.id);
             const isUnread = unread > 0 || isManualUnread;
