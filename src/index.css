@@ -135,3 +135,343 @@
   }
 }
 
+/* ==========================================================================
+   Theme Tokens: Calm Muted Chat Tints (Light & Dark)
+   ========================================================================== */
+
+:root {
+  --chat-accent: #007AFF;
+  --chat-accent-hover: #006DE6;
+  --chat-canvas-bg: #F2F2F5;
+  --chat-accent-soft: rgba(0, 122, 255, 0.1);
+}
+
+:root[data-chat-tint='sage'] {
+  --chat-accent: #4B7A68;
+  --chat-accent-hover: #3F6858;
+  --chat-canvas-bg: #EFF3F1;
+  --chat-accent-soft: rgba(75, 122, 104, 0.12);
+}
+
+:root[data-chat-tint='slate'] {
+  --chat-accent: #4E6478;
+  --chat-accent-hover: #415567;
+  --chat-canvas-bg: #EEF1F5;
+  --chat-accent-soft: rgba(78, 100, 120, 0.12);
+}
+
+:root[data-chat-tint='sand'] {
+  --chat-accent: #8A6D4E;
+  --chat-accent-hover: #755C41;
+  --chat-canvas-bg: #F4F1EC;
+  --chat-accent-soft: rgba(138, 109, 78, 0.12);
+}
+
+:root[data-chat-tint='rose'] {
+  --chat-accent: #965B64;
+  --chat-accent-hover: #814C54;
+  --chat-canvas-bg: #F5EFF0;
+  --chat-accent-soft: rgba(150, 91, 100, 0.12);
+}
+
+/* Dark theme tint adjustments */
+:root[data-theme='dark'] {
+  --chat-accent: #0A84FF;
+  --chat-accent-hover: #2191FF;
+  --chat-canvas-bg: #0B0B0F;
+  --chat-accent-soft: rgba(10, 132, 255, 0.18);
+}
+
+:root[data-theme='dark'][data-chat-tint='sage'] {
+  --chat-accent: #5D9882;
+  --chat-accent-hover: #6BA690;
+  --chat-canvas-bg: #0E1412;
+  --chat-accent-soft: rgba(93, 152, 130, 0.2);
+}
+
+:root[data-theme='dark'][data-chat-tint='slate'] {
+  --chat-accent: #66849E;
+  --chat-accent-hover: #7694AE;
+  --chat-canvas-bg: #0E1116;
+  --chat-accent-soft: rgba(102, 132, 158, 0.2);
+}
+
+:root[data-theme='dark'][data-chat-tint='sand'] {
+  --chat-accent: #A98661;
+  --chat-accent-hover: #B89570;
+  --chat-canvas-bg: #14120F;
+  --chat-accent-soft: rgba(169, 134, 97, 0.2);
+}
+
+:root[data-theme='dark'][data-chat-tint='rose'] {
+  --chat-accent: #B2737D;
+  --chat-accent-hover: #C0828C;
+  --chat-canvas-bg: #151012;
+  --chat-accent-soft: rgba(178, 115, 125, 0.2);
+}
+
+/* Apply muted chat canvas tint to DMs, Groups, and Circles */
+#conversation-view-container,
+#active-group-view,
+#circle-conversation-view {
+  background-color: var(--chat-canvas-bg) !important;
+}
+
+#conversation-view-container header,
+#active-group-view header,
+#circle-conversation-view header {
+  background-color: color-mix(in srgb, var(--chat-canvas-bg) 88%, transparent) !important;
+}
+
+/* Apply muted accent tint to outgoing bubbles and primary buttons inside chat spaces */
+:root:not([data-chat-tint='default']) #conversation-view-container .bg-\[\#007AFF\],
+:root:not([data-chat-tint='default']) #active-group-view .bg-\[\#007AFF\],
+:root:not([data-chat-tint='default']) #circle-conversation-view .bg-\[\#007AFF\] {
+  background-color: var(--chat-accent) !important;
+}
+
+:root:not([data-chat-tint='default']) #conversation-view-container .bg-\[\#007AFF\]:hover,
+:root:not([data-chat-tint='default']) #active-group-view .bg-\[\#007AFF\]:hover,
+:root:not([data-chat-tint='default']) #circle-conversation-view .bg-\[\#007AFF\]:hover {
+  background-color: var(--chat-accent-hover) !important;
+}
+
+:root:not([data-chat-tint='default']) #conversation-view-container .text-\[\#007AFF\],
+:root:not([data-chat-tint='default']) #active-group-view .text-\[\#007AFF\],
+:root:not([data-chat-tint='default']) #circle-conversation-view .text-\[\#007AFF\] {
+  color: var(--chat-accent) !important;
+}
+
+:root:not([data-chat-tint='default']) #conversation-view-container .bg-\[\#007AFF\]\/\[0\.08\],
+:root:not([data-chat-tint='default']) #active-group-view .bg-\[\#007AFF\]\/\[0\.08\],
+:root:not([data-chat-tint='default']) #circle-conversation-view .bg-\[\#007AFF\]\/\[0\.08\],
+:root:not([data-chat-tint='default']) #conversation-view-container .bg-\[\#007AFF\]\/10,
+:root:not([data-chat-tint='default']) #active-group-view .bg-\[\#007AFF\]\/10,
+:root:not([data-chat-tint='default']) #circle-conversation-view .bg-\[\#007AFF\]\/10 {
+  background-color: var(--chat-accent-soft) !important;
+}
+
+/* ==========================================================================
+   Calm iOS 26 Dark Mode Surfaces, Glass Chrome & Hairlines
+   ========================================================================== */
+
+:root[data-theme='dark'],
+:root[data-theme='dark'] body {
+  background-color: #0B0B0F !important;
+  color: #F5F5F7 !important;
+}
+
+:root[data-theme='dark'] .ios-glass {
+  background: linear-gradient(
+    180deg,
+    rgba(38, 38, 44, 0.78) 0%,
+    rgba(24, 24, 29, 0.68) 100%
+  );
+  border: 0.5px solid rgba(255, 255, 255, 0.14);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.12),
+    inset 0 -0.5px 0 rgba(0, 0, 0, 0.35),
+    0 12px 28px rgba(0, 0, 0, 0.48),
+    0 2px 6px rgba(0, 0, 0, 0.3);
+}
+
+:root[data-theme='dark'] .ios-glass-active {
+  background: linear-gradient(
+    180deg,
+    rgba(255, 255, 255, 0.18) 0%,
+    rgba(255, 255, 255, 0.11) 100%
+  );
+  box-shadow:
+    inset 0 0.5px 0 rgba(255, 255, 255, 0.2),
+    inset 0 -0.5px 0 rgba(0, 0, 0, 0.25);
+}
+
+:root[data-theme='dark'] .ios-tile {
+  background-color: #17171C;
+  border: 0.5px solid rgba(255, 255, 255, 0.08);
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.28);
+}
+
+/* Primary app canvas surfaces */
+:root[data-theme='dark'] .bg-\[\#F2F2F5\],
+:root[data-theme='dark'] .bg-\[\#F2F2F5\]\/90,
+:root[data-theme='dark'] .bg-\[\#F2F2F5\]\/95,
+:root[data-theme='dark'] .bg-\[\#FAFAFC\],
+:root[data-theme='dark'] .bg-neutral-50 {
+  background-color: #0B0B0F;
+}
+
+/* Elevated card & sheet surfaces */
+:root[data-theme='dark'] .bg-white,
+:root[data-theme='dark'] .bg-white\/95,
+:root[data-theme='dark'] .bg-white\/90,
+:root[data-theme='dark'] .bg-white\/85,
+:root[data-theme='dark'] .bg-white\/80,
+:root[data-theme='dark'] .bg-white\/70 {
+  background-color: #17171C;
+}
+
+/* Hover elevated surfaces */
+:root[data-theme='dark'] .hover\:bg-\[\#FAFAFC\]:hover,
+:root[data-theme='dark'] .hover\:bg-neutral-50:hover,
+:root[data-theme='dark'] .hover\:bg-neutral-100:hover {
+  background-color: #202027;
+}
+
+/* Subtle inset pills, icon wells, and input tracks */
+:root[data-theme='dark'] .bg-neutral-100,
+:root[data-theme='dark'] .bg-stone-100,
+:root[data-theme='dark'] .bg-black\/\[0\.02\],
+:root[data-theme='dark'] .bg-black\/\[0\.03\],
+:root[data-theme='dark'] .bg-black\/\[0\.04\],
+:root[data-theme='dark'] .bg-black\/\[0\.05\],
+:root[data-theme='dark'] .bg-black\/\[0\.06\],
+:root[data-theme='dark'] .bg-black\/\[0\.07\],
+:root[data-theme='dark'] .bg-black\/\[0\.08\] {
+  background-color: rgba(255, 255, 255, 0.08);
+}
+
+:root[data-theme='dark'] .bg-black\/\[0\.12\],
+:root[data-theme='dark'] .bg-black\/\[0\.14\],
+:root[data-theme='dark'] .bg-black\/\[0\.16\] {
+  background-color: rgba(255, 255, 255, 0.2);
+}
+
+:root[data-theme='dark'] .hover\:bg-black\/\[0\.015\]:hover,
+:root[data-theme='dark'] .hover\:bg-black\/\[0\.02\]:hover,
+:root[data-theme='dark'] .hover\:bg-black\/\[0\.04\]:hover,
+:root[data-theme='dark'] .hover\:bg-black\/\[0\.05\]:hover,
+:root[data-theme='dark'] .hover\:bg-black\/\[0\.06\]:hover,
+:root[data-theme='dark'] .hover\:bg-black\/\[0\.08\]:hover,
+:root[data-theme='dark'] .hover\:bg-black\/\[0\.09\]:hover,
+:root[data-theme='dark'] .hover\:bg-black\/\[0\.1\]:hover,
+:root[data-theme='dark'] .hover\:bg-black\/\[0\.11\]:hover {
+  background-color: rgba(255, 255, 255, 0.12);
+}
+
+:root[data-theme='dark'] .active\:bg-black\/\[0\.03\]:active,
+:root[data-theme='dark'] .active\:bg-black\/\[0\.04\]:active {
+  background-color: rgba(255, 255, 255, 0.15);
+}
+
+/* Borders, rings & dividers */
+:root[data-theme='dark'] .border-black\/\[0\.06\],
+:root[data-theme='dark'] .border-black\/\[0\.08\],
+:root[data-theme='dark'] .border-black\/\[0\.1\],
+:root[data-theme='dark'] .border-black\/\[0\.2\],
+:root[data-theme='dark'] .border-neutral-200,
+:root[data-theme='dark'] .border-stone-200 {
+  border-color: rgba(255, 255, 255, 0.1);
+}
+
+:root[data-theme='dark'] .divide-black\/\[0\.06\] > :not(:last-child) {
+  border-color: rgba(255, 255, 255, 0.08);
+}
+
+:root[data-theme='dark'] .ring-black\/\[0\.06\],
+:root[data-theme='dark'] .ring-black\/\[0\.07\],
+:root[data-theme='dark'] .ring-black\/\[0\.08\],
+:root[data-theme='dark'] .ring-black\/10 {
+  --tw-ring-color: rgba(255, 255, 255, 0.1);
+}
+
+:root[data-theme='dark'] .ring-\[\#F2F2F5\] {
+  --tw-ring-color: #0B0B0F;
+}
+
+/* Typography hierarchy */
+:root[data-theme='dark'] .text-neutral-900,
+:root[data-theme='dark'] .text-stone-900,
+:root[data-theme='dark'] .text-neutral-800,
+:root[data-theme='dark'] .text-stone-800 {
+  color: #F5F5F7;
+}
+
+:root[data-theme='dark'] .text-neutral-700,
+:root[data-theme='dark'] .text-stone-700 {
+  color: #D4D4DB;
+}
+
+:root[data-theme='dark'] .text-neutral-600,
+:root[data-theme='dark'] .text-stone-600 {
+  color: #B4B4BE;
+}
+
+:root[data-theme='dark'] .text-neutral-500,
+:root[data-theme='dark'] .text-stone-500 {
+  color: #93939E;
+}
+
+:root[data-theme='dark'] .text-neutral-400,
+:root[data-theme='dark'] .text-stone-400 {
+  color: #71717C;
+}
+
+:root[data-theme='dark'] .placeholder\:text-neutral-400::placeholder,
+:root[data-theme='dark'] .placeholder\:text-neutral-500::placeholder {
+  color: #71717C;
+}
+
+/* Soft semantic tint surfaces in dark mode */
+:root[data-theme='dark'] .bg-rose-50,
+:root[data-theme='dark'] .hover\:bg-rose-50:hover,
+:root[data-theme='dark'] .hover\:bg-rose-50\/60:hover {
+  background-color: rgba(255, 59, 48, 0.14);
+}
+
+:root[data-theme='dark'] .border-rose-200\/80 {
+  border-color: rgba(255, 59, 48, 0.28);
+}
+
+:root[data-theme='dark'] .text-rose-700,
+:root[data-theme='dark'] .text-rose-600 {
+  color: #FF8A80;
+}
+
+:root[data-theme='dark'] .bg-orange-50 {
+  background-color: rgba(255, 149, 0, 0.16);
+}
+
+:root[data-theme='dark'] .text-orange-600 {
+  color: #FFB347;
+}
+
+:root[data-theme='dark'] .bg-amber-50 {
+  background-color: rgba(255, 204, 0, 0.14);
+}
+
+:root[data-theme='dark'] .text-amber-700 {
+  color: #FFD666;
+}
+
+/* Keep iOS toggle thumb crisp white in dark mode */
+:root[data-theme='dark'] [role='switch'] > span {
+  background-color: #FFFFFF;
+}
+
+/* Ensure white text on colored primary/active buttons stays crisp */
+:root[data-theme='dark'] .text-white {
+  color: #FFFFFF;
+}
+
+/* Incoming chat bubbles stay clearly lifted off dark canvas */
+:root[data-theme='dark'] #conversation-view-container .ios-tile,
+:root[data-theme='dark'] #active-group-view .ios-tile,
+:root[data-theme='dark'] #circle-conversation-view .ios-tile {
+  background-color: #1B1B22;
+}
+
+/* Active pill inside segmented controls stays clearly lifted in dark mode */
+:root[data-theme='dark'] .bg-black\/\[0\.06\] > .bg-white,
+:root[data-theme='dark'] .bg-black\/\[0\.05\] > .bg-white {
+  background-color: #2E2E38;
+  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.35);
+}
+
+/* Subtle bottom-sheet backdrop darkening in dark mode */
+:root[data-theme='dark'] .bg-black\/28,
+:root[data-theme='dark'] .bg-black\/35 {
+  background-color: rgba(0, 0, 0, 0.6);
+}
+
+

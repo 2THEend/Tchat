@@ -10,10 +10,19 @@ import {
   Search,
   UserPlus,
   AlertCircle,
+  Sun,
+  Moon,
+  Monitor,
+  Check,
 } from 'lucide-react';
 import { User } from '@supabase/supabase-js';
 import { TchatProfile } from '../../domains/identity/types';
 import { updateOwnPrivacySettings } from '../../domains/identity/identityService';
+import {
+  CHAT_TINT_OPTIONS,
+  ThemeMode,
+  useThemePreferences,
+} from '../../domains/theme/themeService';
 import { PWAInstallButton } from '../pwa/PWAInstallButton';
 import { usePWAInstall } from '../pwa/usePWAInstall';
 import { getFeedInitials } from '../../domains/feed/validation';
@@ -80,6 +89,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
   const [isSavingPrivacy, setIsSavingPrivacy] = useState(false);
   const [privacyError, setPrivacyError] = useState<string | null>(null);
   const { isInstalled } = usePWAInstall();
+  const { themeMode, chatTint, effectiveTheme, setThemeMode, setChatTint } = useThemePreferences();
 
   const hasPrivacyColumns =
     typeof profile.is_searchable === 'boolean' &&
@@ -174,6 +184,110 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
           </div>
           <ChevronRight className="w-4 h-4 text-neutral-400 shrink-0" />
         </button>
+
+        {/* Appearance Section */}
+        <section className="space-y-1.5">
+          <h2 className="px-2 text-[12px] font-medium uppercase tracking-[0.04em] text-neutral-500">
+            Appearance
+          </h2>
+          <div className="rounded-[22px] ios-tile overflow-hidden divide-y divide-black/[0.06]">
+            {/* Light / Dark / System */}
+            <div className="px-4 py-3.5 space-y-2.5">
+              <div className="text-[15.5px] font-medium text-neutral-900">
+                Theme
+              </div>
+              <div
+                className="grid grid-cols-3 p-1 rounded-[14px] bg-black/[0.06]"
+                role="radiogroup"
+                aria-label="Theme mode"
+              >
+                {([
+                  { id: 'light', label: 'Light', Icon: Sun },
+                  { id: 'dark', label: 'Dark', Icon: Moon },
+                  { id: 'system', label: 'System', Icon: Monitor },
+                ] as Array<{ id: ThemeMode; label: string; Icon: React.ComponentType<{ className?: string }> }>).map(
+                  ({ id, label, Icon }) => {
+                    const active = themeMode === id;
+                    return (
+                      <button
+                        key={id}
+                        id={`btn-theme-${id}`}
+                        type="button"
+                        role="radio"
+                        aria-checked={active}
+                        onClick={() => setThemeMode(id)}
+                        className={`h-8 rounded-[10px] text-[13px] font-semibold flex items-center justify-center gap-1.5 transition-all cursor-pointer ${
+                          active
+                            ? 'bg-white text-neutral-900 shadow-[0_1px_3px_rgba(0,0,0,0.08)]'
+                            : 'text-neutral-600 hover:text-neutral-900'
+                        }`}
+                      >
+                        <Icon className="w-3.5 h-3.5 stroke-[2.1]" />
+                        <span>{label}</span>
+                      </button>
+                    );
+                  }
+                )}
+              </div>
+            </div>
+
+            {/* Muted Chat Tint */}
+            <div className="px-4 py-3.5 space-y-2.5">
+              <div className="flex items-center justify-between gap-2">
+                <div className="text-[15.5px] font-medium text-neutral-900">
+                  Chat Tint
+                </div>
+                <span className="text-[13px] text-neutral-500">
+                  {CHAT_TINT_OPTIONS.find((t) => t.id === chatTint)?.label || 'Blue'}
+                </span>
+              </div>
+              <div
+                className="flex items-center justify-between gap-2"
+                role="radiogroup"
+                aria-label="Muted chat tint"
+              >
+                {CHAT_TINT_OPTIONS.map((opt) => {
+                  const active = chatTint === opt.id;
+                  const swatch = effectiveTheme === 'dark' ? opt.swatchDark : opt.swatchLight;
+                  const canvas = effectiveTheme === 'dark' ? opt.canvasDark : opt.canvasLight;
+                  return (
+                    <button
+                      key={opt.id}
+                      id={`btn-chat-tint-${opt.id}`}
+                      type="button"
+                      role="radio"
+                      aria-checked={active}
+                      aria-label={`${opt.label} chat tint`}
+                      onClick={() => setChatTint(opt.id)}
+                      className={`flex-1 flex flex-col items-center gap-1.5 py-2 rounded-[14px] transition-colors cursor-pointer ${
+                        active ? 'bg-black/[0.05]' : 'hover:bg-black/[0.03]'
+                      }`}
+                    >
+                      <span
+                        className="w-8 h-8 rounded-full flex items-center justify-center transition-transform active:scale-95"
+                        style={{
+                          backgroundColor: swatch,
+                          boxShadow: active
+                            ? `inset 0 0 0 2px ${canvas}, 0 0 0 2px ${swatch}`
+                            : `0 0 0 1px rgba(128,128,128,0.18)`,
+                        }}
+                      >
+                        {active && <Check className="w-3.5 h-3.5 text-white stroke-[2.8]" />}
+                      </span>
+                      <span
+                        className={`text-[11.5px] font-medium ${
+                          active ? 'text-neutral-900' : 'text-neutral-500'
+                        }`}
+                      >
+                        {opt.label}
+                      </span>
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+          </div>
+        </section>
 
         {/* Privacy Section */}
         <section className="space-y-1.5">

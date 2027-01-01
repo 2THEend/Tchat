@@ -3,6 +3,9 @@ import {createRoot} from 'react-dom/client';
 import '@fontsource-variable/inter';
 import App from './App.tsx';
 import './index.css';
+import { initTheme } from './domains/theme/themeService';
+
+initTheme();
 
 // Keep CSS viewport variables synced to the visual viewport so mobile keyboards
 // shrink the chat area cleanly instead of pushing headers off the top of the screen.

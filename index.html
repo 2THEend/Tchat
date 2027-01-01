@@ -31,6 +31,25 @@
         href="https://fonts.googleapis.com/css2?family=Instrument+Serif:ital@0;1&display=swap"
       />
     </noscript>
+    <script>
+      (function () {
+        try {
+          var mode = localStorage.getItem('tchat_theme_mode') || 'light';
+          var tint = localStorage.getItem('tchat_chat_tint') || 'default';
+          var isDark = mode === 'dark' || (mode === 'system' && window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches);
+          var root = document.documentElement;
+          root.setAttribute('data-theme', isDark ? 'dark' : 'light');
+          root.setAttribute('data-theme-mode', mode);
+          root.setAttribute('data-chat-tint', tint);
+          if (isDark) root.classList.add('dark');
+          root.style.colorScheme = isDark ? 'dark' : 'light';
+          var bg = isDark ? '#0B0B0F' : '#F2F2F5';
+          root.style.backgroundColor = bg;
+          var meta = document.querySelector('meta[name="theme-color"]');
+          if (meta) meta.setAttribute('content', bg);
+        } catch (e) {}
+      })();
+    </script>
   </head>
   <body class="h-full bg-[#F2F2F5] text-stone-900 antialiased selection:bg-stone-200" style="background-color:#F2F2F5;color:#1c1917;margin:0;height:100%;">
     <div id="root" class="h-full">
