@@ -23,6 +23,9 @@ import { onMediaEvent } from '../../domains/media/events';
 import { onStreakEvent } from '../../domains/streaks/events';
 import { onCallEvent } from '../../domains/calls/events';
 import { ReplyTarget, encodeReplyMessage, encodeSilentMessage } from '../../domains/groups/replyFormat';
+import { useContainerReactions } from '../../domains/reactions/useContainerReactions';
+import { deleteChatMessage } from '../../domains/messages/deleteMessage';
+import { DeleteMessageSheet } from '../shared/DeleteMessageSheet';
 import { ConversationHeader } from './ConversationHeader';
 import { MessageList } from './MessageList';
 import { MessageComposer } from './MessageComposer';
@@ -64,6 +67,14 @@ export const ConversationView: React.FC<ConversationViewProps> = ({
   const [isSchemaPending, setIsSchemaPending] = useState<boolean>(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [isArchivedState, setIsArchivedState] = useState<boolean>(isArchived);
+  const { reactionsByMessage, reactionNotice, toggleReaction, removeMessageReactions } = useContainerReactions(
+    'dm',
+    conversationId,
+    currentUserId
+  );
+  const [messageToDelete, setMessageToDelete] = useState<TchatMessage | null>(null);
+  const [isDeletingMessage, setIsDeletingMessage] = useState(false);
+  const [deleteError, setDeleteError] = useState<string | null>(null);
 
   useEffect(() => {
     setIsArchivedState(isArchived);
@@ -195,6 +206,10 @@ export const ConversationView: React.FC<ConversationViewProps> = ({
           prev.map((m) => (m.id === updatedMsg.id ? { ...m, ...updatedMsg } : m))
         );
       },
+      onMessageDeleted: (deletedId) => {
+        setMessages((prev) => prev.filter((m) => m.id !== deletedId));
+        removeMessageReactions(deletedId);
+      },
       onReconnected: () => {
         loadMessages(true);
         loadStreaks();
@@ -249,7 +264,7 @@ export const ConversationView: React.FC<ConversationViewProps> = ({
       unsubscribeCallsRealtime();
       unsubscribeCallEvent();
     };
-  }, [conversationId, currentUserId, loadMessages, loadStreaks, loadActiveCall]);
+  }, [conversationId, currentUserId, loadMessages, loadStreaks, loadActiveCall, removeMessageReactions]);
 
   const handleSendMessage = async (
     content: string,
@@ -357,6 +372,23 @@ export const ConversationView: React.FC<ConversationViewProps> = ({
     );
   };
 
+  const handleConfirmDeleteMessage = async () => {
+    if (!messageToDelete || isDeletingMessage) return;
+    setIsDeletingMessage(true);
+    setDeleteError(null);
+    const res = await deleteChatMessage('dm', conversationId, messageToDelete.id);
+    if (!isMountedRef.current) return;
+    setIsDeletingMessage(false);
+    if (!res.deleted) {
+      setDeleteError(res.error || 'Could not unsend message.');
+      return;
+    }
+    const deletedId = messageToDelete.id;
+    setMessages((prev) => prev.filter((m) => m.id !== deletedId));
+    removeMessageReactions(deletedId);
+    setMessageToDelete(null);
+  };
+
   const hasPendingStreak = streaks.some((s) => s.state === 'pending');
 
   return (
@@ -419,10 +451,10 @@ export const ConversationView: React.FC<ConversationViewProps> = ({
           />
         ))}
 
-      {errorMessage && (
+      {(errorMessage || reactionNotice) && (
         <div className="px-4 py-2.5 bg-red-50 border-b border-red-200/70 text-red-700 text-[12.5px] flex items-center gap-2">
           <AlertCircle className="w-4 h-4 text-[#FF3B30] shrink-0" />
-          <span className="flex-1">{errorMessage}</span>
+          <span className="flex-1">{errorMessage || reactionNotice}</span>
         </div>
       )}
 
@@ -441,6 +473,12 @@ export const ConversationView: React.FC<ConversationViewProps> = ({
           onRetryMessage={handleRetryMessage}
           onMediaSaved={handleMediaSaved}
           onReplyMessage={setReplyingTo}
+          reactionsByMessage={reactionsByMessage}
+          onToggleReaction={toggleReaction}
+          onRequestDeleteMessage={(msg) => {
+            setDeleteError(null);
+            setMessageToDelete(msg);
+          }}
         />
       )}
 
@@ -477,6 +515,20 @@ export const ConversationView: React.FC<ConversationViewProps> = ({
         isOpen={isPartnerProfileOpen}
         onClose={() => setIsPartnerProfileOpen(false)}
         onRelationshipChange={loadStreaks}
+      />
+
+      <DeleteMessageSheet
+        isOpen={Boolean(messageToDelete)}
+        mode="unsend"
+        isPending={isDeletingMessage}
+        error={deleteError}
+        onConfirm={handleConfirmDeleteMessage}
+        onClose={() => {
+          if (!isDeletingMessage) {
+            setMessageToDelete(null);
+            setDeleteError(null);
+          }
+        }}
       />
     </div>
   );

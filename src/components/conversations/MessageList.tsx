@@ -10,6 +10,7 @@ import {
   Reply,
   Copy,
   BellOff,
+  Trash2,
 } from 'lucide-react';
 import { TchatMessage, TchatParticipantProfile } from '../../domains/conversations/types';
 import { TchatMediaAsset } from '../../domains/media/types';
@@ -22,6 +23,8 @@ import {
 } from '../../domains/groups/replyFormat';
 import { MediaBubble } from './MediaBubble';
 import { JumpToBottomButton, NewMessagesDivider } from '../shared/JumpToBottomButton';
+import { MessageReactionPills, QuickReactionBar } from '../shared/MessageReactions';
+import { ReactionsByMessageId } from '../../domains/reactions/types';
 
 interface MessageListProps {
   messages: TchatMessage[];
@@ -31,6 +34,9 @@ interface MessageListProps {
   onRetryMessage?: (msg: TchatMessage) => void;
   onMediaSaved?: (updatedAsset: TchatMediaAsset) => void;
   onReplyMessage?: (target: ReplyTarget) => void;
+  reactionsByMessage?: ReactionsByMessageId;
+  onToggleReaction?: (messageId: string, emoji: string) => void;
+  onRequestDeleteMessage?: (msg: TchatMessage) => void;
 }
 
 const FIVE_MINUTES_MS = 5 * 60 * 1000;
@@ -79,6 +85,9 @@ export const MessageList: React.FC<MessageListProps> = ({
   onRetryMessage,
   onMediaSaved,
   onReplyMessage,
+  reactionsByMessage = {},
+  onToggleReaction,
+  onRequestDeleteMessage,
 }) => {
   const scrollEndRef = useRef<HTMLDivElement>(null);
   const containerRef = useRef<HTMLDivElement>(null);
@@ -89,15 +98,26 @@ export const MessageList: React.FC<MessageListProps> = ({
   const [newBelowCount, setNewBelowCount] = useState<number>(0);
   const [firstNewMessageId, setFirstNewMessageId] = useState<string | null>(null);
 
-  // Swipe-right to reply + long-press/right-click context menu
+  // Swipe-right to reply + long-press/right-click context menu + double-tap heart
   const [swipeOffsets, setSwipeOffsets] = useState<Record<string, number>>({});
   const touchRef = useRef<{ id: string; startX: number; startY: number; triggered: boolean } | null>(null);
   const longPressRef = useRef<number | null>(null);
+  const lastTapRef = useRef<{ id: string; at: number } | null>(null);
+  const lastTouchReactAtRef = useRef<number>(0);
   const [contextMenu, setContextMenu] = useState<{
     message: TchatMessage;
     top: number;
     left: number;
   } | null>(null);
+
+  useEffect(() => {
+    if (!contextMenu) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setContextMenu(null);
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [contextMenu]);
 
   const partnerDisplayName = partner.display_name || partner.username;
 
@@ -185,8 +205,8 @@ export const MessageList: React.FC<MessageListProps> = ({
   const openMenu = (msg: TchatMessage, clientX: number, clientY: number) => {
     setContextMenu({
       message: msg,
-      top: Math.min(window.innerHeight - 140, Math.max(72, clientY - 12)),
-      left: Math.min(window.innerWidth - 180, Math.max(12, clientX - 80)),
+      top: Math.min(window.innerHeight - 210, Math.max(76, clientY - 28)),
+      left: Math.min(window.innerWidth - 296, Math.max(12, clientX - 140)),
     });
   };
 
@@ -253,8 +273,16 @@ export const MessageList: React.FC<MessageListProps> = ({
           nextTime - currTime > FIVE_MINUTES_MS ||
           isFailed;
         const isLastMessage = index === messages.length - 1;
-        const showMeta = isEndOfGroup || isLastMessage || msg.status === 'sending';
+        const msgReactions = reactionsByMessage[msg.id] || [];
+        const hasReactions = msgReactions.length > 0;
+        const showMeta = isEndOfGroup || isLastMessage || msg.status === 'sending' || hasReactions;
         const showGap = isNewGroup && index > 0 && !showDayDivider;
+        const canReact = Boolean(
+          onToggleReaction &&
+            !msg.id.startsWith('temp-') &&
+            msg.status !== 'sending' &&
+            msg.status !== 'failed'
+        );
 
         const offset = swipeOffsets[key] || 0;
 
@@ -295,12 +323,27 @@ export const MessageList: React.FC<MessageListProps> = ({
                 }
               }
             }}
+            onDoubleClick={() => {
+              if (!canReact || !onToggleReaction) return;
+              if (Date.now() - lastTouchReactAtRef.current < 600) return;
+              onToggleReaction(msg.id, '❤️');
+            }}
             onTouchEnd={() => {
               clearLongPress();
               const st = touchRef.current;
               touchRef.current = null;
               if (st?.id === key && st.triggered && onReplyMessage) {
                 onReplyMessage(buildReplyTarget(msg));
+              } else if (st?.id === key && canReact && onToggleReaction) {
+                const now = Date.now();
+                const prev = lastTapRef.current;
+                if (prev && prev.id === key && now - prev.at < 280) {
+                  lastTapRef.current = null;
+                  lastTouchReactAtRef.current = now;
+                  onToggleReaction(msg.id, '❤️');
+                } else {
+                  lastTapRef.current = { id: key, at: now };
+                }
               }
               setSwipeOffsets((prev) => {
                 if (!(key in prev)) return prev;
@@ -408,6 +451,14 @@ export const MessageList: React.FC<MessageListProps> = ({
                   {hasText && <span className="whitespace-pre-wrap">{bodyText}</span>}
                 </div>
               )}
+
+              {hasReactions && onToggleReaction && (
+                <MessageReactionPills
+                  reactions={msgReactions}
+                  isMine={isMine}
+                  onToggle={(emoji) => onToggleReaction(msg.id, emoji)}
+                />
+              )}
             </div>
 
             {/* Calmer grouped timestamp + status ticks */}
@@ -471,47 +522,86 @@ export const MessageList: React.FC<MessageListProps> = ({
         createPortal(
           <>
             <div
-              className="fixed inset-0 z-[105]"
+              className="fixed inset-0 z-[105] bg-black/15 backdrop-blur-[2px]"
               onClick={() => setContextMenu(null)}
             />
             <div
-              role="menu"
               style={{ top: `${contextMenu.top}px`, left: `${contextMenu.left}px` }}
-              className="fixed z-[106] w-44 rounded-2xl bg-white/95 backdrop-blur-xl ring-[0.5px] ring-black/[0.08] shadow-xl overflow-hidden divide-y divide-black/[0.05]"
+              className="fixed z-[106] flex flex-col gap-2 max-w-[calc(100vw-24px)]"
             >
-              {onReplyMessage && (
-                <button
-                  type="button"
-                  role="menuitem"
-                  onClick={() => {
-                    const target = buildReplyTarget(contextMenu.message);
-                    setContextMenu(null);
-                    onReplyMessage(target);
-                  }}
-                  className="w-full px-3.5 py-2.5 text-[14px] text-neutral-900 hover:bg-black/[0.04] flex items-center gap-2.5 cursor-pointer"
-                >
-                  <Reply className="w-4 h-4 text-[#007AFF]" />
-                  <span>Reply</span>
-                </button>
-              )}
+              {onToggleReaction &&
+                !contextMenu.message.id.startsWith('temp-') &&
+                contextMenu.message.status !== 'sending' &&
+                contextMenu.message.status !== 'failed' && (
+                  <QuickReactionBar
+                    activeEmojis={(reactionsByMessage[contextMenu.message.id] || [])
+                      .filter((r) => r.reacted_by_me)
+                      .map((r) => r.emoji)}
+                    onSelect={(emoji) => {
+                      const targetId = contextMenu.message.id;
+                      setContextMenu(null);
+                      onToggleReaction(targetId, emoji);
+                    }}
+                  />
+                )}
+              <div
+                role="menu"
+                className="w-44 rounded-2xl bg-white/95 backdrop-blur-xl ring-[0.5px] ring-black/[0.08] shadow-xl overflow-hidden divide-y divide-black/[0.05]"
+              >
+                {onReplyMessage && (
+                  <button
+                    type="button"
+                    role="menuitem"
+                    onClick={() => {
+                      const target = buildReplyTarget(contextMenu.message);
+                      setContextMenu(null);
+                      onReplyMessage(target);
+                    }}
+                    className="w-full px-3.5 py-2.5 text-[14px] text-neutral-900 hover:bg-black/[0.04] flex items-center gap-2.5 cursor-pointer"
+                  >
+                    <Reply className="w-4 h-4 text-[#007AFF]" />
+                    <span>Reply</span>
+                  </button>
+                )}
 
-              {stripSilentMarker(contextMenu.message.content || '').trim().length > 0 && (
-                <button
-                  type="button"
-                  role="menuitem"
-                  onClick={() => {
-                    const cleaned = stripSilentMarker(contextMenu.message.content || '');
-                    const parsed = parseReplyMessage(cleaned);
-                    const textToCopy = parsed ? parsed.body : cleaned;
-                    navigator.clipboard?.writeText(textToCopy).catch(() => {});
-                    setContextMenu(null);
-                  }}
-                  className="w-full px-3.5 py-2.5 text-[14px] text-neutral-900 hover:bg-black/[0.04] flex items-center gap-2.5 cursor-pointer"
-                >
-                  <Copy className="w-4 h-4 text-neutral-500" />
-                  <span>Copy</span>
-                </button>
-              )}
+                {stripSilentMarker(contextMenu.message.content || '').trim().length > 0 && (
+                  <button
+                    type="button"
+                    role="menuitem"
+                    onClick={() => {
+                      const cleaned = stripSilentMarker(contextMenu.message.content || '');
+                      const parsed = parseReplyMessage(cleaned);
+                      const textToCopy = parsed ? parsed.body : cleaned;
+                      navigator.clipboard?.writeText(textToCopy).catch(() => {});
+                      setContextMenu(null);
+                    }}
+                    className="w-full px-3.5 py-2.5 text-[14px] text-neutral-900 hover:bg-black/[0.04] flex items-center gap-2.5 cursor-pointer"
+                  >
+                    <Copy className="w-4 h-4 text-neutral-500" />
+                    <span>Copy</span>
+                  </button>
+                )}
+
+                {onRequestDeleteMessage &&
+                  contextMenu.message.sender_id === currentUserId &&
+                  !contextMenu.message.id.startsWith('temp-') &&
+                  contextMenu.message.status !== 'sending' &&
+                  contextMenu.message.status !== 'failed' && (
+                    <button
+                      type="button"
+                      role="menuitem"
+                      onClick={() => {
+                        const target = contextMenu.message;
+                        setContextMenu(null);
+                        onRequestDeleteMessage(target);
+                      }}
+                      className="w-full px-3.5 py-2.5 text-[14px] text-[#FF3B30] hover:bg-red-50 flex items-center gap-2.5 cursor-pointer"
+                    >
+                      <Trash2 className="w-4 h-4" />
+                      <span>Unsend</span>
+                    </button>
+                  )}
+              </div>
             </div>
           </>,
           document.body

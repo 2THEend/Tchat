@@ -40,6 +40,9 @@ import {
 } from '../../domains/groups/realtime';
 import { onGroupEvent } from '../../domains/groups/events';
 import { ReplyTarget, encodeReplyMessage, encodeSilentMessage } from '../../domains/groups/replyFormat';
+import { useContainerReactions } from '../../domains/reactions/useContainerReactions';
+import { deleteChatMessage } from '../../domains/messages/deleteMessage';
+import { DeleteMessageSheet } from '../shared/DeleteMessageSheet';
 
 interface ActiveGroupViewProps {
   group: GroupDetails;
@@ -86,6 +89,14 @@ export function ActiveGroupView({
   const [isLoadingOlder, setIsLoadingOlder] = useState<boolean>(false);
   const [hasMoreOlder, setHasMoreOlder] = useState<boolean>(false);
   const [fetchError, setFetchError] = useState<string | null>(null);
+  const { reactionsByMessage, reactionNotice, toggleReaction, removeMessageReactions } = useContainerReactions(
+    'group',
+    group.id,
+    currentUserId
+  );
+  const [messageToDelete, setMessageToDelete] = useState<GroupMessage | null>(null);
+  const [isDeletingMessage, setIsDeletingMessage] = useState(false);
+  const [deleteError, setDeleteError] = useState<string | null>(null);
 
   // Member cache for enriching realtime messages
   const memberCacheRef = useRef<Map<string, TchatGroupMember>>(new Map());
@@ -328,6 +339,10 @@ export function ActiveGroupView({
 
         advanceReadMarker(rawMessage.id);
       },
+      onMessageDeleted: (deletedId) => {
+        setMessages((prev) => prev.filter((m) => m.id !== deletedId));
+        removeMessageReactions(deletedId);
+      },
       onResyncRequired: async () => {
         const lastSeq = lastSeqRef.current;
         const catchup = await resyncGroupMessages(group.id, lastSeq);
@@ -345,7 +360,7 @@ export function ActiveGroupView({
     });
 
     return unsub;
-  }, [group.id, advanceReadMarker]);
+  }, [group.id, advanceReadMarker, removeMessageReactions]);
 
   // 7. Domain event listeners
   useEffect(() => {
@@ -444,6 +459,22 @@ export function ActiveGroupView({
         return msg;
       })
     );
+  };
+
+  const handleConfirmDeleteMessage = async () => {
+    if (!messageToDelete || isDeletingMessage) return;
+    setIsDeletingMessage(true);
+    setDeleteError(null);
+    const res = await deleteChatMessage('group', group.id, messageToDelete.id);
+    setIsDeletingMessage(false);
+    if (!res.deleted) {
+      setDeleteError(res.error || 'Could not remove message.');
+      return;
+    }
+    const deletedId = messageToDelete.id;
+    setMessages((prev) => prev.filter((m) => m.id !== deletedId));
+    removeMessageReactions(deletedId);
+    setMessageToDelete(null);
   };
 
   // Circle button tap vs long-press
@@ -587,6 +618,13 @@ export function ActiveGroupView({
         </button>
       )}
 
+      {reactionNotice && (
+        <div className="shrink-0 px-4 py-2 bg-red-50 border-b border-red-200/70 flex items-center gap-2 text-[12.5px] text-red-700">
+          <AlertCircle className="w-4 h-4 text-[#FF3B30] shrink-0" />
+          <span className="flex-1">{reactionNotice}</span>
+        </div>
+      )}
+
       {/* 2. Message Stream Container */}
       <div className="relative flex-1 min-h-0 flex flex-col">
         <div
@@ -680,6 +718,16 @@ export function ActiveGroupView({
                   onMediaSaved={handleMediaSaved}
                   onOpenProfile={setViewingProfileUserId}
                   onReply={isGroupActive ? setReplyingTo : undefined}
+                  reactions={reactionsByMessage[msg.id] || []}
+                  onToggleReaction={isGroupActive ? toggleReaction : undefined}
+                  canDelete={
+                    msg.message_type !== 'system' &&
+                    (msg.sender_id === currentUserId || isAdminOrMod)
+                  }
+                  onRequestDelete={(target) => {
+                    setDeleteError(null);
+                    setMessageToDelete(target);
+                  }}
                 />
               </React.Fragment>
             );
@@ -758,6 +806,20 @@ export function ActiveGroupView({
         currentUserId={currentUserId}
         isOpen={Boolean(viewingProfileUserId)}
         onClose={() => setViewingProfileUserId(null)}
+      />
+
+      <DeleteMessageSheet
+        isOpen={Boolean(messageToDelete)}
+        mode={messageToDelete?.sender_id === currentUserId ? 'unsend' : 'delete'}
+        isPending={isDeletingMessage}
+        error={deleteError}
+        onConfirm={handleConfirmDeleteMessage}
+        onClose={() => {
+          if (!isDeletingMessage) {
+            setMessageToDelete(null);
+            setDeleteError(null);
+          }
+        }}
       />
     </div>
   );

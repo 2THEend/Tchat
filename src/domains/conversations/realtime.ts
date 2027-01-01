@@ -14,6 +14,7 @@ import { TchatMessage } from './types';
 export interface ConversationRealtimeHandlers {
   onNewMessage: (message: TchatMessage) => void;
   onMessageUpdated: (message: TchatMessage) => void;
+  onMessageDeleted?: (messageId: string) => void;
   onReconnected?: () => void;
   onError?: (err: any) => void;
 }
@@ -90,6 +91,21 @@ export function subscribeToConversation(
             created_at: raw.created_at,
           };
           handlers.onMessageUpdated(msg);
+        }
+      )
+      .on(
+        'postgres_changes',
+        {
+          event: 'DELETE',
+          schema: 'public',
+          table: 'messages',
+          filter: `conversation_id=eq.${conversationId}`,
+        },
+        (payload) => {
+          const oldRow = payload.old as { id?: string } | null;
+          if (oldRow?.id && handlers.onMessageDeleted) {
+            handlers.onMessageDeleted(oldRow.id);
+          }
         }
       )
       .subscribe((status, err) => {

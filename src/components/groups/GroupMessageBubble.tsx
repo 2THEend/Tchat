@@ -1,6 +1,6 @@
 import React, { useState, useRef, useEffect } from 'react';
 import { createPortal } from 'react-dom';
-import { Copy, Check, Bookmark, Download, Reply, BellOff } from 'lucide-react';
+import { Copy, Check, Bookmark, Download, Reply, BellOff, Trash2 } from 'lucide-react';
 import { GroupMessage, GroupMessageMedia } from '../../domains/groups/types';
 import { GroupMediaBubble } from './GroupMediaBubble';
 import { isMediaExpired } from '../../domains/media/validation';
@@ -14,6 +14,8 @@ import {
   stripSilentMarker,
 } from '../../domains/groups/replyFormat';
 import { getFeedInitials } from '../../domains/feed/validation';
+import { MessageReactionSummary } from '../../domains/reactions/types';
+import { MessageReactionPills, QuickReactionBar } from '../shared/MessageReactions';
 
 interface GroupMessageBubbleProps {
   message: GroupMessage;
@@ -23,6 +25,10 @@ interface GroupMessageBubbleProps {
   onMediaSaved?: (updatedAsset: GroupMessageMedia) => void;
   onOpenProfile?: (userId: string) => void;
   onReply?: (target: ReplyTarget) => void;
+  reactions?: MessageReactionSummary[];
+  onToggleReaction?: (messageId: string, emoji: string) => void;
+  canDelete?: boolean;
+  onRequestDelete?: (message: GroupMessage) => void;
 }
 
 function formatTime(isoString: string): string {
@@ -58,6 +64,10 @@ export const GroupMessageBubble: React.FC<GroupMessageBubbleProps> = ({
   onMediaSaved,
   onOpenProfile,
   onReply,
+  reactions = [],
+  onToggleReaction,
+  canDelete = false,
+  onRequestDelete,
 }) => {
   const [isMenuOpen, setIsMenuOpen] = useState(false);
   const [isPressing, setIsPressing] = useState(false);
@@ -70,6 +80,7 @@ export const GroupMessageBubble: React.FC<GroupMessageBubbleProps> = ({
   const startPosRef = useRef<{ x: number; y: number } | null>(null);
   const swipeAxisRef = useRef<'none' | 'horizontal' | 'vertical'>('none');
   const swipeXRef = useRef(0);
+  const lastTapRef = useRef<number>(0);
 
   const clearLongPress = () => {
     if (longPressTimerRef.current !== null) {
@@ -204,11 +215,22 @@ export const GroupMessageBubble: React.FC<GroupMessageBubbleProps> = ({
     }
   };
 
-  const handlePointerUpOrCancel = () => {
+  const handlePointerUpOrCancel = (e: React.PointerEvent) => {
     const shouldReply = swipeAxisRef.current === 'horizontal' && swipeXRef.current >= SWIPE_TRIGGER_PX;
+    const wasTap = swipeAxisRef.current === 'none';
     resetGesture();
     if (shouldReply) {
       triggerReply();
+      return;
+    }
+    if (wasTap && e.type === 'pointerup' && onToggleReaction) {
+      const now = Date.now();
+      if (now - lastTapRef.current < 280) {
+        lastTapRef.current = 0;
+        onToggleReaction(message.id, '❤️');
+      } else {
+        lastTapRef.current = now;
+      }
     }
   };
 
@@ -276,11 +298,21 @@ export const GroupMessageBubble: React.FC<GroupMessageBubbleProps> = ({
             onClick={() => setIsMenuOpen(false)}
           >
             <div
-              className="w-full max-w-[260px] flex flex-col gap-2 animate-in zoom-in-95 duration-150"
+              className="w-full max-w-[292px] flex flex-col items-center gap-2 animate-in zoom-in-95 duration-150"
               onClick={(e) => e.stopPropagation()}
             >
+              {onToggleReaction && (
+                <QuickReactionBar
+                  activeEmojis={reactions.filter((r) => r.reacted_by_me).map((r) => r.emoji)}
+                  onSelect={(emoji) => {
+                    setIsMenuOpen(false);
+                    onToggleReaction(message.id, emoji);
+                  }}
+                />
+              )}
+
               {/* Message preview header */}
-              <div className="px-3.5 py-2.5 rounded-[18px] bg-white/95 ring-[0.5px] ring-black/[0.08] shadow-lg">
+              <div className="w-full px-3.5 py-2.5 rounded-[18px] bg-white/95 ring-[0.5px] ring-black/[0.08] shadow-lg">
                 <p className="text-[12px] font-semibold text-neutral-500">
                   {isMine ? 'You' : senderName} · {formatFullTimestamp(message.created_at)}
                 </p>
@@ -292,7 +324,7 @@ export const GroupMessageBubble: React.FC<GroupMessageBubbleProps> = ({
               </div>
 
               {/* Action Menu */}
-              <div className="rounded-[18px] bg-white/95 ring-[0.5px] ring-black/[0.08] shadow-[0_12px_36px_rgba(0,0,0,0.16)] overflow-hidden divide-y divide-black/[0.06]">
+              <div className="w-full rounded-[18px] bg-white/95 ring-[0.5px] ring-black/[0.08] shadow-[0_12px_36px_rgba(0,0,0,0.16)] overflow-hidden divide-y divide-black/[0.06]">
                 {onReply && (
                   <button
                     type="button"
@@ -342,6 +374,20 @@ export const GroupMessageBubble: React.FC<GroupMessageBubbleProps> = ({
                   >
                     <span>Download</span>
                     <Download className="w-4 h-4 text-neutral-500" />
+                  </button>
+                )}
+
+                {canDelete && onRequestDelete && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setIsMenuOpen(false);
+                      onRequestDelete(message);
+                    }}
+                    className="w-full h-11 px-4 flex items-center justify-between text-[15px] text-[#FF3B30] hover:bg-red-50 transition-colors cursor-pointer"
+                  >
+                    <span>{isMine ? 'Unsend' : 'Delete'}</span>
+                    <Trash2 className="w-4 h-4" />
                   </button>
                 )}
 
@@ -488,6 +534,14 @@ export const GroupMessageBubble: React.FC<GroupMessageBubbleProps> = ({
               )}
               {hasText && <span>{displayContent}</span>}
             </div>
+          )}
+
+          {reactions.length > 0 && onToggleReaction && (
+            <MessageReactionPills
+              reactions={reactions}
+              isMine={isMine}
+              onToggle={(emoji) => onToggleReaction(message.id, emoji)}
+            />
           )}
 
           <div className="flex items-center gap-1 mt-0.5 px-1.5">

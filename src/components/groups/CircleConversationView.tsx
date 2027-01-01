@@ -13,6 +13,8 @@ import {
   CircleDot,
   Mic,
   BellOff,
+  Copy,
+  Trash2,
 } from 'lucide-react';
 import {
   CircleMessage,
@@ -45,6 +47,10 @@ import {
 } from '../../domains/groups/replyFormat';
 import { FeedMediaDraft } from '../../domains/feed/types';
 import { MediaAttachmentPreview } from '../conversations/MediaAttachmentPreview';
+import { MessageReactionPills, QuickReactionBar } from '../shared/MessageReactions';
+import { useContainerReactions } from '../../domains/reactions/useContainerReactions';
+import { deleteChatMessage } from '../../domains/messages/deleteMessage';
+import { DeleteMessageSheet } from '../shared/DeleteMessageSheet';
 
 interface CircleConversationViewProps {
   circle: TchatCircle;
@@ -91,6 +97,35 @@ export function CircleConversationView({
   const [showJumpButton, setShowJumpButton] = useState<boolean>(false);
   const [newBelowCount, setNewBelowCount] = useState<number>(0);
   const [firstNewMessageId, setFirstNewMessageId] = useState<string | null>(null);
+  const [contextMenuMsg, setContextMenuMsg] = useState<CircleMessage | null>(null);
+  const longPressTimerRef = useRef<number | null>(null);
+  const lastTapRef = useRef<{ id: string; at: number } | null>(null);
+  const lastTouchReactAtRef = useRef<number>(0);
+  const { reactionsByMessage, reactionNotice, toggleReaction, removeMessageReactions } = useContainerReactions(
+    'circle',
+    circle.id,
+    currentUserId
+  );
+  const [messageToDelete, setMessageToDelete] = useState<CircleMessage | null>(null);
+  const [isDeletingMessage, setIsDeletingMessage] = useState(false);
+  const [deleteError, setDeleteError] = useState<string | null>(null);
+
+  useEffect(() => {
+    return () => {
+      if (longPressTimerRef.current !== null) {
+        window.clearTimeout(longPressTimerRef.current);
+      }
+    };
+  }, []);
+
+  useEffect(() => {
+    if (!contextMenuMsg) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setContextMenuMsg(null);
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [contextMenuMsg]);
 
   useEffect(() => {
     lastSeqRef.current = messages.length > 0 ? messages[messages.length - 1].sequence_number : 0;
@@ -162,6 +197,10 @@ export function CircleConversationView({
         });
         advanceReadMarker(newMsg.id);
       },
+      onMessageDeleted: (deletedId) => {
+        setMessages((prev) => prev.filter((m) => m.id !== deletedId));
+        removeMessageReactions(deletedId);
+      },
       onResyncRequired: async () => {
         const lastSeq = lastSeqRef.current;
         const catchup = await resyncCircleMessages(circle.id, lastSeq);
@@ -176,7 +215,7 @@ export function CircleConversationView({
     });
 
     return unsub;
-  }, [circle.id, advanceReadMarker]);
+  }, [circle.id, advanceReadMarker, removeMessageReactions]);
 
   const handleStreamScroll = () => {
     const el = scrollContainerRef.current;
@@ -369,6 +408,22 @@ export function CircleConversationView({
     }
   };
 
+  const handleConfirmDeleteMessage = async () => {
+    if (!messageToDelete || isDeletingMessage) return;
+    setIsDeletingMessage(true);
+    setDeleteError(null);
+    const res = await deleteChatMessage('circle', circle.id, messageToDelete.id);
+    setIsDeletingMessage(false);
+    if (!res.deleted) {
+      setDeleteError(res.error || 'Could not remove message.');
+      return;
+    }
+    const deletedId = messageToDelete.id;
+    setMessages((prev) => prev.filter((m) => m.id !== deletedId));
+    removeMessageReactions(deletedId);
+    setMessageToDelete(null);
+  };
+
   const formatRemaining = (expiresAt: string) => {
     const diffMs = new Date(expiresAt).getTime() - Date.now();
     if (diffMs <= 0) return 'Ended';
@@ -492,11 +547,11 @@ export function CircleConversationView({
       </header>
 
       {/* Action / Error Banner */}
-      {actionError && (
+      {(actionError || reactionNotice) && (
         <div className="shrink-0 px-4 py-2 bg-rose-50 border-b border-rose-200/70 flex items-center justify-between text-[12.5px] text-rose-700">
           <div className="flex items-center gap-2 min-w-0">
             <AlertCircle className="w-4 h-4 text-[#FF3B30] shrink-0" />
-            <span className="truncate">{actionError}</span>
+            <span className="truncate">{actionError || reactionNotice}</span>
           </div>
           <button
             type="button"
@@ -585,7 +640,55 @@ export function CircleConversationView({
                     </button>
                   )}
 
-                  <div className={`max-w-[85%] sm:max-w-[75%] flex flex-col ${isMe ? 'items-end' : 'items-start'}`}>
+                  <div
+                    className={`max-w-[85%] sm:max-w-[75%] flex flex-col select-none ${isMe ? 'items-end' : 'items-start'}`}
+                    onDoubleClick={() => {
+                      if (!canInteract || msg.message_type === 'system') return;
+                      if (Date.now() - lastTouchReactAtRef.current < 600) return;
+                      toggleReaction(msg.id, '❤️');
+                    }}
+                    onTouchStart={() => {
+                      if (!canInteract || msg.message_type === 'system') return;
+                      if (longPressTimerRef.current !== null) {
+                        window.clearTimeout(longPressTimerRef.current);
+                      }
+                      longPressTimerRef.current = window.setTimeout(() => {
+                        setContextMenuMsg(msg);
+                        try {
+                          navigator.vibrate?.(10);
+                        } catch {
+                          // Ignore unsupported haptic
+                        }
+                      }, 440);
+                    }}
+                    onTouchMove={() => {
+                      if (longPressTimerRef.current !== null) {
+                        window.clearTimeout(longPressTimerRef.current);
+                        longPressTimerRef.current = null;
+                      }
+                    }}
+                    onTouchEnd={() => {
+                      if (longPressTimerRef.current !== null) {
+                        window.clearTimeout(longPressTimerRef.current);
+                        longPressTimerRef.current = null;
+                      }
+                      if (!canInteract || msg.message_type === 'system') return;
+                      const now = Date.now();
+                      const prev = lastTapRef.current;
+                      if (prev && prev.id === msg.id && now - prev.at < 280) {
+                        lastTapRef.current = null;
+                        lastTouchReactAtRef.current = now;
+                        toggleReaction(msg.id, '❤️');
+                      } else {
+                        lastTapRef.current = { id: msg.id, at: now };
+                      }
+                    }}
+                    onContextMenu={(e) => {
+                      if (!canInteract || msg.message_type === 'system') return;
+                      e.preventDefault();
+                      setContextMenuMsg(msg);
+                    }}
+                  >
                     {msg.media && (
                       <div className="mb-1">
                         <GroupMediaBubble
@@ -614,6 +717,7 @@ export function CircleConversationView({
                       const showBubble =
                         clean.trim().length > 0 &&
                         (!msg.media || clean !== msg.media.original_filename);
+                      const msgReactions = reactionsByMessage[msg.id] || [];
                       return (
                         <>
                           {showBubble && (
@@ -626,6 +730,14 @@ export function CircleConversationView({
                             >
                               {clean}
                             </div>
+                          )}
+
+                          {msgReactions.length > 0 && (
+                            <MessageReactionPills
+                              reactions={msgReactions}
+                              isMine={isMe}
+                              onToggle={(emoji) => toggleReaction(msg.id, emoji)}
+                            />
                           )}
 
                           <span className="inline-flex items-center gap-1 text-[10.5px] text-neutral-400 select-none px-1.5 tabular-nums">
@@ -881,12 +993,90 @@ export function CircleConversationView({
           document.body
         )}
 
+      {/* Circle Message Context Menu (Reactions + Copy) */}
+      {contextMenuMsg &&
+        typeof document !== 'undefined' &&
+        createPortal(
+          <div
+            className="fixed inset-0 z-[105] bg-black/25 backdrop-blur-[6px] flex items-center justify-center p-6 animate-in fade-in duration-100"
+            onClick={() => setContextMenuMsg(null)}
+          >
+            <div
+              className="w-full max-w-[292px] flex flex-col items-center gap-2 animate-in zoom-in-95 duration-150"
+              onClick={(e) => e.stopPropagation()}
+            >
+              <QuickReactionBar
+                activeEmojis={(reactionsByMessage[contextMenuMsg.id] || [])
+                  .filter((r) => r.reacted_by_me)
+                  .map((r) => r.emoji)}
+                onSelect={(emoji) => {
+                  const targetId = contextMenuMsg.id;
+                  setContextMenuMsg(null);
+                  toggleReaction(targetId, emoji);
+                }}
+              />
+              {(stripSilentMarker(contextMenuMsg.content || '').trim().length > 0 ||
+                contextMenuMsg.sender_id === currentUserId ||
+                isAdminOrMod) && (
+                <div className="w-full rounded-[18px] bg-white/95 ring-[0.5px] ring-black/[0.08] shadow-[0_12px_36px_rgba(0,0,0,0.16)] overflow-hidden divide-y divide-black/[0.06]">
+                  {stripSilentMarker(contextMenuMsg.content || '').trim().length > 0 && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        navigator.clipboard
+                          ?.writeText(stripSilentMarker(contextMenuMsg.content || ''))
+                          .catch(() => {});
+                        setContextMenuMsg(null);
+                      }}
+                      className="w-full h-11 px-4 flex items-center justify-between text-[15px] text-neutral-900 hover:bg-black/[0.04] transition-colors cursor-pointer"
+                    >
+                      <span>Copy</span>
+                      <Copy className="w-4 h-4 text-neutral-500" />
+                    </button>
+                  )}
+
+                  {(contextMenuMsg.sender_id === currentUserId || isAdminOrMod) && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        const target = contextMenuMsg;
+                        setContextMenuMsg(null);
+                        setDeleteError(null);
+                        setMessageToDelete(target);
+                      }}
+                      className="w-full h-11 px-4 flex items-center justify-between text-[15px] text-[#FF3B30] hover:bg-red-50 transition-colors cursor-pointer"
+                    >
+                      <span>{contextMenuMsg.sender_id === currentUserId ? 'Unsend' : 'Delete'}</span>
+                      <Trash2 className="w-4 h-4" />
+                    </button>
+                  )}
+                </div>
+              )}
+            </div>
+          </div>,
+          document.body
+        )}
+
       {/* Other User Profile Modal */}
       <OtherUserProfileModal
         targetUserId={viewingProfileUserId}
         currentUserId={currentUserId}
         isOpen={Boolean(viewingProfileUserId)}
         onClose={() => setViewingProfileUserId(null)}
+      />
+
+      <DeleteMessageSheet
+        isOpen={Boolean(messageToDelete)}
+        mode={messageToDelete?.sender_id === currentUserId ? 'unsend' : 'delete'}
+        isPending={isDeletingMessage}
+        error={deleteError}
+        onConfirm={handleConfirmDeleteMessage}
+        onClose={() => {
+          if (!isDeletingMessage) {
+            setMessageToDelete(null);
+            setDeleteError(null);
+          }
+        }}
       />
     </div>
   );

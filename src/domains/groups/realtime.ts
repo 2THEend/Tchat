@@ -13,6 +13,7 @@ import { RealtimeChannel } from '@supabase/supabase-js';
 export interface GroupRealtimeOptions {
   groupId: string;
   onMessage: (message: GroupMessage) => void;
+  onMessageDeleted?: (messageId: string) => void;
   onResyncRequired?: () => void;
   onError?: (err: any) => void;
 }
@@ -22,7 +23,7 @@ export interface GroupRealtimeOptions {
  * Backed by Supabase Realtime postgres_changes on public.group_messages.
  */
 export function subscribeToGroupMessages(options: GroupRealtimeOptions): () => void {
-  const { groupId, onMessage, onResyncRequired, onError } = options;
+  const { groupId, onMessage, onMessageDeleted, onResyncRequired, onError } = options;
 
   if (!supabase) {
     onError?.(new Error('Supabase client not initialized'));
@@ -58,6 +59,21 @@ export function subscribeToGroupMessages(options: GroupRealtimeOptions): () => v
         onMessage(message);
       }
     )
+    .on(
+      'postgres_changes',
+      {
+        event: 'DELETE',
+        schema: 'public',
+        table: 'group_messages',
+        filter: `group_id=eq.${groupId}`,
+      },
+      (payload) => {
+        const oldRow = payload.old as { id?: string } | null;
+        if (oldRow?.id && onMessageDeleted) {
+          onMessageDeleted(oldRow.id);
+        }
+      }
+    )
     .subscribe((status, err) => {
       if (err) {
         onError?.(err);
@@ -89,6 +105,7 @@ export async function resyncGroupMessages(
 export interface CircleRealtimeOptions {
   circleId: string;
   onMessage: (message: CircleMessage) => void;
+  onMessageDeleted?: (messageId: string) => void;
   onResyncRequired?: () => void;
   onError?: (err: any) => void;
 }
@@ -98,7 +115,7 @@ export interface CircleRealtimeOptions {
  * Backed by Supabase Realtime postgres_changes on public.circle_messages.
  */
 export function subscribeToCircleMessages(options: CircleRealtimeOptions): () => void {
-  const { circleId, onMessage, onResyncRequired, onError } = options;
+  const { circleId, onMessage, onMessageDeleted, onResyncRequired, onError } = options;
 
   if (!supabase) {
     onError?.(new Error('Supabase client not initialized'));
@@ -132,6 +149,21 @@ export function subscribeToCircleMessages(options: CircleRealtimeOptions): () =>
         };
 
         onMessage(message);
+      }
+    )
+    .on(
+      'postgres_changes',
+      {
+        event: 'DELETE',
+        schema: 'public',
+        table: 'circle_messages',
+        filter: `circle_id=eq.${circleId}`,
+      },
+      (payload) => {
+        const oldRow = payload.old as { id?: string } | null;
+        if (oldRow?.id && onMessageDeleted) {
+          onMessageDeleted(oldRow.id);
+        }
       }
     )
     .subscribe((status, err) => {
