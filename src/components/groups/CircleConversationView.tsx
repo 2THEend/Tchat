@@ -16,6 +16,7 @@ import {
   Copy,
   Trash2,
   Flag,
+  Pin,
 } from 'lucide-react';
 import {
   CircleMessage,
@@ -55,6 +56,13 @@ import { DeleteMessageSheet } from '../shared/DeleteMessageSheet';
 import { reportChatMessage } from '../../domains/reports/chatReportsService';
 import { FeedReportReason } from '../../domains/feed/types';
 import { FeedReportSheet } from '../feed/FeedSafetySheets';
+import { PinnedNoteBanner } from './PinnedNoteBanner';
+import { RoomSettingsSheet } from './RoomSettingsSheet';
+import {
+  SlowModeSeconds,
+  getRoomSettings,
+  updateRoomSettings,
+} from '../../domains/groups/roomSettingsService';
 
 interface CircleConversationViewProps {
   circle: TchatCircle;
@@ -117,6 +125,12 @@ export function CircleConversationView({
   const [isSubmittingReport, setIsSubmittingReport] = useState(false);
   const [reportError, setReportError] = useState<string | null>(null);
   const [reportNotice, setReportNotice] = useState<string | null>(null);
+  const [pinnedNote, setPinnedNote] = useState<string | null>(null);
+  const [slowModeSeconds, setSlowModeSeconds] = useState<SlowModeSeconds>(0);
+  const [cooldownRemaining, setCooldownRemaining] = useState<number>(0);
+  const [isRoomSettingsOpen, setIsRoomSettingsOpen] = useState<boolean>(false);
+  const [isSavingRoomSettings, setIsSavingRoomSettings] = useState<boolean>(false);
+  const [roomSettingsError, setRoomSettingsError] = useState<string | null>(null);
 
   useEffect(() => {
     return () => {
@@ -162,8 +176,27 @@ export function CircleConversationView({
   const isAdminOrMod =
     parentGroup.membership?.role === 'admin' ||
     parentGroup.membership?.role === 'mod';
+  const canManageRoomSettings = (circle.created_by === currentUserId || isAdminOrMod) && !isExpired;
   const canEndCircle = (circle.created_by === currentUserId || isAdminOrMod) && !isExpired;
-  const hasMenuActions = (circle.is_member && !isExpired) || canEndCircle;
+  const hasMenuActions = (circle.is_member && !isExpired) || canEndCircle || canManageRoomSettings;
+
+  useEffect(() => {
+    getRoomSettings('circle', circle.id).then((res) => {
+      if (res.data) {
+        setPinnedNote(res.data.pinned_note);
+        setSlowModeSeconds(res.data.slow_mode_seconds);
+        setCooldownRemaining(res.data.cooldown_remaining_seconds);
+      }
+    });
+  }, [circle.id]);
+
+  useEffect(() => {
+    if (cooldownRemaining <= 0) return;
+    const t = window.setTimeout(() => {
+      setCooldownRemaining((c) => Math.max(0, c - 1));
+    }, 1000);
+    return () => window.clearTimeout(t);
+  }, [cooldownRemaining]);
 
   const advanceReadMarker = useCallback(
     async (msgId: string) => {
@@ -322,6 +355,9 @@ export function CircleConversationView({
         return [...prev, sentMsg];
       });
       advanceReadMarker(sentMsg.id);
+      if (!isAdminOrMod && slowModeSeconds > 0) {
+        setCooldownRemaining(slowModeSeconds);
+      }
     } else if (res.error) {
       setActionError(res.error);
     }
@@ -453,6 +489,25 @@ export function CircleConversationView({
     window.setTimeout(() => setReportNotice(null), 3200);
   };
 
+  const handleSaveRoomSettings = async (note: string | null, slowSecs: SlowModeSeconds) => {
+    if (isSavingRoomSettings) return;
+    setIsSavingRoomSettings(true);
+    setRoomSettingsError(null);
+    const res = await updateRoomSettings('circle', circle.id, {
+      pinnedNote: note,
+      updateNote: true,
+      slowModeSeconds: slowSecs,
+    });
+    setIsSavingRoomSettings(false);
+    if (res.error || !res.data) {
+      setRoomSettingsError(res.error || 'Could not save settings.');
+      return;
+    }
+    setPinnedNote(res.data.pinned_note);
+    setSlowModeSeconds(res.data.slow_mode_seconds);
+    setIsRoomSettingsOpen(false);
+  };
+
   const formatRemaining = (expiresAt: string) => {
     const diffMs = new Date(expiresAt).getTime() - Date.now();
     if (diffMs <= 0) return 'Ended';
@@ -540,6 +595,21 @@ export function CircleConversationView({
 
                     {hasMenuActions && <div className="h-px bg-black/[0.06] my-1" />}
 
+                    {canManageRoomSettings && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setIsHeaderMenuOpen(false);
+                          setRoomSettingsError(null);
+                          setIsRoomSettingsOpen(true);
+                        }}
+                        className="w-full px-4 py-2.5 text-left text-[14px] text-neutral-900 hover:bg-black/[0.04] flex items-center gap-2.5 cursor-pointer"
+                      >
+                        <Pin className="w-4 h-4 text-[#007AFF]" />
+                        <span>Note & slow mode</span>
+                      </button>
+                    )}
+
                     {circle.is_member && !isExpired && (
                       <button
                         type="button"
@@ -574,6 +644,16 @@ export function CircleConversationView({
           )}
         </div>
       </header>
+
+      <PinnedNoteBanner
+        note={pinnedNote}
+        slowModeSeconds={slowModeSeconds}
+        canManage={canManageRoomSettings}
+        onEdit={() => {
+          setRoomSettingsError(null);
+          setIsRoomSettingsOpen(true);
+        }}
+      />
 
       {/* Action / Error Banner */}
       {reportNotice && (
@@ -882,7 +962,15 @@ export function CircleConversationView({
                 className="flex-1 h-[38px] px-4 bg-white ring-[0.5px] ring-black/[0.1] rounded-full text-neutral-900 placeholder:text-neutral-400 text-[15px] focus:outline-none focus:ring-2 focus:ring-[#007AFF]/35 transition-shadow"
               />
 
-              {inputText.trim() || pendingVoiceFile ? (
+              {!isAdminOrMod && cooldownRemaining > 0 ? (
+                <div
+                  id="circle-slow-mode-cooldown"
+                  aria-live="polite"
+                  className="h-[38px] px-3 rounded-full bg-black/[0.06] text-neutral-500 text-[12.5px] font-semibold flex items-center justify-center shrink-0 tabular-nums select-none"
+                >
+                  {cooldownRemaining}s
+                </div>
+              ) : inputText.trim() || pendingVoiceFile ? (
                 <SendMessageButton
                   id="btn-circle-send-message"
                   disabled={isSending || isUploadingMedia}
@@ -1140,6 +1228,22 @@ export function CircleConversationView({
           if (!isSubmittingReport) {
             setMessageToReport(null);
             setReportError(null);
+          }
+        }}
+      />
+
+      <RoomSettingsSheet
+        isOpen={isRoomSettingsOpen}
+        roomName={circle.name}
+        initialNote={pinnedNote}
+        initialSlowMode={slowModeSeconds}
+        isSaving={isSavingRoomSettings}
+        error={roomSettingsError}
+        onSave={handleSaveRoomSettings}
+        onClose={() => {
+          if (!isSavingRoomSettings) {
+            setIsRoomSettingsOpen(false);
+            setRoomSettingsError(null);
           }
         }}
       />

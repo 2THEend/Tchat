@@ -20,6 +20,7 @@ interface GroupMessageComposerProps {
     options?: { silent?: boolean }
   ) => Promise<{ error: string | null }>;
   onUploadMedia: (file: File, options?: { allowRecipientSave?: boolean }) => Promise<{ data: GroupMessageMedia | null; error: string | null }>;
+  cooldownRemaining?: number;
 }
 
 const MAX_MESSAGE_LENGTH = 2000;
@@ -31,6 +32,7 @@ export const GroupMessageComposer: React.FC<GroupMessageComposerProps> = ({
   onCancelReply,
   onSendMessage,
   onUploadMedia,
+  cooldownRemaining = 0,
 }) => {
   const [content, setContent] = useState<string>('');
   const [selectedFile, setSelectedFile] = useState<File | null>(null);
@@ -142,7 +144,7 @@ export const GroupMessageComposer: React.FC<GroupMessageComposerProps> = ({
   };
 
   const handleSend = async (silent = false) => {
-    if (isSending) return;
+    if (isSending || cooldownRemaining > 0) return;
 
     const trimmed = content.trim();
     if (!trimmed && !selectedFile) return;
@@ -311,8 +313,16 @@ export const GroupMessageComposer: React.FC<GroupMessageComposerProps> = ({
             />
           </div>
 
-          {/* Right Action: Mic when empty & no attachment, Send otherwise */}
-          {canSend ? (
+          {/* Right Action: Cooldown pill, Mic when empty, Send otherwise */}
+          {cooldownRemaining > 0 ? (
+            <div
+              id="group-slow-mode-cooldown"
+              aria-live="polite"
+              className="h-[38px] px-3 rounded-full bg-black/[0.06] text-neutral-500 text-[12.5px] font-semibold flex items-center justify-center shrink-0 tabular-nums select-none"
+            >
+              {cooldownRemaining}s
+            </div>
+          ) : canSend ? (
             <SendMessageButton
               id="btn-group-send-message"
               disabled={isSending}

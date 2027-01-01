@@ -7,6 +7,7 @@ import {
   CircleDot,
   RefreshCw,
   AlertCircle,
+  Pin,
 } from 'lucide-react';
 import {
   GroupDetails,
@@ -46,6 +47,13 @@ import { DeleteMessageSheet } from '../shared/DeleteMessageSheet';
 import { reportChatMessage } from '../../domains/reports/chatReportsService';
 import { FeedReportReason } from '../../domains/feed/types';
 import { FeedReportSheet } from '../feed/FeedSafetySheets';
+import { PinnedNoteBanner } from './PinnedNoteBanner';
+import { RoomSettingsSheet } from './RoomSettingsSheet';
+import {
+  SlowModeSeconds,
+  getRoomSettings,
+  updateRoomSettings,
+} from '../../domains/groups/roomSettingsService';
 
 interface ActiveGroupViewProps {
   group: GroupDetails;
@@ -104,6 +112,12 @@ export function ActiveGroupView({
   const [isSubmittingReport, setIsSubmittingReport] = useState(false);
   const [reportError, setReportError] = useState<string | null>(null);
   const [reportNotice, setReportNotice] = useState<string | null>(null);
+  const [pinnedNote, setPinnedNote] = useState<string | null>(null);
+  const [slowModeSeconds, setSlowModeSeconds] = useState<SlowModeSeconds>(0);
+  const [cooldownRemaining, setCooldownRemaining] = useState<number>(0);
+  const [isRoomSettingsOpen, setIsRoomSettingsOpen] = useState<boolean>(false);
+  const [isSavingRoomSettings, setIsSavingRoomSettings] = useState<boolean>(false);
+  const [roomSettingsError, setRoomSettingsError] = useState<string | null>(null);
 
   // Member cache for enriching realtime messages
   const memberCacheRef = useRef<Map<string, TchatGroupMember>>(new Map());
@@ -157,6 +171,27 @@ export function ActiveGroupView({
     setIsLoadingCircles(true);
     fetchCircles();
   }, [fetchCircles]);
+
+  const fetchRoomSettings = useCallback(async () => {
+    const res = await getRoomSettings('group', group.id);
+    if (res.data) {
+      setPinnedNote(res.data.pinned_note);
+      setSlowModeSeconds(res.data.slow_mode_seconds);
+      setCooldownRemaining(res.data.cooldown_remaining_seconds);
+    }
+  }, [group.id]);
+
+  useEffect(() => {
+    fetchRoomSettings();
+  }, [fetchRoomSettings]);
+
+  useEffect(() => {
+    if (cooldownRemaining <= 0) return;
+    const t = window.setTimeout(() => {
+      setCooldownRemaining((c) => Math.max(0, c - 1));
+    }, 1000);
+    return () => window.clearTimeout(t);
+  }, [cooldownRemaining]);
 
   useEffect(() => {
     return () => {
@@ -445,6 +480,10 @@ export function ActiveGroupView({
       advanceReadMarker(authoritativeMsg.id);
     }
 
+    if (!isAdminOrMod && slowModeSeconds > 0) {
+      setCooldownRemaining(slowModeSeconds);
+    }
+
     return { error: null };
   };
 
@@ -503,6 +542,25 @@ export function ActiveGroupView({
     setMessageToReport(null);
     setReportNotice('Report sent. Thanks for keeping Tchat calm.');
     window.setTimeout(() => setReportNotice(null), 3200);
+  };
+
+  const handleSaveRoomSettings = async (note: string | null, slowSecs: SlowModeSeconds) => {
+    if (isSavingRoomSettings) return;
+    setIsSavingRoomSettings(true);
+    setRoomSettingsError(null);
+    const res = await updateRoomSettings('group', group.id, {
+      pinnedNote: note,
+      updateNote: true,
+      slowModeSeconds: slowSecs,
+    });
+    setIsSavingRoomSettings(false);
+    if (res.error || !res.data) {
+      setRoomSettingsError(res.error || 'Could not save settings.');
+      return;
+    }
+    setPinnedNote(res.data.pinned_note);
+    setSlowModeSeconds(res.data.slow_mode_seconds);
+    setIsRoomSettingsOpen(false);
   };
 
   // Circle button tap vs long-press
@@ -598,33 +656,63 @@ export function ActiveGroupView({
           </button>
         </div>
 
-        {/* Single Circles Button (tap: view circles, long-press: new circle) */}
-        <button
-          id="btn-open-group-circles-header"
-          type="button"
-          onPointerDown={handleCirclePointerDown}
-          onPointerUp={clearCirclePress}
-          onPointerLeave={clearCirclePress}
-          onPointerCancel={clearCirclePress}
-          onContextMenu={(e) => {
-            if (!isGroupActive) return;
-            e.preventDefault();
-            clearCirclePress();
-            setIsCreateCircleModalOpen(true);
-          }}
-          onClick={handleCircleClick}
-          className="relative w-10 h-10 rounded-full ios-glass flex items-center justify-center text-neutral-900 transition-transform duration-[120ms] cursor-pointer active:scale-95 shrink-0"
-          title={circles.length > 0 ? `${circles.length} active circles (hold to start new)` : 'Circles (hold to start new)'}
-          aria-label="Circles"
-        >
-          <CircleDot className="w-[18px] h-[18px] stroke-[1.9]" />
-          {circles.length > 0 && (
-            <span className="absolute -top-0.5 -right-0.5 min-w-[16px] h-[16px] px-1 rounded-full bg-[#007AFF] text-white text-[10px] font-bold flex items-center justify-center tabular-nums ring-2 ring-[#F2F2F5]">
-              {circles.length}
-            </span>
+        {/* Right Controls: optional Pin/Slow Mode (admin/mod) + Circles */}
+        <div className="flex items-center gap-1.5 shrink-0">
+          {isAdminOrMod && isGroupActive && (
+            <button
+              id="btn-open-group-room-settings"
+              type="button"
+              onClick={() => {
+                setRoomSettingsError(null);
+                setIsRoomSettingsOpen(true);
+              }}
+              className={`w-10 h-10 rounded-full ios-glass flex items-center justify-center transition-transform duration-[120ms] cursor-pointer active:scale-95 shrink-0 ${
+                pinnedNote || slowModeSeconds > 0 ? 'text-[#007AFF]' : 'text-neutral-700'
+              }`}
+              title="Pinned note & slow mode"
+              aria-label="Pinned note and slow mode"
+            >
+              <Pin className="w-[17px] h-[17px] stroke-[1.9]" />
+            </button>
           )}
-        </button>
+
+          <button
+            id="btn-open-group-circles-header"
+            type="button"
+            onPointerDown={handleCirclePointerDown}
+            onPointerUp={clearCirclePress}
+            onPointerLeave={clearCirclePress}
+            onPointerCancel={clearCirclePress}
+            onContextMenu={(e) => {
+              if (!isGroupActive) return;
+              e.preventDefault();
+              clearCirclePress();
+              setIsCreateCircleModalOpen(true);
+            }}
+            onClick={handleCircleClick}
+            className="relative w-10 h-10 rounded-full ios-glass flex items-center justify-center text-neutral-900 transition-transform duration-[120ms] cursor-pointer active:scale-95 shrink-0"
+            title={circles.length > 0 ? `${circles.length} active circles (hold to start new)` : 'Circles (hold to start new)'}
+            aria-label="Circles"
+          >
+            <CircleDot className="w-[18px] h-[18px] stroke-[1.9]" />
+            {circles.length > 0 && (
+              <span className="absolute -top-0.5 -right-0.5 min-w-[16px] h-[16px] px-1 rounded-full bg-[#007AFF] text-white text-[10px] font-bold flex items-center justify-center tabular-nums ring-2 ring-[#F2F2F5]">
+                {circles.length}
+              </span>
+            )}
+          </button>
+        </div>
       </header>
+
+      <PinnedNoteBanner
+        note={pinnedNote}
+        slowModeSeconds={slowModeSeconds}
+        canManage={isAdminOrMod && isGroupActive}
+        onEdit={() => {
+          setRoomSettingsError(null);
+          setIsRoomSettingsOpen(true);
+        }}
+      />
 
       {/* Admin/Mod Pending Requests Notification Banner */}
       {isAdminOrMod && pendingRequestsCount > 0 && (
@@ -790,6 +878,7 @@ export function ActiveGroupView({
           onCancelReply={() => setReplyingTo(null)}
           onSendMessage={handleSendMessage}
           onUploadMedia={handleUploadMedia}
+          cooldownRemaining={isAdminOrMod ? 0 : cooldownRemaining}
         />
       </div>
 
@@ -869,6 +958,22 @@ export function ActiveGroupView({
           if (!isSubmittingReport) {
             setMessageToReport(null);
             setReportError(null);
+          }
+        }}
+      />
+
+      <RoomSettingsSheet
+        isOpen={isRoomSettingsOpen}
+        roomName={group.name}
+        initialNote={pinnedNote}
+        initialSlowMode={slowModeSeconds}
+        isSaving={isSavingRoomSettings}
+        error={roomSettingsError}
+        onSave={handleSaveRoomSettings}
+        onClose={() => {
+          if (!isSavingRoomSettings) {
+            setIsRoomSettingsOpen(false);
+            setRoomSettingsError(null);
           }
         }}
       />
