@@ -26,6 +26,9 @@ import { ReplyTarget, encodeReplyMessage, encodeSilentMessage } from '../../doma
 import { useContainerReactions } from '../../domains/reactions/useContainerReactions';
 import { deleteChatMessage } from '../../domains/messages/deleteMessage';
 import { DeleteMessageSheet } from '../shared/DeleteMessageSheet';
+import { reportChatMessage } from '../../domains/reports/chatReportsService';
+import { FeedReportReason } from '../../domains/feed/types';
+import { FeedReportSheet } from '../feed/FeedSafetySheets';
 import { ConversationHeader } from './ConversationHeader';
 import { MessageList } from './MessageList';
 import { MessageComposer } from './MessageComposer';
@@ -75,6 +78,10 @@ export const ConversationView: React.FC<ConversationViewProps> = ({
   const [messageToDelete, setMessageToDelete] = useState<TchatMessage | null>(null);
   const [isDeletingMessage, setIsDeletingMessage] = useState(false);
   const [deleteError, setDeleteError] = useState<string | null>(null);
+  const [messageToReport, setMessageToReport] = useState<TchatMessage | null>(null);
+  const [isSubmittingReport, setIsSubmittingReport] = useState(false);
+  const [reportError, setReportError] = useState<string | null>(null);
+  const [reportNotice, setReportNotice] = useState<string | null>(null);
 
   useEffect(() => {
     setIsArchivedState(isArchived);
@@ -389,6 +396,30 @@ export const ConversationView: React.FC<ConversationViewProps> = ({
     setMessageToDelete(null);
   };
 
+  const handleSubmitReport = async (reason: FeedReportReason, details: string) => {
+    if (!messageToReport || isSubmittingReport) return;
+    setIsSubmittingReport(true);
+    setReportError(null);
+    const res = await reportChatMessage({
+      scope: 'dm',
+      containerId: conversationId,
+      messageId: messageToReport.id,
+      reason,
+      details,
+    });
+    if (!isMountedRef.current) return;
+    setIsSubmittingReport(false);
+    if (res.error) {
+      setReportError(res.error);
+      return;
+    }
+    setMessageToReport(null);
+    setReportNotice('Report sent. Thanks for keeping Tchat calm.');
+    window.setTimeout(() => {
+      if (isMountedRef.current) setReportNotice(null);
+    }, 3200);
+  };
+
   const hasPendingStreak = streaks.some((s) => s.state === 'pending');
 
   return (
@@ -451,6 +482,12 @@ export const ConversationView: React.FC<ConversationViewProps> = ({
           />
         ))}
 
+      {reportNotice && (
+        <div className="px-4 py-2 bg-[#007AFF]/[0.08] border-b border-[#007AFF]/15 text-[#007AFF] text-[12.5px] font-medium text-center">
+          {reportNotice}
+        </div>
+      )}
+
       {(errorMessage || reactionNotice) && (
         <div className="px-4 py-2.5 bg-red-50 border-b border-red-200/70 text-red-700 text-[12.5px] flex items-center gap-2">
           <AlertCircle className="w-4 h-4 text-[#FF3B30] shrink-0" />
@@ -478,6 +515,10 @@ export const ConversationView: React.FC<ConversationViewProps> = ({
           onRequestDeleteMessage={(msg) => {
             setDeleteError(null);
             setMessageToDelete(msg);
+          }}
+          onRequestReportMessage={(msg) => {
+            setReportError(null);
+            setMessageToReport(msg);
           }}
         />
       )}
@@ -527,6 +568,19 @@ export const ConversationView: React.FC<ConversationViewProps> = ({
           if (!isDeletingMessage) {
             setMessageToDelete(null);
             setDeleteError(null);
+          }
+        }}
+      />
+
+      <FeedReportSheet
+        isOpen={Boolean(messageToReport)}
+        isSubmitting={isSubmittingReport}
+        error={reportError}
+        onSubmit={handleSubmitReport}
+        onClose={() => {
+          if (!isSubmittingReport) {
+            setMessageToReport(null);
+            setReportError(null);
           }
         }}
       />

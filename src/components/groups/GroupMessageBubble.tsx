@@ -1,6 +1,6 @@
 import React, { useState, useRef, useEffect } from 'react';
 import { createPortal } from 'react-dom';
-import { Copy, Check, Bookmark, Download, Reply, BellOff, Trash2 } from 'lucide-react';
+import { Copy, Check, Bookmark, Download, Reply, BellOff, Trash2, Flag } from 'lucide-react';
 import { GroupMessage, GroupMessageMedia } from '../../domains/groups/types';
 import { GroupMediaBubble } from './GroupMediaBubble';
 import { isMediaExpired } from '../../domains/media/validation';
@@ -29,6 +29,7 @@ interface GroupMessageBubbleProps {
   onToggleReaction?: (messageId: string, emoji: string) => void;
   canDelete?: boolean;
   onRequestDelete?: (message: GroupMessage) => void;
+  onRequestReport?: (message: GroupMessage) => void;
 }
 
 function formatTime(isoString: string): string {
@@ -68,6 +69,7 @@ export const GroupMessageBubble: React.FC<GroupMessageBubbleProps> = ({
   onToggleReaction,
   canDelete = false,
   onRequestDelete,
+  onRequestReport,
 }) => {
   const [isMenuOpen, setIsMenuOpen] = useState(false);
   const [isPressing, setIsPressing] = useState(false);
@@ -374,6 +376,20 @@ export const GroupMessageBubble: React.FC<GroupMessageBubbleProps> = ({
                   >
                     <span>Download</span>
                     <Download className="w-4 h-4 text-neutral-500" />
+                  </button>
+                )}
+
+                {!isMine && onRequestReport && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setIsMenuOpen(false);
+                      onRequestReport(message);
+                    }}
+                    className="w-full h-11 px-4 flex items-center justify-between text-[15px] text-[#FF3B30] hover:bg-red-50 transition-colors cursor-pointer"
+                  >
+                    <span>Report</span>
+                    <Flag className="w-4 h-4" />
                   </button>
                 )}
 

@@ -15,6 +15,7 @@ import {
   BellOff,
   Copy,
   Trash2,
+  Flag,
 } from 'lucide-react';
 import {
   CircleMessage,
@@ -51,6 +52,9 @@ import { MessageReactionPills, QuickReactionBar } from '../shared/MessageReactio
 import { useContainerReactions } from '../../domains/reactions/useContainerReactions';
 import { deleteChatMessage } from '../../domains/messages/deleteMessage';
 import { DeleteMessageSheet } from '../shared/DeleteMessageSheet';
+import { reportChatMessage } from '../../domains/reports/chatReportsService';
+import { FeedReportReason } from '../../domains/feed/types';
+import { FeedReportSheet } from '../feed/FeedSafetySheets';
 
 interface CircleConversationViewProps {
   circle: TchatCircle;
@@ -109,6 +113,10 @@ export function CircleConversationView({
   const [messageToDelete, setMessageToDelete] = useState<CircleMessage | null>(null);
   const [isDeletingMessage, setIsDeletingMessage] = useState(false);
   const [deleteError, setDeleteError] = useState<string | null>(null);
+  const [messageToReport, setMessageToReport] = useState<CircleMessage | null>(null);
+  const [isSubmittingReport, setIsSubmittingReport] = useState(false);
+  const [reportError, setReportError] = useState<string | null>(null);
+  const [reportNotice, setReportNotice] = useState<string | null>(null);
 
   useEffect(() => {
     return () => {
@@ -424,6 +432,27 @@ export function CircleConversationView({
     setMessageToDelete(null);
   };
 
+  const handleSubmitReport = async (reason: FeedReportReason, details: string) => {
+    if (!messageToReport || isSubmittingReport) return;
+    setIsSubmittingReport(true);
+    setReportError(null);
+    const res = await reportChatMessage({
+      scope: 'circle',
+      containerId: circle.id,
+      messageId: messageToReport.id,
+      reason,
+      details,
+    });
+    setIsSubmittingReport(false);
+    if (res.error) {
+      setReportError(res.error);
+      return;
+    }
+    setMessageToReport(null);
+    setReportNotice('Report sent. Thanks for keeping Tchat calm.');
+    window.setTimeout(() => setReportNotice(null), 3200);
+  };
+
   const formatRemaining = (expiresAt: string) => {
     const diffMs = new Date(expiresAt).getTime() - Date.now();
     if (diffMs <= 0) return 'Ended';
@@ -547,6 +576,12 @@ export function CircleConversationView({
       </header>
 
       {/* Action / Error Banner */}
+      {reportNotice && (
+        <div className="shrink-0 px-4 py-2 bg-[#007AFF]/[0.08] border-b border-[#007AFF]/15 text-[#007AFF] text-[12.5px] font-medium text-center">
+          {reportNotice}
+        </div>
+      )}
+
       {(actionError || reactionNotice) && (
         <div className="shrink-0 px-4 py-2 bg-rose-50 border-b border-rose-200/70 flex items-center justify-between text-[12.5px] text-rose-700">
           <div className="flex items-center gap-2 min-w-0">
@@ -1016,6 +1051,7 @@ export function CircleConversationView({
                 }}
               />
               {(stripSilentMarker(contextMenuMsg.content || '').trim().length > 0 ||
+                contextMenuMsg.sender_id !== currentUserId ||
                 contextMenuMsg.sender_id === currentUserId ||
                 isAdminOrMod) && (
                 <div className="w-full rounded-[18px] bg-white/95 ring-[0.5px] ring-black/[0.08] shadow-[0_12px_36px_rgba(0,0,0,0.16)] overflow-hidden divide-y divide-black/[0.06]">
@@ -1032,6 +1068,22 @@ export function CircleConversationView({
                     >
                       <span>Copy</span>
                       <Copy className="w-4 h-4 text-neutral-500" />
+                    </button>
+                  )}
+
+                  {contextMenuMsg.sender_id !== currentUserId && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        const target = contextMenuMsg;
+                        setContextMenuMsg(null);
+                        setReportError(null);
+                        setMessageToReport(target);
+                      }}
+                      className="w-full h-11 px-4 flex items-center justify-between text-[15px] text-[#FF3B30] hover:bg-red-50 transition-colors cursor-pointer"
+                    >
+                      <span>Report</span>
+                      <Flag className="w-4 h-4" />
                     </button>
                   )}
 
@@ -1075,6 +1127,19 @@ export function CircleConversationView({
           if (!isDeletingMessage) {
             setMessageToDelete(null);
             setDeleteError(null);
+          }
+        }}
+      />
+
+      <FeedReportSheet
+        isOpen={Boolean(messageToReport)}
+        isSubmitting={isSubmittingReport}
+        error={reportError}
+        onSubmit={handleSubmitReport}
+        onClose={() => {
+          if (!isSubmittingReport) {
+            setMessageToReport(null);
+            setReportError(null);
           }
         }}
       />

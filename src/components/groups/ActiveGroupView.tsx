@@ -43,6 +43,9 @@ import { ReplyTarget, encodeReplyMessage, encodeSilentMessage } from '../../doma
 import { useContainerReactions } from '../../domains/reactions/useContainerReactions';
 import { deleteChatMessage } from '../../domains/messages/deleteMessage';
 import { DeleteMessageSheet } from '../shared/DeleteMessageSheet';
+import { reportChatMessage } from '../../domains/reports/chatReportsService';
+import { FeedReportReason } from '../../domains/feed/types';
+import { FeedReportSheet } from '../feed/FeedSafetySheets';
 
 interface ActiveGroupViewProps {
   group: GroupDetails;
@@ -97,6 +100,10 @@ export function ActiveGroupView({
   const [messageToDelete, setMessageToDelete] = useState<GroupMessage | null>(null);
   const [isDeletingMessage, setIsDeletingMessage] = useState(false);
   const [deleteError, setDeleteError] = useState<string | null>(null);
+  const [messageToReport, setMessageToReport] = useState<GroupMessage | null>(null);
+  const [isSubmittingReport, setIsSubmittingReport] = useState(false);
+  const [reportError, setReportError] = useState<string | null>(null);
+  const [reportNotice, setReportNotice] = useState<string | null>(null);
 
   // Member cache for enriching realtime messages
   const memberCacheRef = useRef<Map<string, TchatGroupMember>>(new Map());
@@ -477,6 +484,27 @@ export function ActiveGroupView({
     setMessageToDelete(null);
   };
 
+  const handleSubmitReport = async (reason: FeedReportReason, details: string) => {
+    if (!messageToReport || isSubmittingReport) return;
+    setIsSubmittingReport(true);
+    setReportError(null);
+    const res = await reportChatMessage({
+      scope: 'group',
+      containerId: group.id,
+      messageId: messageToReport.id,
+      reason,
+      details,
+    });
+    setIsSubmittingReport(false);
+    if (res.error) {
+      setReportError(res.error);
+      return;
+    }
+    setMessageToReport(null);
+    setReportNotice('Report sent. Thanks for keeping Tchat calm.');
+    window.setTimeout(() => setReportNotice(null), 3200);
+  };
+
   // Circle button tap vs long-press
   const handleCirclePointerDown = () => {
     didLongPressCircleRef.current = false;
@@ -618,6 +646,12 @@ export function ActiveGroupView({
         </button>
       )}
 
+      {reportNotice && (
+        <div className="shrink-0 px-4 py-2 bg-[#007AFF]/[0.08] border-b border-[#007AFF]/15 text-[#007AFF] text-[12.5px] font-medium text-center">
+          {reportNotice}
+        </div>
+      )}
+
       {reactionNotice && (
         <div className="shrink-0 px-4 py-2 bg-red-50 border-b border-red-200/70 flex items-center gap-2 text-[12.5px] text-red-700">
           <AlertCircle className="w-4 h-4 text-[#FF3B30] shrink-0" />
@@ -728,6 +762,10 @@ export function ActiveGroupView({
                     setDeleteError(null);
                     setMessageToDelete(target);
                   }}
+                  onRequestReport={(target) => {
+                    setReportError(null);
+                    setMessageToReport(target);
+                  }}
                 />
               </React.Fragment>
             );
@@ -818,6 +856,19 @@ export function ActiveGroupView({
           if (!isDeletingMessage) {
             setMessageToDelete(null);
             setDeleteError(null);
+          }
+        }}
+      />
+
+      <FeedReportSheet
+        isOpen={Boolean(messageToReport)}
+        isSubmitting={isSubmittingReport}
+        error={reportError}
+        onSubmit={handleSubmitReport}
+        onClose={() => {
+          if (!isSubmittingReport) {
+            setMessageToReport(null);
+            setReportError(null);
           }
         }}
       />

@@ -85,6 +85,7 @@ export const FeedDeleteSheet: React.FC<FeedDeleteSheetProps> = ({
 interface FeedReportSheetProps {
   isOpen: boolean;
   isSubmitting?: boolean;
+  error?: string | null;
   onSubmit: (reason: FeedReportReason, details: string) => void;
   onClose: () => void;
 }
@@ -92,6 +93,7 @@ interface FeedReportSheetProps {
 export const FeedReportSheet: React.FC<FeedReportSheetProps> = ({
   isOpen,
   isSubmitting = false,
+  error = null,
   onSubmit,
   onClose,
 }) => {
@@ -166,6 +168,12 @@ export const FeedReportSheet: React.FC<FeedReportSheetProps> = ({
           placeholder="Optional note..."
           className="w-full rounded-2xl bg-white border border-black/[0.08] px-3.5 py-2.5 text-[14px] text-neutral-900 placeholder:text-neutral-400 focus:outline-none focus:border-[#007AFF]/50 focus:shadow-[0_0_0_2px_rgba(0,122,255,0.14)] resize-none transition-shadow"
         />
+
+        {error && (
+          <p className="text-[12.5px] text-[#FF3B30] text-center bg-red-50 rounded-xl px-3 py-2">
+            {error}
+          </p>
+        )}
 
         <button
           type="button"

@@ -11,6 +11,7 @@ import {
   Copy,
   BellOff,
   Trash2,
+  Flag,
 } from 'lucide-react';
 import { TchatMessage, TchatParticipantProfile } from '../../domains/conversations/types';
 import { TchatMediaAsset } from '../../domains/media/types';
@@ -37,6 +38,7 @@ interface MessageListProps {
   reactionsByMessage?: ReactionsByMessageId;
   onToggleReaction?: (messageId: string, emoji: string) => void;
   onRequestDeleteMessage?: (msg: TchatMessage) => void;
+  onRequestReportMessage?: (msg: TchatMessage) => void;
 }
 
 const FIVE_MINUTES_MS = 5 * 60 * 1000;
@@ -88,6 +90,7 @@ export const MessageList: React.FC<MessageListProps> = ({
   reactionsByMessage = {},
   onToggleReaction,
   onRequestDeleteMessage,
+  onRequestReportMessage,
 }) => {
   const scrollEndRef = useRef<HTMLDivElement>(null);
   const containerRef = useRef<HTMLDivElement>(null);
@@ -581,6 +584,24 @@ export const MessageList: React.FC<MessageListProps> = ({
                     <span>Copy</span>
                   </button>
                 )}
+
+                {onRequestReportMessage &&
+                  contextMenu.message.sender_id !== currentUserId &&
+                  !contextMenu.message.id.startsWith('temp-') && (
+                    <button
+                      type="button"
+                      role="menuitem"
+                      onClick={() => {
+                        const target = contextMenu.message;
+                        setContextMenu(null);
+                        onRequestReportMessage(target);
+                      }}
+                      className="w-full px-3.5 py-2.5 text-[14px] text-[#FF3B30] hover:bg-red-50 flex items-center gap-2.5 cursor-pointer"
+                    >
+                      <Flag className="w-4 h-4" />
+                      <span>Report</span>
+                    </button>
+                  )}
 
                 {onRequestDeleteMessage &&
                   contextMenu.message.sender_id === currentUserId &&
