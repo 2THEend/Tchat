@@ -44,6 +44,8 @@ import {
 import { setPresenceSharingEnabled } from '../../domains/presence/presenceService';
 import { LegalModal } from '../auth/LegalModal';
 import { ChangePasswordSheet } from './ChangePasswordSheet';
+import { FocusModeSheet } from './FocusModeSheet';
+import { formatFocusUntilLabel, useFocusMode } from '../../domains/focus/focusService';
 import { PWAInstallButton } from '../pwa/PWAInstallButton';
 import { usePWAInstall } from '../pwa/usePWAInstall';
 import { getFeedInitials } from '../../domains/feed/validation';
@@ -108,7 +110,9 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
 }) => {
   const [showConfirmSignOut, setShowConfirmSignOut] = useState(false);
   const [showChangePassword, setShowChangePassword] = useState(false);
+  const [showFocusMode, setShowFocusMode] = useState(false);
   const [legalDoc, setLegalDoc] = useState<LegalDocumentType | null>(null);
+  const { focus } = useFocusMode();
   const [isSavingPrivacy, setIsSavingPrivacy] = useState(false);
   const [privacyError, setPrivacyError] = useState<string | null>(null);
   const [sharePresence, setSharePresence] = useState<boolean>(() => isPresenceSharingEnabled());
@@ -462,6 +466,44 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
             Notifications
           </h2>
           <div className="rounded-[22px] ios-tile overflow-hidden divide-y divide-black/[0.06]">
+            {/* Focus Mode */}
+            <button
+              id="btn-settings-focus-mode"
+              type="button"
+              onClick={() => setShowFocusMode(true)}
+              className="w-full px-4 py-3.5 flex items-center justify-between gap-3 text-left hover:bg-black/[0.015] transition-colors cursor-pointer"
+            >
+              <div className="flex items-center gap-3 min-w-0">
+                <div
+                  className={`w-8 h-8 rounded-[9px] flex items-center justify-center shrink-0 ${
+                    focus.enabled
+                      ? 'bg-indigo-500/15 text-indigo-500'
+                      : 'bg-neutral-100 text-neutral-600'
+                  }`}
+                >
+                  <Moon className="w-4 h-4 stroke-[2]" />
+                </div>
+                <div className="min-w-0">
+                  <div className="text-[15.5px] font-medium text-neutral-900 leading-snug">
+                    Focus Mode
+                  </div>
+                  <div className="text-[12.5px] text-neutral-500 leading-snug">
+                    Quiet alerts except selected friends
+                  </div>
+                </div>
+              </div>
+              <div className="flex items-center gap-1.5 shrink-0">
+                <span
+                  className={`text-[13px] font-medium tabular-nums ${
+                    focus.enabled ? 'text-indigo-500' : 'text-neutral-400'
+                  }`}
+                >
+                  {focus.enabled ? formatFocusUntilLabel(focus.untilTimestamp) : 'Off'}
+                </span>
+                <ChevronRight className="w-4 h-4 text-neutral-400" />
+              </div>
+            </button>
+
             {/* Browser Permission Row */}
             <div className="px-4 py-3 flex items-center justify-between gap-3">
               <div className="flex items-center gap-3 min-w-0">
@@ -734,6 +776,13 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
       <ChangePasswordSheet
         isOpen={showChangePassword}
         onClose={() => setShowChangePassword(false)}
+      />
+
+      {/* Focus Mode Sheet */}
+      <FocusModeSheet
+        isOpen={showFocusMode}
+        currentUserId={user.id}
+        onClose={() => setShowFocusMode(false)}
       />
 
       {/* Legal Modal (Terms of Service / Privacy Policy) */}

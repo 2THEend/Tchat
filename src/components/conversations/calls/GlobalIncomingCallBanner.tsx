@@ -11,6 +11,7 @@ import {
   areCallHapticsEnabled,
   triggerBrowserAlert,
 } from '../../../domains/settings/preferencesService';
+import { shouldQuietCallForUser } from '../../../domains/focus/focusService';
 
 interface GlobalIncomingCallBannerProps {
   call: TchatIncomingCall;
@@ -49,8 +50,9 @@ export const GlobalIncomingCallBanner: React.FC<GlobalIncomingCallBannerProps> =
 
   useEffect(() => {
     if (call.status !== 'pending' || !isPendingIncomingCallForUser(call, currentUserId)) return;
+    if (shouldQuietCallForUser(call.initiator_id)) return;
     const name = call.caller_profile?.display_name || call.caller_profile?.username || 'Connection';
-    triggerBrowserAlert('Incoming call', `${name} is calling on Tchat`, `call-${call.id}`);
+    triggerBrowserAlert('Incoming call', `${name} is calling on Tchat`, `call-${call.id}`, call.initiator_id);
     if (areCallHapticsEnabled() && typeof navigator !== 'undefined' && typeof navigator.vibrate === 'function') {
       try {
         navigator.vibrate([120, 80, 120]);
@@ -58,7 +60,7 @@ export const GlobalIncomingCallBanner: React.FC<GlobalIncomingCallBannerProps> =
         // Ignore on unsupported devices
       }
     }
-  }, [call.id, call.status, call.caller_profile, currentUserId]);
+  }, [call.id, call.status, call.initiator_id, call.caller_profile, currentUserId]);
 
   if (!isPendingIncomingCallForUser(call, currentUserId) || remainingSeconds <= 0) {
     return null;

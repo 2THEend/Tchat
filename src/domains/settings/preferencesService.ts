@@ -3,6 +3,8 @@
  * Stored strictly on-device in localStorage so changes apply immediately.
  */
 
+import { shouldQuietAlertForUser } from '../focus/focusService';
+
 const SHARE_PRESENCE_KEY = 'tchat_share_presence';
 const MESSAGE_ALERTS_KEY = 'tchat_message_alerts';
 const CALL_HAPTICS_KEY = 'tchat_call_haptics';
@@ -73,9 +75,15 @@ export async function requestBrowserNotificationPermission(): Promise<BrowserNot
   }
 }
 
-export function triggerBrowserAlert(title: string, body: string, tag?: string): void {
+export function triggerBrowserAlert(
+  title: string,
+  body: string,
+  tag?: string,
+  senderUserId?: string | null
+): void {
   if (typeof window === 'undefined' || typeof document === 'undefined') return;
   if (!areMessageAlertsEnabled()) return;
+  if (shouldQuietAlertForUser(senderUserId)) return;
   if (!document.hidden) return;
   if (!('Notification' in window) || Notification.permission !== 'granted') return;
   try {

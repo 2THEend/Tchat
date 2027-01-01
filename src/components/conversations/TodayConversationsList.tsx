@@ -20,6 +20,7 @@ import { TchatStreak } from '../../domains/streaks/types';
 import { getFeedInitials } from '../../domains/feed/validation';
 import { formatConversationPreview } from '../../domains/groups/replyFormat';
 import { StreakMark } from '../streaks/StreakMark';
+import { useFocusMode, shouldHideUnreadBadgeForUser } from '../../domains/focus/focusService';
 
 interface TodayConversationsListProps {
   conversations: TchatConversation[];
@@ -66,6 +67,7 @@ export const TodayConversationsList: React.FC<TodayConversationsListProps> = ({
   onOpenHistoryModal,
   onOpenArchiveModal,
 }) => {
+  const { focus } = useFocusMode();
   const [isArchivingId, setIsArchivingId] = useState<string | null>(null);
   const [streaksMap, setStreaksMap] = useState<Record<string, TchatStreak | null>>({});
   const fetchedStreakIdsRef = useRef<Set<string>>(new Set());
@@ -559,16 +561,18 @@ export const TodayConversationsList: React.FC<TodayConversationsListProps> = ({
                       >
                         {formatConversationPreview(conv.last_message_preview, 'No messages yet')}
                       </p>
-                      {unread > 0 ? (
-                        <span className="min-w-[20px] h-[20px] px-1.5 rounded-full bg-[#007AFF] text-white text-[11px] font-semibold flex items-center justify-center shrink-0 tabular-nums">
-                          {unread}
-                        </span>
-                      ) : isManualUnread ? (
-                        <span
-                          aria-label="Marked unread"
-                          className="w-2.5 h-2.5 rounded-full bg-[#007AFF] shrink-0"
-                        />
-                      ) : null}
+                      {!((focus.enabled && focus.muteBadges) && shouldHideUnreadBadgeForUser(partner?.id)) && (
+                        unread > 0 ? (
+                          <span className="min-w-[20px] h-[20px] px-1.5 rounded-full bg-[#007AFF] text-white text-[11px] font-semibold flex items-center justify-center shrink-0 tabular-nums">
+                            {unread}
+                          </span>
+                        ) : isManualUnread ? (
+                          <span
+                            aria-label="Marked unread"
+                            className="w-2.5 h-2.5 rounded-full bg-[#007AFF] shrink-0"
+                          />
+                        ) : null
+                      )}
                     </div>
                   </div>
                 </button>
