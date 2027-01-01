@@ -23,6 +23,10 @@ import {
   SIGNAL_TTL_MS,
   SIGNAL_NUDGE_COOLDOWN_MS,
 } from './types';
+import {
+  isPresenceSharingEnabled,
+  savePresenceSharingEnabled,
+} from '../settings/preferencesService';
 
 let presenceChannel: RealtimeChannel | null = null;
 let currentTrackingUser: TchatPresenceUser | null = null;
@@ -249,14 +253,16 @@ export function startTrackingPresence(user: {
       })
       .subscribe(async (status) => {
         if (status === 'SUBSCRIBED' && currentTrackingUser && presenceChannel) {
-          try {
-            await presenceChannel.track(currentTrackingUser);
-          } catch (err) {
-            console.error('Failed to track user presence:', err);
+          if (isPresenceSharingEnabled()) {
+            try {
+              await presenceChannel.track(currentTrackingUser);
+            } catch (err) {
+              console.error('Failed to track user presence:', err);
+            }
           }
         }
       });
-  } else if (presenceChannel.state === 'joined') {
+  } else if (presenceChannel.state === 'joined' && isPresenceSharingEnabled()) {
     presenceChannel.track(currentTrackingUser).catch(() => {});
   }
 
@@ -290,6 +296,26 @@ export function stopTrackingPresence(userId: string) {
     }
     activeUsersCache = [];
     notifySubscribers([]);
+  }
+}
+
+/**
+ * Toggles broadcasting the current user's online presence status live.
+ */
+export async function setPresenceSharingEnabled(enabled: boolean): Promise<void> {
+  savePresenceSharingEnabled(enabled);
+  if (!presenceChannel || presenceChannel.state !== 'joined') return;
+  try {
+    if (enabled && currentTrackingUser) {
+      await presenceChannel.track({
+        ...currentTrackingUser,
+        onlineAt: new Date().toISOString(),
+      });
+    } else if (!enabled) {
+      await presenceChannel.untrack();
+    }
+  } catch {
+    // Best-effort live sync; preference is already persisted
   }
 }
 

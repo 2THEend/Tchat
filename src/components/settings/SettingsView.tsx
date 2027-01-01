@@ -14,15 +14,36 @@ import {
   Moon,
   Monitor,
   Check,
+  Radio,
+  Bell,
+  Vibrate,
+  KeyRound,
+  FileText,
+  Shield,
+  Info,
 } from 'lucide-react';
 import { User } from '@supabase/supabase-js';
 import { TchatProfile } from '../../domains/identity/types';
+import { LegalDocumentType } from '../../domains/auth/types';
 import { updateOwnPrivacySettings } from '../../domains/identity/identityService';
 import {
   CHAT_TINT_OPTIONS,
   ThemeMode,
   useThemePreferences,
 } from '../../domains/theme/themeService';
+import {
+  BrowserNotificationState,
+  areCallHapticsEnabled,
+  areMessageAlertsEnabled,
+  getBrowserNotificationPermission,
+  isPresenceSharingEnabled,
+  requestBrowserNotificationPermission,
+  saveCallHapticsEnabled,
+  saveMessageAlertsEnabled,
+} from '../../domains/settings/preferencesService';
+import { setPresenceSharingEnabled } from '../../domains/presence/presenceService';
+import { LegalModal } from '../auth/LegalModal';
+import { ChangePasswordSheet } from './ChangePasswordSheet';
 import { PWAInstallButton } from '../pwa/PWAInstallButton';
 import { usePWAInstall } from '../pwa/usePWAInstall';
 import { getFeedInitials } from '../../domains/feed/validation';
@@ -86,10 +107,41 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
   onProfileUpdated,
 }) => {
   const [showConfirmSignOut, setShowConfirmSignOut] = useState(false);
+  const [showChangePassword, setShowChangePassword] = useState(false);
+  const [legalDoc, setLegalDoc] = useState<LegalDocumentType | null>(null);
   const [isSavingPrivacy, setIsSavingPrivacy] = useState(false);
   const [privacyError, setPrivacyError] = useState<string | null>(null);
+  const [sharePresence, setSharePresence] = useState<boolean>(() => isPresenceSharingEnabled());
+  const [messageAlerts, setMessageAlerts] = useState<boolean>(() => areMessageAlertsEnabled());
+  const [callHaptics, setCallHaptics] = useState<boolean>(() => areCallHapticsEnabled());
+  const [notifPermission, setNotifPermission] = useState<BrowserNotificationState>(() =>
+    getBrowserNotificationPermission()
+  );
   const { isInstalled } = usePWAInstall();
   const { themeMode, chatTint, effectiveTheme, setThemeMode, setChatTint } = useThemePreferences();
+
+  const handleToggleSharePresence = () => {
+    const next = !sharePresence;
+    setSharePresence(next);
+    setPresenceSharingEnabled(next);
+  };
+
+  const handleToggleMessageAlerts = () => {
+    const next = !messageAlerts;
+    setMessageAlerts(next);
+    saveMessageAlertsEnabled(next);
+  };
+
+  const handleToggleCallHaptics = () => {
+    const next = !callHaptics;
+    setCallHaptics(next);
+    saveCallHapticsEnabled(next);
+  };
+
+  const handleEnableBrowserNotifications = async () => {
+    const result = await requestBrowserNotificationPermission();
+    setNotifPermission(result);
+  };
 
   const hasPrivacyColumns =
     typeof profile.is_searchable === 'boolean' &&
@@ -343,6 +395,29 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
               />
             </div>
 
+            {/* Share Online Status (Presence) */}
+            <div className="px-4 py-3 flex items-center justify-between gap-3">
+              <div className="flex items-center gap-3 min-w-0">
+                <div className="w-8 h-8 rounded-[9px] bg-neutral-100 flex items-center justify-center text-neutral-600 shrink-0">
+                  <Radio className="w-4 h-4 stroke-[2]" />
+                </div>
+                <div className="min-w-0">
+                  <div className="text-[15.5px] font-medium text-neutral-900 leading-snug">
+                    Share online status
+                  </div>
+                  <div className="text-[12.5px] text-neutral-500 leading-snug">
+                    Show connections when you&apos;re active
+                  </div>
+                </div>
+              </div>
+              <IOSToggle
+                id="toggle-share-presence"
+                checked={sharePresence}
+                label="Share online status"
+                onChange={handleToggleSharePresence}
+              />
+            </div>
+
             {/* Blocked Users */}
             <button
               id="btn-settings-blocked"
@@ -381,6 +456,101 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
           )}
         </section>
 
+        {/* Notifications Section */}
+        <section className="space-y-1.5">
+          <h2 className="px-2 text-[12px] font-medium uppercase tracking-[0.04em] text-neutral-500">
+            Notifications
+          </h2>
+          <div className="rounded-[22px] ios-tile overflow-hidden divide-y divide-black/[0.06]">
+            {/* Browser Permission Row */}
+            <div className="px-4 py-3 flex items-center justify-between gap-3">
+              <div className="flex items-center gap-3 min-w-0">
+                <div className="w-8 h-8 rounded-[9px] bg-neutral-100 flex items-center justify-center text-neutral-600 shrink-0">
+                  <Bell className="w-4 h-4 stroke-[2]" />
+                </div>
+                <div className="min-w-0">
+                  <div className="text-[15.5px] font-medium text-neutral-900 leading-snug">
+                    Device alerts
+                  </div>
+                  <div className="text-[12.5px] text-neutral-500 leading-snug">
+                    {notifPermission === 'granted'
+                      ? 'Allowed by browser'
+                      : notifPermission === 'denied'
+                      ? 'Blocked in browser settings'
+                      : notifPermission === 'unsupported'
+                      ? 'Not supported on this browser'
+                      : 'Allow alerts when tab is hidden'}
+                  </div>
+                </div>
+              </div>
+              {notifPermission === 'default' ? (
+                <button
+                  id="btn-enable-browser-notifications"
+                  type="button"
+                  onClick={handleEnableBrowserNotifications}
+                  className="h-8 px-3.5 rounded-full bg-[#007AFF] hover:bg-[#006DE6] text-white text-[13px] font-semibold cursor-pointer shrink-0 transition-colors"
+                >
+                  Allow
+                </button>
+              ) : (
+                <span className="text-[13px] font-medium text-neutral-400 shrink-0">
+                  {notifPermission === 'granted'
+                    ? 'On'
+                    : notifPermission === 'denied'
+                    ? 'Blocked'
+                    : 'N/A'}
+                </span>
+              )}
+            </div>
+
+            {/* Message Alerts */}
+            <div className="px-4 py-3 flex items-center justify-between gap-3">
+              <div className="flex items-center gap-3 min-w-0">
+                <div className="w-8 h-8 rounded-[9px] bg-neutral-100 flex items-center justify-center text-neutral-600 shrink-0">
+                  <Bell className="w-4 h-4 stroke-[2]" />
+                </div>
+                <div className="min-w-0">
+                  <div className="text-[15.5px] font-medium text-neutral-900 leading-snug">
+                    Message alerts
+                  </div>
+                  <div className="text-[12.5px] text-neutral-500 leading-snug">
+                    Notify for incoming DMs and invites
+                  </div>
+                </div>
+              </div>
+              <IOSToggle
+                id="toggle-message-alerts"
+                checked={messageAlerts}
+                label="Message alerts"
+                onChange={handleToggleMessageAlerts}
+              />
+            </div>
+
+            {/* Call Haptics */}
+            <div className="px-4 py-3 flex items-center justify-between gap-3">
+              <div className="flex items-center gap-3 min-w-0">
+                <div className="w-8 h-8 rounded-[9px] bg-neutral-100 flex items-center justify-center text-neutral-600 shrink-0">
+                  <Vibrate className="w-4 h-4 stroke-[2]" />
+                </div>
+                <div className="min-w-0">
+                  <div className="text-[15.5px] font-medium text-neutral-900 leading-snug">
+                    Call vibration
+                  </div>
+                  <div className="text-[12.5px] text-neutral-500 leading-snug">
+                    Vibrate gently for incoming calls
+                  </div>
+                </div>
+              </div>
+              <IOSToggle
+                id="toggle-call-haptics"
+                checked={callHaptics}
+                label="Call vibration"
+                onChange={handleToggleCallHaptics}
+              />
+            </div>
+          </div>
+        </section>
+
         {/* Account Section */}
         <section className="space-y-1.5">
           <h2 className="px-2 text-[12px] font-medium uppercase tracking-[0.04em] text-neutral-500">
@@ -400,6 +570,23 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                 {user.email || 'Not linked'}
               </span>
             </div>
+
+            <button
+              id="btn-settings-change-password"
+              type="button"
+              onClick={() => setShowChangePassword(true)}
+              className="w-full px-4 py-3.5 flex items-center justify-between gap-3 text-left hover:bg-black/[0.015] transition-colors cursor-pointer"
+            >
+              <div className="flex items-center gap-3 min-w-0">
+                <div className="w-8 h-8 rounded-[9px] bg-neutral-100 flex items-center justify-center text-neutral-600 shrink-0">
+                  <KeyRound className="w-4 h-4 stroke-[2]" />
+                </div>
+                <span className="text-[15.5px] font-medium text-neutral-900">
+                  Change password
+                </span>
+              </div>
+              <ChevronRight className="w-4 h-4 text-neutral-400 shrink-0" />
+            </button>
 
             {!isInstalled && (
               <div className="px-4 py-3.5 flex items-center justify-between gap-3">
@@ -421,6 +608,62 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                 </div>
               </div>
             )}
+          </div>
+        </section>
+
+        {/* About Section */}
+        <section className="space-y-1.5">
+          <h2 className="px-2 text-[12px] font-medium uppercase tracking-[0.04em] text-neutral-500">
+            About
+          </h2>
+          <div className="rounded-[22px] ios-tile overflow-hidden divide-y divide-black/[0.06]">
+            <button
+              id="btn-settings-terms"
+              type="button"
+              onClick={() => setLegalDoc('terms')}
+              className="w-full px-4 py-3.5 flex items-center justify-between gap-3 text-left hover:bg-black/[0.015] transition-colors cursor-pointer"
+            >
+              <div className="flex items-center gap-3 min-w-0">
+                <div className="w-8 h-8 rounded-[9px] bg-neutral-100 flex items-center justify-center text-neutral-600 shrink-0">
+                  <FileText className="w-4 h-4 stroke-[2]" />
+                </div>
+                <span className="text-[15.5px] font-medium text-neutral-900">
+                  Terms of Service
+                </span>
+              </div>
+              <ChevronRight className="w-4 h-4 text-neutral-400 shrink-0" />
+            </button>
+
+            <button
+              id="btn-settings-privacy-policy"
+              type="button"
+              onClick={() => setLegalDoc('privacy')}
+              className="w-full px-4 py-3.5 flex items-center justify-between gap-3 text-left hover:bg-black/[0.015] transition-colors cursor-pointer"
+            >
+              <div className="flex items-center gap-3 min-w-0">
+                <div className="w-8 h-8 rounded-[9px] bg-neutral-100 flex items-center justify-center text-neutral-600 shrink-0">
+                  <Shield className="w-4 h-4 stroke-[2]" />
+                </div>
+                <span className="text-[15.5px] font-medium text-neutral-900">
+                  Privacy Policy
+                </span>
+              </div>
+              <ChevronRight className="w-4 h-4 text-neutral-400 shrink-0" />
+            </button>
+
+            <div className="px-4 py-3.5 flex items-center justify-between gap-3">
+              <div className="flex items-center gap-3 shrink-0">
+                <div className="w-8 h-8 rounded-[9px] bg-neutral-100 flex items-center justify-center text-neutral-600">
+                  <Info className="w-4 h-4 stroke-[2]" />
+                </div>
+                <span className="text-[15.5px] font-medium text-neutral-900">
+                  Tchat
+                </span>
+              </div>
+              <span className="text-[14px] text-neutral-400 tabular-nums">
+                Version 1.0
+              </span>
+            </div>
           </div>
         </section>
 
@@ -486,6 +729,20 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
 
         return typeof document !== 'undefined' ? createPortal(sheet, document.body) : sheet;
       })()}
+
+      {/* Change Password Sheet */}
+      <ChangePasswordSheet
+        isOpen={showChangePassword}
+        onClose={() => setShowChangePassword(false)}
+      />
+
+      {/* Legal Modal (Terms of Service / Privacy Policy) */}
+      {legalDoc && (
+        <LegalModal
+          type={legalDoc}
+          onClose={() => setLegalDoc(null)}
+        />
+      )}
     </div>
   );
 };

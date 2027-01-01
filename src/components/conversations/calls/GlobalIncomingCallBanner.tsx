@@ -7,6 +7,10 @@ import {
   isPendingIncomingCallForUser,
 } from '../../../domains/calls/validation';
 import { respondToCall } from '../../../domains/calls/callsService';
+import {
+  areCallHapticsEnabled,
+  triggerBrowserAlert,
+} from '../../../domains/settings/preferencesService';
 
 interface GlobalIncomingCallBannerProps {
   call: TchatIncomingCall;
@@ -42,6 +46,19 @@ export const GlobalIncomingCallBanner: React.FC<GlobalIncomingCallBannerProps> =
 
     return () => clearInterval(interval);
   }, [call.id, call.request_expires_at, call.status, onDismiss]);
+
+  useEffect(() => {
+    if (call.status !== 'pending' || !isPendingIncomingCallForUser(call, currentUserId)) return;
+    const name = call.caller_profile?.display_name || call.caller_profile?.username || 'Connection';
+    triggerBrowserAlert('Incoming call', `${name} is calling on Tchat`, `call-${call.id}`);
+    if (areCallHapticsEnabled() && typeof navigator !== 'undefined' && typeof navigator.vibrate === 'function') {
+      try {
+        navigator.vibrate([120, 80, 120]);
+      } catch {
+        // Ignore on unsupported devices
+      }
+    }
+  }, [call.id, call.status, call.caller_profile, currentUserId]);
 
   if (!isPendingIncomingCallForUser(call, currentUserId) || remainingSeconds <= 0) {
     return null;
