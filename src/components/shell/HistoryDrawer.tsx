@@ -10,6 +10,8 @@ import {
   Users,
   UserPlus,
   Layers,
+  Mail,
+  MailOpen,
   RotateCcw,
   X,
 } from 'lucide-react';
@@ -17,7 +19,14 @@ import { TchatConversation } from '../../domains/conversations/types';
 import {
   archiveConversation,
   unarchiveConversation,
+  markConversationRead,
 } from '../../domains/conversations/conversationsService';
+import {
+  getManualUnreadIds,
+  setConversationManualUnread,
+  clearConversationManualUnread,
+  subscribeManualUnread,
+} from '../../domains/conversations/unreadMarks';
 import { getFeedInitials } from '../../domains/feed/validation';
 import { formatConversationPreview } from '../../domains/groups/replyFormat';
 
@@ -82,7 +91,11 @@ export const HistoryDrawer: React.FC<HistoryDrawerProps> = ({
 
   // Swipe-left to reveal Archive/Unarchive + long-press context menu
   const [swipedId, setSwipedId] = useState<string | null>(null);
+  const [swipedSide, setSwipedSide] = useState<'left' | 'right' | null>(null);
   const [swipeOffset, setSwipeOffset] = useState<Record<string, number>>({});
+  const [manualUnreadIds, setManualUnreadIds] = useState<Set<string>>(() =>
+    getManualUnreadIds(currentUserId)
+  );
   const rowTouchRef = useRef<{
     id: string;
     startX: number;
@@ -109,6 +122,13 @@ export const HistoryDrawer: React.FC<HistoryDrawerProps> = ({
   const newBtnRef = useRef<HTMLButtonElement>(null);
 
   useEffect(() => {
+    setManualUnreadIds(getManualUnreadIds(currentUserId));
+    return subscribeManualUnread(() => {
+      setManualUnreadIds(getManualUnreadIds(currentUserId));
+    });
+  }, [currentUserId]);
+
+  useEffect(() => {
     return () => {
       if (undoTimerRef.current !== null) {
         window.clearTimeout(undoTimerRef.current);
@@ -122,6 +142,7 @@ export const HistoryDrawer: React.FC<HistoryDrawerProps> = ({
       setIsSearchOpen(initialSearchFocused);
       setIsNewMenuOpen(false);
       setSwipedId(null);
+      setSwipedSide(null);
       setSwipeOffset({});
       setContextMenu(null);
       if (!initialSearchFocused) {
@@ -238,15 +259,38 @@ export const HistoryDrawer: React.FC<HistoryDrawerProps> = ({
     }
   };
 
+  const resetRowSwipe = (convId: string) => {
+    if (swipedId === convId) {
+      setSwipedId(null);
+      setSwipedSide(null);
+    }
+    setSwipeOffset((prev) => {
+      if (!(convId in prev)) return prev;
+      const next = { ...prev };
+      delete next[convId];
+      return next;
+    });
+  };
+
+  const handleToggleUnread = async (conversation: TchatConversation) => {
+    resetRowSwipe(conversation.id);
+    setContextMenu(null);
+    const hasRealUnread = Number(conversation.unread_count || 0) > 0;
+    const isMarked = manualUnreadIds.has(conversation.id);
+    if (hasRealUnread || isMarked) {
+      clearConversationManualUnread(currentUserId, conversation.id);
+      if (hasRealUnread && currentUserId) {
+        await markConversationRead(conversation.id, currentUserId);
+      }
+    } else {
+      setConversationManualUnread(currentUserId, conversation.id, true);
+    }
+  };
+
   const handleToggleArchive = async (conversation: TchatConversation) => {
     const name = conversation.other_participant?.display_name || conversation.other_participant?.username || 'chat';
     const wasArchived = Boolean(conversation.is_archived);
-    setSwipedId(null);
-    setSwipeOffset((prev) => {
-      const next = { ...prev };
-      delete next[conversation.id];
-      return next;
-    });
+    resetRowSwipe(conversation.id);
     setContextMenu(null);
     setProcessingId(conversation.id);
     try {
@@ -378,9 +422,13 @@ export const HistoryDrawer: React.FC<HistoryDrawerProps> = ({
                 const initials = getFeedInitials(partner?.display_name, partner?.username);
                 const dateText = formatDrawerDate(conv.last_activity_at);
                 const unread = Number(conv.unread_count || 0);
+                const isManualUnread = manualUnreadIds.has(conv.id);
+                const isUnread = unread > 0 || isManualUnread;
                 const isBusy = processingId === conv.id;
                 const isArchived = Boolean(conv.is_archived);
-                const currentOffset = swipeOffset[conv.id] ?? (swipedId === conv.id ? -84 : 0);
+                const restingOffset =
+                  swipedId === conv.id ? (swipedSide === 'right' ? 84 : -84) : 0;
+                const currentOffset = swipeOffset[conv.id] ?? restingOffset;
 
                 return (
                   <div
@@ -388,6 +436,32 @@ export const HistoryDrawer: React.FC<HistoryDrawerProps> = ({
                     id={`drawer-conv-row-${conv.id}`}
                     className="relative overflow-hidden bg-white touch-pan-y select-none"
                   >
+                    {/* Swipe-right Unread / Read action behind row */}
+                    <div className="absolute inset-y-0 left-0 w-[84px] flex items-center justify-center bg-[#007AFF]">
+                      <button
+                        id={`btn-drawer-toggle-unread-${conv.id}`}
+                        type="button"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          handleToggleUnread(conv);
+                        }}
+                        aria-label={isUnread ? `Mark ${name} as read` : `Mark ${name} as unread`}
+                        className="w-full h-full flex flex-col items-center justify-center gap-0.5 text-white text-[11px] font-semibold cursor-pointer"
+                      >
+                        {isUnread ? (
+                          <>
+                            <MailOpen className="w-4 h-4" />
+                            <span>Read</span>
+                          </>
+                        ) : (
+                          <>
+                            <Mail className="w-4 h-4" />
+                            <span>Unread</span>
+                          </>
+                        )}
+                      </button>
+                    </div>
+
                     {/* Swipe-left Archive / Unarchive action behind row */}
                     <div
                       className={`absolute inset-y-0 right-0 w-[84px] flex items-center justify-center ${
@@ -430,7 +504,7 @@ export const HistoryDrawer: React.FC<HistoryDrawerProps> = ({
                           id: conv.id,
                           startX: t.clientX,
                           startY: t.clientY,
-                          baseOffset: swipedId === conv.id ? -84 : 0,
+                          baseOffset: restingOffset,
                         };
                         longPressRef.current = window.setTimeout(() => {
                           didLongPressRef.current = true;
@@ -446,7 +520,7 @@ export const HistoryDrawer: React.FC<HistoryDrawerProps> = ({
                         const dy = Math.abs(t.clientY - st.startY);
                         if (Math.abs(dx) > 10 || dy > 10) clearLongPress();
                         if (dy < 28) {
-                          const next = Math.max(-92, Math.min(0, st.baseOffset + dx));
+                          const next = Math.max(-92, Math.min(92, st.baseOffset + dx));
                           setSwipeOffset((prev) => ({ ...prev, [conv.id]: next }));
                         }
                       }}
@@ -458,14 +532,14 @@ export const HistoryDrawer: React.FC<HistoryDrawerProps> = ({
                         if (finalOffset !== undefined) {
                           if (finalOffset <= -44) {
                             setSwipedId(conv.id);
+                            setSwipedSide('left');
                             setSwipeOffset((prev) => ({ ...prev, [conv.id]: -84 }));
+                          } else if (finalOffset >= 44) {
+                            setSwipedId(conv.id);
+                            setSwipedSide('right');
+                            setSwipeOffset((prev) => ({ ...prev, [conv.id]: 84 }));
                           } else {
-                            if (swipedId === conv.id) setSwipedId(null);
-                            setSwipeOffset((prev) => {
-                              const next = { ...prev };
-                              delete next[conv.id];
-                              return next;
-                            });
+                            resetRowSwipe(conv.id);
                           }
                         }
                       }}
@@ -479,14 +553,10 @@ export const HistoryDrawer: React.FC<HistoryDrawerProps> = ({
                           return;
                         }
                         if (swipedId === conv.id) {
-                          setSwipedId(null);
-                          setSwipeOffset((prev) => {
-                            const next = { ...prev };
-                            delete next[conv.id];
-                            return next;
-                          });
+                          resetRowSwipe(conv.id);
                           return;
                         }
+                        clearConversationManualUnread(currentUserId, conv.id);
                         onClose();
                         onSelectConversation(conv);
                       }}
@@ -525,16 +595,21 @@ export const HistoryDrawer: React.FC<HistoryDrawerProps> = ({
                         <div className="flex items-center justify-between gap-2 mt-0.5">
                           <p
                             className={`text-[13px] truncate ${
-                              unread > 0 ? 'text-neutral-900 font-medium' : 'text-neutral-500'
+                              isUnread ? 'text-neutral-900 font-medium' : 'text-neutral-500'
                             }`}
                           >
                             {formatConversationPreview(conv.last_message_preview, 'No messages yet')}
                           </p>
-                          {unread > 0 && (
+                          {unread > 0 ? (
                             <span className="text-[11px] font-semibold text-white bg-[#007AFF] rounded-full min-w-[19px] h-[19px] px-1.5 flex items-center justify-center tabular-nums shrink-0">
                               {unread}
                             </span>
-                          )}
+                          ) : isManualUnread ? (
+                            <span
+                              aria-label="Marked unread"
+                              className="w-2.5 h-2.5 rounded-full bg-[#007AFF] shrink-0"
+                            />
+                          ) : null}
                         </div>
                       </div>
                     </button>
@@ -730,6 +805,7 @@ export const HistoryDrawer: React.FC<HistoryDrawerProps> = ({
                 onClick={() => {
                   const target = contextMenu.conv;
                   setContextMenu(null);
+                  clearConversationManualUnread(currentUserId, target.id);
                   onClose();
                   onSelectConversation(target);
                 }}
@@ -737,6 +813,24 @@ export const HistoryDrawer: React.FC<HistoryDrawerProps> = ({
               >
                 <MessageSquare className="w-4 h-4 text-[#007AFF]" />
                 <span>Open chat</span>
+              </button>
+              <button
+                type="button"
+                role="menuitem"
+                onClick={() => handleToggleUnread(contextMenu.conv)}
+                className="w-full px-3.5 py-2.5 text-[14px] text-neutral-900 hover:bg-black/[0.04] flex items-center gap-2.5 cursor-pointer"
+              >
+                {Number(contextMenu.conv.unread_count || 0) > 0 || manualUnreadIds.has(contextMenu.conv.id) ? (
+                  <>
+                    <MailOpen className="w-4 h-4 text-[#007AFF]" />
+                    <span>Mark read</span>
+                  </>
+                ) : (
+                  <>
+                    <Mail className="w-4 h-4 text-[#007AFF]" />
+                    <span>Mark unread</span>
+                  </>
+                )}
               </button>
               <button
                 type="button"

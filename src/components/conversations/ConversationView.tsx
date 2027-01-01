@@ -14,6 +14,7 @@ import {
   archiveConversation,
   unarchiveConversation,
 } from '../../domains/conversations/conversationsService';
+import { clearConversationManualUnread } from '../../domains/conversations/unreadMarks';
 import { getConversationStreaks } from '../../domains/streaks/streaksService';
 import { getActiveCallForConversation } from '../../domains/calls/callsService';
 import { subscribeToConversation } from '../../domains/conversations/realtime';
@@ -137,6 +138,7 @@ export const ConversationView: React.FC<ConversationViewProps> = ({
         setErrorMessage(res.error);
       } else {
         setMessages(res.data || []);
+        clearConversationManualUnread(currentUserId, conversationId);
         markConversationRead(conversationId, currentUserId).catch(() => {});
       }
     } catch (err: any) {

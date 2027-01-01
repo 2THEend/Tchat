@@ -1,12 +1,19 @@
 import React, { useState, useEffect, useRef, useMemo, useCallback } from 'react';
 import { createPortal } from 'react-dom';
-import { MessageSquare, Clock, Archive, RotateCcw } from 'lucide-react';
+import { MessageSquare, Clock, Archive, RotateCcw, Mail, MailOpen } from 'lucide-react';
 import { TchatConversation } from '../../domains/conversations/types';
 import { shouldConversationAppearOnHome } from '../../domains/conversations/validation';
 import {
   archiveConversation,
   unarchiveConversation,
+  markConversationRead,
 } from '../../domains/conversations/conversationsService';
+import {
+  getManualUnreadIds,
+  setConversationManualUnread,
+  clearConversationManualUnread,
+  subscribeManualUnread,
+} from '../../domains/conversations/unreadMarks';
 import { getConversationStreaks } from '../../domains/streaks/streaksService';
 import { onStreakEvent } from '../../domains/streaks/events';
 import { TchatStreak } from '../../domains/streaks/types';
@@ -57,7 +64,11 @@ export const TodayConversationsList: React.FC<TodayConversationsListProps> = ({
 
   // Swipe-left to reveal Archive & long-press context menu
   const [swipedId, setSwipedId] = useState<string | null>(null);
+  const [swipedSide, setSwipedSide] = useState<'left' | 'right' | null>(null);
   const [swipeOffset, setSwipeOffset] = useState<Record<string, number>>({});
+  const [manualUnreadIds, setManualUnreadIds] = useState<Set<string>>(() =>
+    getManualUnreadIds(currentUserId)
+  );
   const touchStateRef = useRef<{ id: string; startX: number; startY: number; baseOffset: number } | null>(null);
   const longPressRef = useRef<number | null>(null);
   const didLongPressRef = useRef<boolean>(false);
@@ -169,6 +180,13 @@ export const TodayConversationsList: React.FC<TodayConversationsListProps> = ({
   }, [fetchStreakForConversation]);
 
   useEffect(() => {
+    setManualUnreadIds(getManualUnreadIds(currentUserId));
+    return subscribeManualUnread(() => {
+      setManualUnreadIds(getManualUnreadIds(currentUserId));
+    });
+  }, [currentUserId]);
+
+  useEffect(() => {
     return () => {
       if (undoTimerRef.current !== null) {
         window.clearTimeout(undoTimerRef.current);
@@ -198,14 +216,37 @@ export const TodayConversationsList: React.FC<TodayConversationsListProps> = ({
     await unarchiveConversation(convId, currentUserId);
   };
 
-  const handleArchive = async (conv: TchatConversation) => {
-    const name = conv.other_participant?.display_name || conv.other_participant?.username || 'chat';
-    setSwipedId(null);
+  const resetSwipe = (convId: string) => {
+    if (swipedId === convId) {
+      setSwipedId(null);
+      setSwipedSide(null);
+    }
     setSwipeOffset((prev) => {
+      if (!(convId in prev)) return prev;
       const next = { ...prev };
-      delete next[conv.id];
+      delete next[convId];
       return next;
     });
+  };
+
+  const handleToggleUnread = async (conv: TchatConversation) => {
+    resetSwipe(conv.id);
+    setContextMenu(null);
+    const hasRealUnread = Number(conv.unread_count || 0) > 0;
+    const isMarked = manualUnreadIds.has(conv.id);
+    if (hasRealUnread || isMarked) {
+      clearConversationManualUnread(currentUserId, conv.id);
+      if (hasRealUnread && currentUserId) {
+        await markConversationRead(conv.id, currentUserId);
+      }
+    } else {
+      setConversationManualUnread(currentUserId, conv.id, true);
+    }
+  };
+
+  const handleArchive = async (conv: TchatConversation) => {
+    const name = conv.other_participant?.display_name || conv.other_participant?.username || 'chat';
+    resetSwipe(conv.id);
     setContextMenu(null);
     setIsArchivingId(conv.id);
     try {
@@ -311,9 +352,13 @@ export const TodayConversationsList: React.FC<TodayConversationsListProps> = ({
             const initials = getFeedInitials(partner?.display_name, partner?.username);
             const timeDisplay = formatTodayTime(conv.last_activity_at);
             const unread = Number(conv.unread_count || 0);
+            const isManualUnread = manualUnreadIds.has(conv.id);
+            const isUnread = unread > 0 || isManualUnread;
             const isArchiving = isArchivingId === conv.id;
             const streak = streaksMap[conv.id];
-            const currentOffset = swipeOffset[conv.id] ?? (swipedId === conv.id ? -84 : 0);
+            const restingOffset =
+              swipedId === conv.id ? (swipedSide === 'right' ? 84 : -84) : 0;
+            const currentOffset = swipeOffset[conv.id] ?? restingOffset;
 
             return (
               <div
@@ -321,6 +366,32 @@ export const TodayConversationsList: React.FC<TodayConversationsListProps> = ({
                 id={`today-conv-card-${conv.id}`}
                 className="relative overflow-hidden bg-white touch-pan-y select-none"
               >
+                {/* Revealed Unread/Read action behind row on swipe-right */}
+                <div className="absolute inset-y-0 left-0 w-[84px] flex items-center justify-center bg-[#007AFF]">
+                  <button
+                    id={`btn-today-unread-${conv.id}`}
+                    type="button"
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      handleToggleUnread(conv);
+                    }}
+                    aria-label={isUnread ? `Mark ${displayName} as read` : `Mark ${displayName} as unread`}
+                    className="w-full h-full flex flex-col items-center justify-center gap-0.5 text-white text-[11px] font-semibold cursor-pointer"
+                  >
+                    {isUnread ? (
+                      <>
+                        <MailOpen className="w-4 h-4" />
+                        <span>Read</span>
+                      </>
+                    ) : (
+                      <>
+                        <Mail className="w-4 h-4" />
+                        <span>Unread</span>
+                      </>
+                    )}
+                  </button>
+                </div>
+
                 {/* Revealed Archive action behind row on swipe-left */}
                 <div className="absolute inset-y-0 right-0 w-[84px] flex items-center justify-center bg-[#FF9500]">
                   <button
@@ -349,7 +420,7 @@ export const TodayConversationsList: React.FC<TodayConversationsListProps> = ({
                       id: conv.id,
                       startX: t.clientX,
                       startY: t.clientY,
-                      baseOffset: swipedId === conv.id ? -84 : 0,
+                      baseOffset: restingOffset,
                     };
                     longPressRef.current = window.setTimeout(() => {
                       didLongPressRef.current = true;
@@ -364,7 +435,7 @@ export const TodayConversationsList: React.FC<TodayConversationsListProps> = ({
                     const dy = Math.abs(t.clientY - st.startY);
                     if (Math.abs(dx) > 10 || dy > 10) clearLongPress();
                     if (dy < 28) {
-                      const next = Math.max(-92, Math.min(0, st.baseOffset + dx));
+                      const next = Math.max(-92, Math.min(92, st.baseOffset + dx));
                       setSwipeOffset((prev) => ({ ...prev, [conv.id]: next }));
                     }
                   }}
@@ -375,14 +446,14 @@ export const TodayConversationsList: React.FC<TodayConversationsListProps> = ({
                     if (finalOffset !== undefined) {
                       if (finalOffset <= -44) {
                         setSwipedId(conv.id);
+                        setSwipedSide('left');
                         setSwipeOffset((prev) => ({ ...prev, [conv.id]: -84 }));
+                      } else if (finalOffset >= 44) {
+                        setSwipedId(conv.id);
+                        setSwipedSide('right');
+                        setSwipeOffset((prev) => ({ ...prev, [conv.id]: 84 }));
                       } else {
-                        if (swipedId === conv.id) setSwipedId(null);
-                        setSwipeOffset((prev) => {
-                          const next = { ...prev };
-                          delete next[conv.id];
-                          return next;
-                        });
+                        resetSwipe(conv.id);
                       }
                     }
                   }}
@@ -396,14 +467,10 @@ export const TodayConversationsList: React.FC<TodayConversationsListProps> = ({
                       return;
                     }
                     if (swipedId === conv.id) {
-                      setSwipedId(null);
-                      setSwipeOffset((prev) => {
-                        const next = { ...prev };
-                        delete next[conv.id];
-                        return next;
-                      });
+                      resetSwipe(conv.id);
                       return;
                     }
+                    clearConversationManualUnread(currentUserId, conv.id);
                     onSelectConversation(conv);
                   }}
                   style={
@@ -464,16 +531,21 @@ export const TodayConversationsList: React.FC<TodayConversationsListProps> = ({
                     <div className="flex items-center justify-between gap-2">
                       <p
                         className={`text-[13px] truncate ${
-                          unread > 0 ? 'text-neutral-900 font-medium' : 'text-neutral-500'
+                          isUnread ? 'text-neutral-900 font-medium' : 'text-neutral-500'
                         }`}
                       >
                         {formatConversationPreview(conv.last_message_preview, 'No messages yet')}
                       </p>
-                      {unread > 0 && (
+                      {unread > 0 ? (
                         <span className="min-w-[20px] h-[20px] px-1.5 rounded-full bg-[#007AFF] text-white text-[11px] font-semibold flex items-center justify-center shrink-0 tabular-nums">
                           {unread}
                         </span>
-                      )}
+                      ) : isManualUnread ? (
+                        <span
+                          aria-label="Marked unread"
+                          className="w-2.5 h-2.5 rounded-full bg-[#007AFF] shrink-0"
+                        />
+                      ) : null}
                     </div>
                   </div>
                 </button>
@@ -523,12 +595,31 @@ export const TodayConversationsList: React.FC<TodayConversationsListProps> = ({
                 onClick={() => {
                   const target = contextMenu.conv;
                   setContextMenu(null);
+                  clearConversationManualUnread(currentUserId, target.id);
                   onSelectConversation(target);
                 }}
                 className="w-full px-3.5 py-2.5 text-[14px] text-neutral-900 hover:bg-neutral-100 flex items-center gap-2.5 cursor-pointer"
               >
                 <MessageSquare className="w-4 h-4 text-[#007AFF]" />
                 <span>Open chat</span>
+              </button>
+              <button
+                type="button"
+                role="menuitem"
+                onClick={() => handleToggleUnread(contextMenu.conv)}
+                className="w-full px-3.5 py-2.5 text-[14px] text-neutral-900 hover:bg-neutral-100 flex items-center gap-2.5 cursor-pointer"
+              >
+                {Number(contextMenu.conv.unread_count || 0) > 0 || manualUnreadIds.has(contextMenu.conv.id) ? (
+                  <>
+                    <MailOpen className="w-4 h-4 text-[#007AFF]" />
+                    <span>Mark read</span>
+                  </>
+                ) : (
+                  <>
+                    <Mail className="w-4 h-4 text-[#007AFF]" />
+                    <span>Mark unread</span>
+                  </>
+                )}
               </button>
               <button
                 type="button"
