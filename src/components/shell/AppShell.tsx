@@ -13,6 +13,8 @@ import { ProfileView } from '../profile/ProfileView';
 import { SettingsSection, SettingsView } from '../settings/SettingsView';
 import { LibraryView } from '../library/LibraryView';
 import { LibraryItem, getMyLibraryCount } from '../../domains/library/libraryService';
+import { StreakSetsView } from '../streaks/StreakSetsView';
+import { getMyStreakSets } from '../../domains/streaks/streakSetsService';
 import { onMediaEvent } from '../../domains/media/events';
 import { getGroupCircles } from '../../domains/groups/circlesService';
 import { FeedView } from '../places/FeedView';
@@ -53,6 +55,7 @@ import {
 } from '../../domains/conversations/conversationState';
 import { onConversationEvent } from '../../domains/conversations/events';
 import { PWAInstallButton } from '../pwa/PWAInstallButton';
+import { PWAInstallPrompt } from '../pwa/PWAInstallPrompt';
 import { OfflineIndicator } from '../pwa/OfflineIndicator';
 import { CreateGroupView } from '../groups/CreateGroupView';
 import { GroupArrivalView } from '../groups/GroupArrivalView';
@@ -116,6 +119,8 @@ export function AppShell() {
   const [settingsSection, setSettingsSection] = useState<SettingsSection | null>(null);
   const [isViewingLibrary, setIsViewingLibrary] = useState<boolean>(false);
   const [libraryCount, setLibraryCount] = useState<number>(0);
+  const [isViewingStreakSets, setIsViewingStreakSets] = useState<boolean>(false);
+  const [streakSetsCount, setStreakSetsCount] = useState<number>(0);
   const [isHistoryDrawerOpen, setIsHistoryDrawerOpen] = useState<boolean>(false);
   const [historyDrawerTab, setHistoryDrawerTab] = useState<HistoryDrawerTab>('chats');
   const [historyDrawerSearchFocused, setHistoryDrawerSearchFocused] = useState<boolean>(false);
@@ -356,6 +361,19 @@ export function AppShell() {
     return unsub;
   }, [user, profile]);
 
+  // Refresh saved Streak Sets count for the More tile badge
+  useEffect(() => {
+    if (!user || !profile) {
+      setStreakSetsCount(0);
+      return;
+    }
+    getMyStreakSets()
+      .then((res) => {
+        setStreakSetsCount((res.data || []).length);
+      })
+      .catch(() => {});
+  }, [user, profile]);
+
   // Open an already-joined group directly into its chat space
   const handleOpenJoinedGroup = useCallback(async (groupId: string) => {
     setReturnToGroupSpace(null);
@@ -443,6 +461,7 @@ export function AppShell() {
         isViewingConnections ||
         isViewingSettings ||
         isViewingLibrary ||
+        isViewingStreakSets ||
         activeFeedPost ||
         currentPlace !== 'home')
   );
@@ -531,6 +550,10 @@ export function AppShell() {
         setIsViewingLibrary(false);
         return;
       }
+      if (isViewingStreakSets) {
+        setIsViewingStreakSets(false);
+        return;
+      }
       if (activeFeedPost) {
         setActiveFeedPost(null);
         return;
@@ -559,6 +582,7 @@ export function AppShell() {
     isViewingConnections,
     isViewingSettings,
     isViewingLibrary,
+    isViewingStreakSets,
     settingsSection,
     activeFeedPost,
     currentPlace,
@@ -716,6 +740,7 @@ export function AppShell() {
       setIsDiscoveringGroups(false);
       setIsFindingPeople(false);
       setIsViewingLibrary(false);
+      setIsViewingStreakSets(false);
 
       const existingConv = conversations.find((c) => c.id === acceptedCall.conversation_id);
       if (existingConv && existingConv.other_participant) {
@@ -1298,7 +1323,8 @@ export function AppShell() {
     !activeGroupSpace &&
     !isViewingConnections &&
     !isViewingSettings &&
-    !isViewingLibrary;
+    !isViewingLibrary &&
+    !isViewingStreakSets;
 
   const isLightShellPlace =
     isInTopLevelPlace ||
@@ -1307,6 +1333,7 @@ export function AppShell() {
     isViewingConnections ||
     isViewingSettings ||
     isViewingLibrary ||
+    isViewingStreakSets ||
     Boolean(selectedGroupId) ||
     Boolean(activeGroupSpace) ||
     isCreatingGroup ||
@@ -1792,10 +1819,11 @@ export function AppShell() {
               onOpenConversation={handleOpenConversationFromConnection}
               onIncomingSeen={() => setIncomingCount(0)}
             />
-          ) : !activeConversation && !isCreatingGroup && !viewingGroup && !selectedGroupId && !activeGroupSpace && !isViewingSettings && !isViewingLibrary && currentPlace === 'more' ? (
+          ) : !activeConversation && !isCreatingGroup && !viewingGroup && !selectedGroupId && !activeGroupSpace && !isViewingSettings && !isViewingLibrary && !isViewingStreakSets && currentPlace === 'more' ? (
             <MoreView
               incomingRequestsCount={incomingCount}
               libraryCount={libraryCount}
+              streakSetsCount={streakSetsCount}
               conversations={conversations}
               connections={connectionsList}
               userAvatarUrl={profile.avatar_url}
@@ -1805,6 +1833,7 @@ export function AppShell() {
               onOpenRequests={() => handleOpenConnections('incoming')}
               onFindPeople={() => setIsFindingPeople(true)}
               onOpenLibrary={() => setIsViewingLibrary(true)}
+              onOpenStreakSets={() => setIsViewingStreakSets(true)}
               onSelectConversation={handleOpenConversation}
               onOpenConnectionChat={handleOpenConversationFromConnection}
             />
@@ -1815,6 +1844,13 @@ export function AppShell() {
               currentUserId={user.id}
               onBack={() => setIsViewingLibrary(false)}
               onOpenSource={handleOpenLibrarySource}
+            />
+          ) : null}
+
+          {!activeConversation && !isCreatingGroup && !viewingGroup && !selectedGroupId && !activeGroupSpace && !isViewingConnections && !isViewingSettings && !isViewingLibrary && isViewingStreakSets ? (
+            <StreakSetsView
+              onBack={() => setIsViewingStreakSets(false)}
+              onSetsCountChange={setStreakSetsCount}
             />
           ) : null}
 
@@ -2012,6 +2048,10 @@ export function AppShell() {
           />
         )}
       </main>
+      <PWAInstallPrompt
+        enabled={isInTopLevelPlace && currentPlace === 'home' && !isHistoryDrawerOpen && !isNewChatOpen && !isFindingPeople && !incomingCall && !ongoingCall}
+        aboveDock={isInTopLevelPlace}
+      />
       <OfflineIndicator />
     </div>
   );

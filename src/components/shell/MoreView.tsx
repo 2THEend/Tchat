@@ -11,6 +11,7 @@ import { getFeedInitials } from '../../domains/feed/validation';
 interface MoreViewProps {
   incomingRequestsCount: number;
   libraryCount?: number;
+  streakSetsCount?: number;
   conversations: TchatConversation[];
   connections: TchatConnection[];
   userAvatarUrl?: string | null;
@@ -20,6 +21,7 @@ interface MoreViewProps {
   onOpenRequests: () => void;
   onFindPeople: () => void;
   onOpenLibrary: () => void;
+  onOpenStreakSets: () => void;
   onSelectConversation: (conversation: TchatConversation) => void;
   onOpenConnectionChat: (userId: string, partnerProfile?: TchatConnection['other_user']) => void;
 }
@@ -97,6 +99,22 @@ function LibraryTileGlyph() {
   );
 }
 
+function StreakSetsTileGlyph() {
+  return (
+    <svg width="36" height="36" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+      <path
+        d="M12.6 2.8c.2 2.4-.9 4.2-2.2 5.6C9 9.9 7.6 11.4 7.6 13.7a4.6 4.6 0 0 0 9.2 0c0-1.9-.9-3.4-2.1-4.6-.1 1.1-.6 2-1.4 2.5.4-2.8-.1-6.1-.7-8.8Z"
+        fill="#FF9500"
+      />
+      <path
+        d="M12.1 18.3a2.1 2.1 0 0 1-2.1-2.1c0-1.1.7-1.9 1.6-2.7.2-.2.6-.1.7.2.2.7.6 1.2 1.1 1.6.4.4.8.8.8 1.5 0 .8-.9 1.5-2.1 1.5Z"
+        fill="#FFFFFF"
+        fillOpacity="0.9"
+      />
+    </svg>
+  );
+}
+
 function triggerTapHaptic() {
   try {
     if (typeof navigator !== 'undefined' && typeof navigator.vibrate === 'function') {
@@ -110,6 +128,7 @@ function triggerTapHaptic() {
 export const MoreView: React.FC<MoreViewProps> = ({
   incomingRequestsCount,
   libraryCount = 0,
+  streakSetsCount = 0,
   conversations,
   connections,
   userAvatarUrl,
@@ -119,6 +138,7 @@ export const MoreView: React.FC<MoreViewProps> = ({
   onOpenRequests,
   onFindPeople,
   onOpenLibrary,
+  onOpenStreakSets,
   onSelectConversation,
   onOpenConnectionChat,
 }) => {
@@ -178,7 +198,7 @@ export const MoreView: React.FC<MoreViewProps> = ({
       id="more-view"
       className="flex-1 flex flex-col min-h-0 bg-[#F2F2F5] text-neutral-900 relative"
     >
-      {/* Clean Symmetrical 2×2 Flat Tile Grid or Search Results */}
+      {/* Clean Symmetrical 2×3 Flat Tile Grid or Search Results */}
       <div className="flex-1 overflow-y-auto px-4 pt-3 pb-36">
         {hasSearch ? (
           <div id="more-search-results" className="space-y-3">
@@ -292,7 +312,7 @@ export const MoreView: React.FC<MoreViewProps> = ({
               </button>
             ))}
 
-            {/* Full-width Library tile keeping the grid symmetrical */}
+            {/* Symmetrical bottom row: Library + Streak Sets */}
             <button
               id="more-tile-library"
               type="button"
@@ -300,24 +320,45 @@ export const MoreView: React.FC<MoreViewProps> = ({
                 triggerTapHaptic();
                 onOpenLibrary();
               }}
-              className="col-span-2 p-5 rounded-[24px] ios-tile hover:bg-[#FAFAFC] flex items-center justify-between gap-4 text-left transition-[transform,opacity,background-color] duration-[120ms] ease-out cursor-pointer active:scale-[0.985] active:opacity-85 active:bg-neutral-100"
+              className="p-5 rounded-[24px] ios-tile hover:bg-[#FAFAFC] flex flex-col items-start justify-between aspect-[1.08/1] min-h-[144px] text-left transition-[transform,opacity,background-color] duration-[120ms] ease-out cursor-pointer active:scale-[0.97] active:opacity-85 active:bg-neutral-100"
             >
-              <div className="flex items-center gap-3.5 min-w-0">
-                <LibraryTileGlyph />
-                <div className="min-w-0">
-                  <div className="text-[16px] font-semibold tracking-[-0.02em] text-neutral-900 leading-tight">
-                    Library
-                  </div>
-                  <div className="text-[12.5px] text-neutral-500 mt-0.5 truncate">
-                    Saved photos, voice notes &amp; files
-                  </div>
-                </div>
-              </div>
-              {libraryCount > 0 && (
-                <span className="text-[14px] font-medium text-neutral-400 tabular-nums shrink-0">
-                  {libraryCount}
+              <div className="w-full flex items-center justify-between gap-2">
+                <span className="text-[16px] font-semibold tracking-[-0.02em] text-neutral-900 leading-tight truncate">
+                  Library
                 </span>
-              )}
+                {libraryCount > 0 && (
+                  <span className="text-[13px] font-medium text-neutral-400 tabular-nums shrink-0">
+                    {libraryCount}
+                  </span>
+                )}
+              </div>
+              <div className="flex items-center">
+                <LibraryTileGlyph />
+              </div>
+            </button>
+
+            <button
+              id="more-tile-streak-sets"
+              type="button"
+              onClick={() => {
+                triggerTapHaptic();
+                onOpenStreakSets();
+              }}
+              className="p-5 rounded-[24px] ios-tile hover:bg-[#FAFAFC] flex flex-col items-start justify-between aspect-[1.08/1] min-h-[144px] text-left transition-[transform,opacity,background-color] duration-[120ms] ease-out cursor-pointer active:scale-[0.97] active:opacity-85 active:bg-neutral-100"
+            >
+              <div className="w-full flex items-center justify-between gap-2">
+                <span className="text-[16px] font-semibold tracking-[-0.02em] text-neutral-900 leading-tight truncate">
+                  Streak Sets
+                </span>
+                {streakSetsCount > 0 && (
+                  <span className="text-[13px] font-medium text-neutral-400 tabular-nums shrink-0">
+                    {streakSetsCount}
+                  </span>
+                )}
+              </div>
+              <div className="flex items-center">
+                <StreakSetsTileGlyph />
+              </div>
             </button>
           </div>
         )}
