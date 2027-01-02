@@ -10,6 +10,7 @@ import { getFeedInitials } from '../../domains/feed/validation';
 
 interface MoreViewProps {
   incomingRequestsCount: number;
+  libraryCount?: number;
   conversations: TchatConversation[];
   connections: TchatConnection[];
   userAvatarUrl?: string | null;
@@ -18,6 +19,7 @@ interface MoreViewProps {
   onOpenConnections: () => void;
   onOpenRequests: () => void;
   onFindPeople: () => void;
+  onOpenLibrary: () => void;
   onSelectConversation: (conversation: TchatConversation) => void;
   onOpenConnectionChat: (userId: string, partnerProfile?: TchatConnection['other_user']) => void;
 }
@@ -82,6 +84,19 @@ function FindPeopleTileGlyph() {
   );
 }
 
+function LibraryTileGlyph() {
+  return (
+    <svg width="36" height="36" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+      <rect x="3" y="4.5" width="18" height="15" rx="3.4" fill="#5856D6" />
+      <path
+        d="M8.25 4.5h7.5v8.2l-3.75-2.35L8.25 12.7V4.5Z"
+        fill="#FFFFFF"
+        fillOpacity="0.95"
+      />
+    </svg>
+  );
+}
+
 function triggerTapHaptic() {
   try {
     if (typeof navigator !== 'undefined' && typeof navigator.vibrate === 'function') {
@@ -94,6 +109,7 @@ function triggerTapHaptic() {
 
 export const MoreView: React.FC<MoreViewProps> = ({
   incomingRequestsCount,
+  libraryCount = 0,
   conversations,
   connections,
   userAvatarUrl,
@@ -102,6 +118,7 @@ export const MoreView: React.FC<MoreViewProps> = ({
   onOpenConnections,
   onOpenRequests,
   onFindPeople,
+  onOpenLibrary,
   onSelectConversation,
   onOpenConnectionChat,
 }) => {
@@ -274,6 +291,34 @@ export const MoreView: React.FC<MoreViewProps> = ({
                 </div>
               </button>
             ))}
+
+            {/* Full-width Library tile keeping the grid symmetrical */}
+            <button
+              id="more-tile-library"
+              type="button"
+              onClick={() => {
+                triggerTapHaptic();
+                onOpenLibrary();
+              }}
+              className="col-span-2 p-5 rounded-[24px] ios-tile hover:bg-[#FAFAFC] flex items-center justify-between gap-4 text-left transition-[transform,opacity,background-color] duration-[120ms] ease-out cursor-pointer active:scale-[0.985] active:opacity-85 active:bg-neutral-100"
+            >
+              <div className="flex items-center gap-3.5 min-w-0">
+                <LibraryTileGlyph />
+                <div className="min-w-0">
+                  <div className="text-[16px] font-semibold tracking-[-0.02em] text-neutral-900 leading-tight">
+                    Library
+                  </div>
+                  <div className="text-[12.5px] text-neutral-500 mt-0.5 truncate">
+                    Saved photos, voice notes &amp; files
+                  </div>
+                </div>
+              </div>
+              {libraryCount > 0 && (
+                <span className="text-[14px] font-medium text-neutral-400 tabular-nums shrink-0">
+                  {libraryCount}
+                </span>
+              )}
+            </button>
           </div>
         )}
       </div>

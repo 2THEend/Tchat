@@ -11,6 +11,10 @@ import { IdentitySetup } from '../identity/IdentitySetup';
 import { HomeAuthenticatedView } from '../home/HomeAuthenticatedView';
 import { ProfileView } from '../profile/ProfileView';
 import { SettingsSection, SettingsView } from '../settings/SettingsView';
+import { LibraryView } from '../library/LibraryView';
+import { LibraryItem, getMyLibraryCount } from '../../domains/library/libraryService';
+import { onMediaEvent } from '../../domains/media/events';
+import { getGroupCircles } from '../../domains/groups/circlesService';
 import { FeedView } from '../places/FeedView';
 import { FeedPostDetailView } from '../feed/FeedPostDetailView';
 import { FeedAudience, TchatFeedPost } from '../../domains/feed/types';
@@ -110,6 +114,8 @@ export function AppShell() {
   const [isNewChatOpen, setIsNewChatOpen] = useState<boolean>(false);
   const [isViewingSettings, setIsViewingSettings] = useState<boolean>(false);
   const [settingsSection, setSettingsSection] = useState<SettingsSection | null>(null);
+  const [isViewingLibrary, setIsViewingLibrary] = useState<boolean>(false);
+  const [libraryCount, setLibraryCount] = useState<number>(0);
   const [isHistoryDrawerOpen, setIsHistoryDrawerOpen] = useState<boolean>(false);
   const [historyDrawerTab, setHistoryDrawerTab] = useState<HistoryDrawerTab>('chats');
   const [historyDrawerSearchFocused, setHistoryDrawerSearchFocused] = useState<boolean>(false);
@@ -324,13 +330,31 @@ export function AppShell() {
 
   // Subscribe to group domain events
   useEffect(() => {
-    const unsub = onGroupEvent(() => {
+    const unsub = onGroupEvent((evt) => {
       if (user) {
         refreshUserGroups(user.id);
+        if (evt.type === 'group:media_saved') {
+          getMyLibraryCount().then(setLibraryCount).catch(() => {});
+        }
       }
     });
     return unsub;
   }, [user, refreshUserGroups]);
+
+  // Refresh saved Library item count
+  useEffect(() => {
+    if (!user || !profile) {
+      setLibraryCount(0);
+      return;
+    }
+    getMyLibraryCount().then(setLibraryCount).catch(() => {});
+    const unsub = onMediaEvent((evt) => {
+      if (evt.type === 'media:saved') {
+        getMyLibraryCount().then(setLibraryCount).catch(() => {});
+      }
+    });
+    return unsub;
+  }, [user, profile]);
 
   // Open an already-joined group directly into its chat space
   const handleOpenJoinedGroup = useCallback(async (groupId: string) => {
@@ -362,6 +386,43 @@ export function AppShell() {
     clearStoredActiveConversationId();
   }, []);
 
+  const handleOpenLibrarySource = useCallback(
+    async (item: LibraryItem) => {
+      if (!user) return;
+      setIsViewingLibrary(false);
+      if (item.source_kind === 'dm') {
+        const existing = conversations.find((c) => c.id === item.source_id);
+        if (existing && existing.other_participant) {
+          handleOpenConversation(existing);
+          return;
+        }
+        const convRes = await getConversationById(item.source_id, user.id);
+        if (convRes.data && convRes.data.other_participant) {
+          handleOpenConversation(convRes.data);
+        }
+        return;
+      }
+      if (item.source_kind === 'group') {
+        handleOpenJoinedGroup(item.source_id);
+        return;
+      }
+      if (item.source_kind === 'circle' && item.group_id) {
+        const [detailsRes, circlesRes] = await Promise.all([
+          getGroupDetails(item.group_id),
+          getGroupCircles(item.group_id),
+        ]);
+        const targetCircle = (circlesRes.data || []).find((c) => c.id === item.source_id) || null;
+        if (detailsRes.data) {
+          setReturnToGroupSpace(null);
+          setSelectedGroupId(null);
+          setInitialCircleToOpen(targetCircle);
+          setActiveGroupSpace(detailsRes.data);
+        }
+      }
+    },
+    [user, conversations, handleOpenConversation, handleOpenJoinedGroup]
+  );
+
   // Native-style mobile swipe-back / system back navigation via single History API guard entry.
   // Swiping back steps out of the topmost sheet/sub-screen -> chat -> tab -> Home,
   // and only exits the app once already resting at Home root.
@@ -381,6 +442,7 @@ export function AppShell() {
         viewingGroup ||
         isViewingConnections ||
         isViewingSettings ||
+        isViewingLibrary ||
         activeFeedPost ||
         currentPlace !== 'home')
   );
@@ -465,6 +527,10 @@ export function AppShell() {
         }
         return;
       }
+      if (isViewingLibrary) {
+        setIsViewingLibrary(false);
+        return;
+      }
       if (activeFeedPost) {
         setActiveFeedPost(null);
         return;
@@ -492,6 +558,7 @@ export function AppShell() {
     viewingGroup,
     isViewingConnections,
     isViewingSettings,
+    isViewingLibrary,
     settingsSection,
     activeFeedPost,
     currentPlace,
@@ -648,6 +715,7 @@ export function AppShell() {
       setReturnToGroupSpace(null);
       setIsDiscoveringGroups(false);
       setIsFindingPeople(false);
+      setIsViewingLibrary(false);
 
       const existingConv = conversations.find((c) => c.id === acceptedCall.conversation_id);
       if (existingConv && existingConv.other_participant) {
@@ -1229,7 +1297,8 @@ export function AppShell() {
     !selectedGroupId &&
     !activeGroupSpace &&
     !isViewingConnections &&
-    !isViewingSettings;
+    !isViewingSettings &&
+    !isViewingLibrary;
 
   const isLightShellPlace =
     isInTopLevelPlace ||
@@ -1237,6 +1306,7 @@ export function AppShell() {
     Boolean(activeFeedPost) ||
     isViewingConnections ||
     isViewingSettings ||
+    isViewingLibrary ||
     Boolean(selectedGroupId) ||
     Boolean(activeGroupSpace) ||
     isCreatingGroup ||
@@ -1722,9 +1792,10 @@ export function AppShell() {
               onOpenConversation={handleOpenConversationFromConnection}
               onIncomingSeen={() => setIncomingCount(0)}
             />
-          ) : !activeConversation && !isCreatingGroup && !viewingGroup && !selectedGroupId && !activeGroupSpace && !isViewingSettings && currentPlace === 'more' ? (
+          ) : !activeConversation && !isCreatingGroup && !viewingGroup && !selectedGroupId && !activeGroupSpace && !isViewingSettings && !isViewingLibrary && currentPlace === 'more' ? (
             <MoreView
               incomingRequestsCount={incomingCount}
+              libraryCount={libraryCount}
               conversations={conversations}
               connections={connectionsList}
               userAvatarUrl={profile.avatar_url}
@@ -1733,8 +1804,17 @@ export function AppShell() {
               onOpenConnections={() => handleOpenConnections('connections')}
               onOpenRequests={() => handleOpenConnections('incoming')}
               onFindPeople={() => setIsFindingPeople(true)}
+              onOpenLibrary={() => setIsViewingLibrary(true)}
               onSelectConversation={handleOpenConversation}
               onOpenConnectionChat={handleOpenConversationFromConnection}
+            />
+          ) : null}
+
+          {!activeConversation && !isCreatingGroup && !viewingGroup && !selectedGroupId && !activeGroupSpace && !isViewingConnections && !isViewingSettings && isViewingLibrary ? (
+            <LibraryView
+              currentUserId={user.id}
+              onBack={() => setIsViewingLibrary(false)}
+              onOpenSource={handleOpenLibrarySource}
             />
           ) : null}
 
