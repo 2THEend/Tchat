@@ -8,6 +8,7 @@ import {
   RefreshCw,
   AlertCircle,
   Pin,
+  Phone,
 } from 'lucide-react';
 import {
   GroupDetails,
@@ -61,6 +62,16 @@ import {
   isCheckInDismissed,
   isRoomQuiet,
 } from '../../domains/prompts/checkInPrompts';
+import {
+  RoomCall,
+  RoomCallMode,
+  getActiveRoomCall,
+  joinRoomCall,
+  startRoomCall,
+  subscribeToRoomCallUpdates,
+} from '../../domains/calls/roomCallsService';
+import { RoomCallBannerCard, StartRoomCallSheet } from './RoomCallCard';
+import { RoomCallModal } from './RoomCallModal';
 
 interface ActiveGroupViewProps {
   group: GroupDetails;
@@ -135,6 +146,15 @@ export function ActiveGroupView({
     setInsertedPrompt(null);
   }, [group.id]);
 
+  // #21: Group Room Call state (calm opt-in, no loud ringing)
+  const [activeRoomCall, setActiveRoomCall] = useState<RoomCall | null>(null);
+  const [isStartCallSheetOpen, setIsStartCallSheetOpen] = useState(false);
+  const [isStartingRoomCall, setIsStartingRoomCall] = useState(false);
+  const [startCallError, setStartCallError] = useState<string | null>(null);
+  const [joinedRoomCallId, setJoinedRoomCallId] = useState<string | null>(null);
+  const [joinedRoomCallVideo, setJoinedRoomCallVideo] = useState(false);
+  const [isRoomCallMinimized, setIsRoomCallMinimized] = useState(false);
+
   // Member cache for enriching realtime messages
   const memberCacheRef = useRef<Map<string, TchatGroupMember>>(new Map());
   const lastSeqRef = useRef<number>(0);
@@ -200,6 +220,59 @@ export function ActiveGroupView({
   useEffect(() => {
     fetchRoomSettings();
   }, [fetchRoomSettings]);
+
+  const fetchActiveCall = useCallback(async () => {
+    const res = await getActiveRoomCall('group', group.id);
+    if (!res.error) {
+      setActiveRoomCall(res.data || null);
+      if (joinedRoomCallId && (!res.data || res.data.id !== joinedRoomCallId)) {
+        setJoinedRoomCallId(null);
+        setIsRoomCallMinimized(false);
+      }
+    }
+  }, [group.id, joinedRoomCallId]);
+
+  useEffect(() => {
+    void fetchActiveCall();
+    return subscribeToRoomCallUpdates('group', group.id, activeRoomCall?.id || null, () => {
+      void fetchActiveCall();
+    });
+  }, [group.id, activeRoomCall?.id, fetchActiveCall]);
+
+  const handleOpenRoomCallButton = async () => {
+    if (activeRoomCall) {
+      if (joinedRoomCallId === activeRoomCall.id) {
+        setIsRoomCallMinimized(false);
+        return;
+      }
+      const res = await joinRoomCall(activeRoomCall.id, activeRoomCall.mode === 'video');
+      if (res.data) {
+        setActiveRoomCall(res.data);
+        setJoinedRoomCallVideo(res.data.mode === 'video');
+        setJoinedRoomCallId(res.data.id);
+        setIsRoomCallMinimized(false);
+      }
+      return;
+    }
+    setStartCallError(null);
+    setIsStartCallSheetOpen(true);
+  };
+
+  const handleStartRoomCall = async (mode: RoomCallMode, title: string) => {
+    setIsStartingRoomCall(true);
+    setStartCallError(null);
+    const res = await startRoomCall('group', group.id, mode, title);
+    setIsStartingRoomCall(false);
+    if (res.error || !res.data) {
+      setStartCallError(res.error || 'Could not start call.');
+      return;
+    }
+    setIsStartCallSheetOpen(false);
+    setActiveRoomCall(res.data);
+    setJoinedRoomCallVideo(mode === 'video');
+    setJoinedRoomCallId(res.data.id);
+    setIsRoomCallMinimized(false);
+  };
 
   useEffect(() => {
     if (cooldownRemaining <= 0) return;
@@ -672,8 +745,26 @@ export function ActiveGroupView({
           </button>
         </div>
 
-        {/* Right Controls: optional Pin/Slow Mode (admin/mod) + Circles */}
+        {/* Right Controls: Room Call + optional Pin/Slow Mode (admin/mod) + Circles */}
         <div className="flex items-center gap-1.5 shrink-0">
+          {isGroupActive && (
+            <button
+              id="btn-group-room-call"
+              type="button"
+              onClick={() => void handleOpenRoomCallButton()}
+              className={`relative w-10 h-10 rounded-full ios-glass flex items-center justify-center transition-transform duration-[120ms] cursor-pointer active:scale-95 shrink-0 ${
+                activeRoomCall ? 'text-[#248A3D]' : 'text-neutral-700'
+              }`}
+              title={activeRoomCall ? 'Join live room call' : 'Start a room call'}
+              aria-label={activeRoomCall ? 'Join live room call' : 'Start a room call'}
+            >
+              <Phone className="w-[17px] h-[17px] stroke-[1.9]" />
+              {activeRoomCall && (
+                <span className="absolute top-1.5 right-1.5 w-2 h-2 rounded-full bg-[#34C759] ring-2 ring-[#F2F2F5]" />
+              )}
+            </button>
+          )}
+
           {isAdminOrMod && isGroupActive && (
             <button
               id="btn-open-group-room-settings"
@@ -729,6 +820,14 @@ export function ActiveGroupView({
           setIsRoomSettingsOpen(true);
         }}
       />
+
+      {activeRoomCall && isGroupActive && (
+        <RoomCallBannerCard
+          call={activeRoomCall}
+          currentUserId={currentUserId}
+          onJoinOrOpen={() => void handleOpenRoomCallButton()}
+        />
+      )}
 
       {/* Admin/Mod Pending Requests Notification Banner */}
       {isAdminOrMod && pendingRequestsCount > 0 && (
@@ -1012,6 +1111,33 @@ export function ActiveGroupView({
           }
         }}
       />
+
+      {isStartCallSheetOpen && (
+        <StartRoomCallSheet
+          roomName={group.name}
+          isStarting={isStartingRoomCall}
+          error={startCallError}
+          onClose={() => setIsStartCallSheetOpen(false)}
+          onStart={(mode, title) => void handleStartRoomCall(mode, title)}
+        />
+      )}
+
+      {activeRoomCall && joinedRoomCallId === activeRoomCall.id && (
+        <RoomCallModal
+          call={activeRoomCall}
+          roomName={group.name}
+          currentUserId={currentUserId}
+          initialVideo={joinedRoomCallVideo}
+          isMinimized={isRoomCallMinimized}
+          canEndForAll={activeRoomCall.started_by === currentUserId || isAdminOrMod}
+          onMinimize={() => setIsRoomCallMinimized(true)}
+          onLeft={() => {
+            setJoinedRoomCallId(null);
+            setIsRoomCallMinimized(false);
+            void fetchActiveCall();
+          }}
+        />
+      )}
     </div>
   );
 }
