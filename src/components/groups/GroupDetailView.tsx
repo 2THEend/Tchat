@@ -17,6 +17,7 @@ import {
   Copy,
   Check,
   UserPlus,
+  Pencil,
 } from 'lucide-react';
 import {
   GroupDetails,
@@ -40,6 +41,7 @@ import { GroupMembersModal } from './GroupMembersModal';
 import { GroupJoinRequestsModal } from './GroupJoinRequestsModal';
 import { GroupLeaveModal } from './GroupLeaveModal';
 import { GroupInviteSheet } from './GroupInviteSheet';
+import { EditGroupModal } from './EditGroupModal';
 
 interface GroupDetailViewProps {
   groupId: string;
@@ -87,6 +89,7 @@ export function GroupDetailView({
   const [isRequestsModalOpen, setIsRequestsModalOpen] = useState(false);
   const [isLeaveModalOpen, setIsLeaveModalOpen] = useState(false);
   const [isInviteSheetOpen, setIsInviteSheetOpen] = useState(false);
+  const [isEditGroupOpen, setIsEditGroupOpen] = useState(false);
 
   // Action busy states
   const [isSubmitting, setIsSubmitting] = useState(false);
@@ -673,6 +676,24 @@ export function GroupDetailView({
               </div>
             </button>
 
+            {userRole === 'admin' && !isExpired && (
+              <button
+                id="btn-edit-group-details"
+                type="button"
+                onClick={() => setIsEditGroupOpen(true)}
+                className="w-full h-12 px-4 flex items-center justify-between text-[15px] font-medium text-neutral-900 hover:bg-black/[0.02] active:bg-black/[0.04] transition-colors cursor-pointer"
+              >
+                <div className="flex items-center gap-3">
+                  <Pencil className="w-[17px] h-[17px] text-[#007AFF] stroke-[2]" />
+                  <span>Edit Group</span>
+                </div>
+                <div className="flex items-center gap-1.5 text-neutral-400">
+                  <span className="text-[13px]">Photo & details</span>
+                  <ChevronRight className="w-4 h-4" />
+                </div>
+              </button>
+            )}
+
             {isAdminOrMod && !isExpired ? (
               <button
                 id="btn-open-group-invite-sheet"
@@ -730,7 +751,13 @@ export function GroupDetailView({
         groupId={group.id}
         groupName={group.name}
         isOpen={isMembersModalOpen}
+        currentUserId={currentUserId}
+        currentUserRole={userRole}
+        isGroupActive={!isExpired}
         onClose={() => setIsMembersModalOpen(false)}
+        onMembersChanged={() => {
+          void loadGroupData();
+        }}
       />
 
       <GroupJoinRequestsModal
@@ -759,6 +786,16 @@ export function GroupDetailView({
         groupName={group.name}
         isOpen={isInviteSheetOpen}
         onClose={() => setIsInviteSheetOpen(false)}
+      />
+
+      <EditGroupModal
+        group={group}
+        currentUserId={currentUserId}
+        isOpen={isEditGroupOpen}
+        onClose={() => setIsEditGroupOpen(false)}
+        onSaved={() => {
+          void loadGroupData();
+        }}
       />
     </div>
   );

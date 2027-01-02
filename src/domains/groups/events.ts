@@ -21,6 +21,7 @@ export type GroupEventType =
   | 'group:media_saved'
   | 'group:circle_created'
   | 'group:circle_ended'
+  | 'group:updated'
   | 'group:refreshed';
 
 export interface GroupEvent {
