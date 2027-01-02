@@ -1,6 +1,7 @@
 import React, { useState, useEffect, useCallback, useRef } from 'react';
 import { AlertCircle, Archive } from 'lucide-react';
 import {
+  TchatConversation,
   TchatMessage,
   TchatParticipantProfile,
 } from '../../domains/conversations/types';
@@ -40,6 +41,7 @@ import { StreaksModal } from './streaks/StreaksModal';
 import { OtherUserProfileModal } from '../profile/OtherUserProfileModal';
 import { PendingCallBanner } from './calls/PendingCallBanner';
 import { CallRequestModal } from './calls/CallRequestModal';
+import { ChatSwitcherTray } from './ChatSwitcherTray';
 import { CheckInPromptBar } from '../shared/CheckInPromptBar';
 import {
   dismissCheckIn,
@@ -56,6 +58,8 @@ interface ConversationViewProps {
   isArchived?: boolean;
   initialReplyTarget?: ReplyTarget | null;
   onInitialReplyConsumed?: () => void;
+  allConversations?: TchatConversation[];
+  onSwitchConversation?: (conversation: TchatConversation) => void;
 }
 
 export const ConversationView: React.FC<ConversationViewProps> = ({
@@ -66,6 +70,8 @@ export const ConversationView: React.FC<ConversationViewProps> = ({
   isArchived = false,
   initialReplyTarget = null,
   onInitialReplyConsumed,
+  allConversations = [],
+  onSwitchConversation,
 }) => {
   const [messages, setMessages] = useState<TchatMessage[]>([]);
   const [streaks, setStreaks] = useState<TchatStreak[]>([]);
@@ -74,6 +80,7 @@ export const ConversationView: React.FC<ConversationViewProps> = ({
   const [isStreaksModalOpen, setIsStreaksModalOpen] = useState<boolean>(false);
   const [isPartnerProfileOpen, setIsPartnerProfileOpen] = useState<boolean>(false);
   const [isCallModalOpen, setIsCallModalOpen] = useState<boolean>(false);
+  const [isSwitcherOpen, setIsSwitcherOpen] = useState<boolean>(false);
   const [isLoading, setIsLoading] = useState<boolean>(true);
   const [isSending, setIsSending] = useState<boolean>(false);
   const [isSchemaPending, setIsSchemaPending] = useState<boolean>(false);
@@ -509,6 +516,7 @@ export const ConversationView: React.FC<ConversationViewProps> = ({
         isArchived={isArchivedState}
         onArchive={handleArchive}
         onUnarchive={handleUnarchive}
+        onOpenSwitcher={onSwitchConversation ? () => setIsSwitcherOpen(true) : undefined}
       />
 
       {isArchivedState && (
@@ -591,6 +599,7 @@ export const ConversationView: React.FC<ConversationViewProps> = ({
             setReportError(null);
             setMessageToReport(msg);
           }}
+          onPullUpSwitcher={onSwitchConversation ? () => setIsSwitcherOpen(true) : undefined}
         />
       )}
 
@@ -674,6 +683,17 @@ export const ConversationView: React.FC<ConversationViewProps> = ({
           }
         }}
       />
+
+      {onSwitchConversation && (
+        <ChatSwitcherTray
+          isOpen={isSwitcherOpen}
+          onClose={() => setIsSwitcherOpen(false)}
+          conversations={allConversations}
+          activeConversationId={conversationId}
+          currentUserId={currentUserId}
+          onSwitchConversation={onSwitchConversation}
+        />
+      )}
     </div>
   );
 };

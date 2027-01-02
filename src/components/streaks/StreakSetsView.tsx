@@ -4,7 +4,6 @@ import {
   Camera,
   Check,
   ChevronLeft,
-  Flame,
   Image as ImageIcon,
   Loader2,
   Lock,
@@ -31,6 +30,8 @@ import {
 } from '../../domains/streaks/streakSetsService';
 import { getFeedInitials } from '../../domains/feed/validation';
 import { validateMediaFile } from '../../domains/media/validation';
+import { InAppCameraModal } from '../shared/InAppCameraModal';
+import { StreakMark } from './StreakMark';
 
 interface StreakSetsViewProps {
   onBack: () => void;
@@ -133,6 +134,7 @@ export const StreakSetsView: React.FC<StreakSetsViewProps> = ({
   const [allowRecipientSave, setAllowRecipientSave] = useState(true);
   const [isSending, setIsSending] = useState(false);
   const [sendResults, setSendResults] = useState<Record<string, MultiSendItemResult> | null>(null);
+  const [isCameraOpen, setIsCameraOpen] = useState(false);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
 
   const loadData = useCallback(async () => {
@@ -279,11 +281,8 @@ export const StreakSetsView: React.FC<StreakSetsViewProps> = ({
     );
   };
 
-  const handleFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+  const applyComposerFile = (file: File) => {
     setComposerFileError(null);
-    const file = e.target.files?.[0];
-    e.target.value = '';
-    if (!file) return;
     const validation = validateMediaFile(file);
     if (!validation.isValid) {
       setComposerFileError(validation.error || 'Unsupported file.');
@@ -296,6 +295,13 @@ export const StreakSetsView: React.FC<StreakSetsViewProps> = ({
     if (composerPreviewUrl) URL.revokeObjectURL(composerPreviewUrl);
     setComposerFile(file);
     setComposerPreviewUrl(URL.createObjectURL(file));
+  };
+
+  const handleFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file) return;
+    applyComposerFile(file);
   };
 
   const clearComposerFile = () => {
@@ -455,8 +461,8 @@ export const StreakSetsView: React.FC<StreakSetsViewProps> = ({
 
               {sets.length === 0 ? (
                 <div className="p-5 rounded-[22px] ios-tile flex flex-col items-center text-center gap-2.5">
-                  <div className="w-11 h-11 rounded-[14px] bg-orange-500/12 text-orange-500 flex items-center justify-center">
-                    <Flame className="w-5 h-5" />
+                  <div className="w-11 h-11 rounded-[14px] bg-amber-500/12 text-amber-600 flex items-center justify-center">
+                    <StreakMark className="w-6 h-4 text-amber-600" />
                   </div>
                   <div className="space-y-0.5">
                     <p className="text-[15px] font-semibold text-neutral-900">
@@ -873,14 +879,24 @@ export const StreakSetsView: React.FC<StreakSetsViewProps> = ({
                       </button>
                     </div>
                   ) : (
-                    <button
-                      type="button"
-                      onClick={() => fileInputRef.current?.click()}
-                      className="w-full py-5 rounded-[20px] ios-tile flex items-center justify-center gap-2.5 text-[14px] font-medium text-[#007AFF] active:scale-[0.99] transition-transform cursor-pointer"
-                    >
-                      <ImageIcon className="w-5 h-5" />
-                      <span>Add a photo or video</span>
-                    </button>
+                    <div className="grid grid-cols-2 gap-2.5">
+                      <button
+                        type="button"
+                        onClick={() => setIsCameraOpen(true)}
+                        className="py-5 rounded-[20px] ios-tile flex flex-col items-center justify-center gap-1.5 text-[13.5px] font-medium text-[#007AFF] active:scale-[0.98] transition-transform cursor-pointer"
+                      >
+                        <Camera className="w-5 h-5" />
+                        <span>Take photo</span>
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => fileInputRef.current?.click()}
+                        className="py-5 rounded-[20px] ios-tile flex flex-col items-center justify-center gap-1.5 text-[13.5px] font-medium text-neutral-700 active:scale-[0.98] transition-transform cursor-pointer"
+                      >
+                        <ImageIcon className="w-5 h-5 text-neutral-500" />
+                        <span>Gallery</span>
+                      </button>
+                    </div>
                   )}
 
                   {composerFileError && (
@@ -1050,6 +1066,11 @@ export const StreakSetsView: React.FC<StreakSetsViewProps> = ({
           </div>
         </div>
       )}
+      <InAppCameraModal
+        isOpen={isCameraOpen}
+        onClose={() => setIsCameraOpen(false)}
+        onCapture={applyComposerFile}
+      />
     </div>
   );
 };

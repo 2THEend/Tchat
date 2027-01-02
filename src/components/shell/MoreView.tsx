@@ -102,15 +102,9 @@ function LibraryTileGlyph() {
 function StreakSetsTileGlyph() {
   return (
     <svg width="36" height="36" viewBox="0 0 24 24" fill="none" aria-hidden="true">
-      <path
-        d="M12.6 2.8c.2 2.4-.9 4.2-2.2 5.6C9 9.9 7.6 11.4 7.6 13.7a4.6 4.6 0 0 0 9.2 0c0-1.9-.9-3.4-2.1-4.6-.1 1.1-.6 2-1.4 2.5.4-2.8-.1-6.1-.7-8.8Z"
-        fill="#FF9500"
-      />
-      <path
-        d="M12.1 18.3a2.1 2.1 0 0 1-2.1-2.1c0-1.1.7-1.9 1.6-2.7.2-.2.6-.1.7.2.2.7.6 1.2 1.1 1.6.4.4.8.8.8 1.5 0 .8-.9 1.5-2.1 1.5Z"
-        fill="#FFFFFF"
-        fillOpacity="0.9"
-      />
+      <rect x="2.25" y="4.5" width="19.5" height="15" rx="4.2" fill="#D97706" />
+      <circle cx="9.6" cy="12" r="3.4" stroke="#FFFFFF" strokeWidth="1.8" />
+      <circle cx="14.4" cy="12" r="3.4" stroke="#FFFFFF" strokeWidth="1.8" />
     </svg>
   );
 }

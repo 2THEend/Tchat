@@ -8,7 +8,9 @@ import {
   PowerOff,
   AlertCircle,
   Loader2,
-  Paperclip,
+  Plus,
+  Camera,
+  Image as ImageIcon,
   Lock,
   CircleDot,
   Mic,
@@ -46,6 +48,12 @@ import { FeedVoiceRecorder } from '../feed/FeedVoiceRecorder';
 import { JumpToBottomButton, NewMessagesDivider } from '../shared/JumpToBottomButton';
 import { SendMessageButton } from '../shared/SendMessageButton';
 import { StickerGifPicker } from '../shared/StickerGifPicker';
+import { InAppCameraModal } from '../shared/InAppCameraModal';
+import {
+  clearRoomDraft,
+  getRoomDraft,
+  storeRoomDraft,
+} from '../../domains/conversations/conversationState';
 import {
   encodeSilentMessage,
   encodeStickerMessage,
@@ -118,11 +126,13 @@ export function CircleConversationView({
   const [isEndModalOpen, setIsEndModalOpen] = useState(false);
   const [viewingProfileUserId, setViewingProfileUserId] = useState<string | null>(null);
 
-  const [inputText, setInputText] = useState('');
+  const [inputText, setInputText] = useState(() => getRoomDraft('circle', initialCircle.id));
   const [isSending, setIsSending] = useState(false);
   const [isUploadingMedia, setIsUploadingMedia] = useState(false);
   const [isRecordingVoice, setIsRecordingVoice] = useState(false);
   const [isPickerOpen, setIsPickerOpen] = useState(false);
+  const [isAttachMenuOpen, setIsAttachMenuOpen] = useState(false);
+  const [isCameraOpen, setIsCameraOpen] = useState(false);
   const [pendingVoiceFile, setPendingVoiceFile] = useState<File | null>(null);
   const [allowRecipientSave, setAllowRecipientSave] = useState(true);
 
@@ -164,6 +174,7 @@ export function CircleConversationView({
 
   useEffect(() => {
     setPromptsDismissed(isCheckInDismissed('circle', circle.id));
+    setInputText(getRoomDraft('circle', circle.id));
   }, [circle.id]);
 
   // #21: Circle Room Call state (calm opt-in, no loud ringing)
@@ -460,6 +471,7 @@ export function CircleConversationView({
     }
 
     setInputText('');
+    clearRoomDraft('circle', circle.id);
     const sentFileName = pendingVoiceFile?.name;
     setPendingVoiceFile(null);
     setAllowRecipientSave(true);
@@ -496,10 +508,8 @@ export function CircleConversationView({
     await submitCircleMessage(false);
   };
 
-  const handleFileChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
-    if (!file || !canInteract) return;
-
+  const sendMediaFileDirect = async (file: File) => {
+    if (!canInteract) return;
     setIsUploadingMedia(true);
     setActionError(null);
 
@@ -519,6 +529,12 @@ export function CircleConversationView({
 
     setIsUploadingMedia(false);
     if (fileInputRef.current) fileInputRef.current.value = '';
+  };
+
+  const handleFileChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file || !canInteract) return;
+    await sendMediaFileDirect(file);
   };
 
   const handleSelectSticker = async (emoji: string) => {
@@ -1102,6 +1118,7 @@ export function CircleConversationView({
             prompts={getCheckInPrompts('circle', circle.id)}
             onSelectPrompt={(prompt) => {
               setInputText(prompt);
+              storeRoomDraft('circle', circle.id, prompt);
               dismissCheckIn('circle', circle.id);
               setPromptsDismissed(true);
               inputRef.current?.focus();
@@ -1167,26 +1184,66 @@ export function CircleConversationView({
                 className="hidden"
               />
 
-              <button
-                type="button"
-                onClick={() => fileInputRef.current?.click()}
-                disabled={isUploadingMedia || isSending || Boolean(pendingVoiceFile)}
-                className="w-[38px] h-[38px] rounded-full bg-white ring-[0.5px] ring-black/[0.08] text-neutral-600 hover:text-neutral-900 flex items-center justify-center transition-colors cursor-pointer disabled:opacity-45 shrink-0 active:scale-95"
-                aria-label="Attach media"
-              >
-                {isUploadingMedia ? (
-                  <Loader2 className="w-4 h-4 animate-spin text-[#007AFF]" />
-                ) : (
-                  <Paperclip className="w-[18px] h-[18px] stroke-[2]" />
+              <div className="relative shrink-0">
+                {isAttachMenuOpen && (
+                  <>
+                    <div
+                      className="fixed inset-0 z-30"
+                      onClick={() => setIsAttachMenuOpen(false)}
+                    />
+                    <div className="absolute left-0 bottom-full mb-2 w-48 rounded-[18px] bg-white/95 backdrop-blur-xl ring-[0.5px] ring-black/[0.08] shadow-[0_12px_32px_rgba(0,0,0,0.16)] overflow-hidden divide-y divide-black/[0.05] z-40 animate-in fade-in slide-in-from-bottom-2 duration-120">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setIsAttachMenuOpen(false);
+                          setIsCameraOpen(true);
+                        }}
+                        className="w-full px-3.5 py-2.5 text-[14px] font-medium text-neutral-900 hover:bg-black/[0.04] flex items-center gap-2.5 cursor-pointer"
+                      >
+                        <Camera className="w-4 h-4 text-[#007AFF] shrink-0" />
+                        <span>Take photo</span>
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setIsAttachMenuOpen(false);
+                          fileInputRef.current?.click();
+                        }}
+                        className="w-full px-3.5 py-2.5 text-[14px] font-medium text-neutral-900 hover:bg-black/[0.04] flex items-center gap-2.5 cursor-pointer"
+                      >
+                        <ImageIcon className="w-4 h-4 text-neutral-500 shrink-0" />
+                        <span>Photo, video or file</span>
+                      </button>
+                    </div>
+                  </>
                 )}
-              </button>
+                <button
+                  type="button"
+                  onClick={() => setIsAttachMenuOpen((v) => !v)}
+                  disabled={isUploadingMedia || isSending || Boolean(pendingVoiceFile)}
+                  className={`w-[38px] h-[38px] rounded-full bg-white ring-[0.5px] ring-black/[0.08] text-neutral-700 hover:text-neutral-900 flex items-center justify-center transition-all cursor-pointer disabled:opacity-45 shrink-0 active:scale-95 ${
+                    isAttachMenuOpen ? 'rotate-45 text-[#007AFF]' : ''
+                  }`}
+                  aria-label="Add media"
+                >
+                  {isUploadingMedia ? (
+                    <Loader2 className="w-4 h-4 animate-spin text-[#007AFF]" />
+                  ) : (
+                    <Plus className="w-5 h-5 stroke-[2]" />
+                  )}
+                </button>
+              </div>
 
               <div className="flex-1 min-w-0 h-[38px] bg-white ring-[0.5px] ring-black/[0.1] rounded-full focus-within:ring-2 focus-within:ring-[#007AFF]/35 transition-shadow flex items-center">
                 <input
                   ref={inputRef}
                   type="text"
                   value={inputText}
-                  onChange={(e) => setInputText(e.target.value)}
+                  onChange={(e) => {
+                    const val = e.target.value;
+                    setInputText(val);
+                    storeRoomDraft('circle', circle.id, val);
+                  }}
                   placeholder={pendingVoiceFile ? 'Add a caption...' : 'Message'}
                   maxLength={1000}
                   disabled={isSending || isUploadingMedia}
@@ -1494,6 +1551,12 @@ export function CircleConversationView({
         onClose={() => setIsPickerOpen(false)}
         onSelectSticker={handleSelectSticker}
         onSelectGifFile={handleSelectGifFile}
+      />
+
+      <InAppCameraModal
+        isOpen={isCameraOpen}
+        onClose={() => setIsCameraOpen(false)}
+        onCapture={(file) => void sendMediaFileDirect(file)}
       />
 
       {isStartCallSheetOpen && (

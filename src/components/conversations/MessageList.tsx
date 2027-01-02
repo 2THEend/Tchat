@@ -41,6 +41,7 @@ interface MessageListProps {
   onToggleReaction?: (messageId: string, emoji: string) => void;
   onRequestDeleteMessage?: (msg: TchatMessage) => void;
   onRequestReportMessage?: (msg: TchatMessage) => void;
+  onPullUpSwitcher?: () => void;
 }
 
 const FIVE_MINUTES_MS = 5 * 60 * 1000;
@@ -94,9 +95,12 @@ export const MessageList: React.FC<MessageListProps> = ({
   onToggleReaction,
   onRequestDeleteMessage,
   onRequestReportMessage,
+  onPullUpSwitcher,
 }) => {
   const scrollEndRef = useRef<HTMLDivElement>(null);
   const containerRef = useRef<HTMLDivElement>(null);
+  const pullUpStartYRef = useRef<number | null>(null);
+  const [pullUpDistance, setPullUpDistance] = useState(0);
   const isNearBottomRef = useRef<boolean>(true);
   const prevLastIdRef = useRef<string | null>(null);
   const initializedUnreadRef = useRef<boolean>(false);
@@ -241,6 +245,50 @@ export const MessageList: React.FC<MessageListProps> = ({
         ref={containerRef}
         id="conversation-message-list"
         onScroll={handleScroll}
+        onTouchStart={(e) => {
+          if (!onPullUpSwitcher) return;
+          const el = containerRef.current;
+          if (!el) return;
+          const atBottom = el.scrollHeight - el.scrollTop - el.clientHeight <= 6;
+          if (atBottom) {
+            pullUpStartYRef.current = e.touches[0].clientY;
+          } else {
+            pullUpStartYRef.current = null;
+          }
+        }}
+        onTouchMove={(e) => {
+          if (!onPullUpSwitcher || pullUpStartYRef.current === null) return;
+          const el = containerRef.current;
+          if (!el) return;
+          const atBottom = el.scrollHeight - el.scrollTop - el.clientHeight <= 6;
+          if (!atBottom) {
+            pullUpStartYRef.current = null;
+            if (pullUpDistance !== 0) setPullUpDistance(0);
+            return;
+          }
+          const deltaUp = pullUpStartYRef.current - e.touches[0].clientY;
+          if (deltaUp > 12) {
+            setPullUpDistance(Math.min(84, deltaUp - 12));
+          } else if (pullUpDistance !== 0) {
+            setPullUpDistance(0);
+          }
+        }}
+        onTouchEnd={() => {
+          if (pullUpDistance >= 52 && onPullUpSwitcher) {
+            try {
+              navigator.vibrate?.(12);
+            } catch {
+              // Ignore unsupported haptics
+            }
+            onPullUpSwitcher();
+          }
+          pullUpStartYRef.current = null;
+          setPullUpDistance(0);
+        }}
+        onTouchCancel={() => {
+          pullUpStartYRef.current = null;
+          setPullUpDistance(0);
+        }}
         className="flex-1 overflow-y-auto px-3.5 py-4 space-y-1.5"
       >
       {messages.map((msg, index) => {
@@ -651,6 +699,17 @@ export const MessageList: React.FC<MessageListProps> = ({
           document.body
         )}
       </div>
+      {pullUpDistance > 6 && (
+        <div
+          className="pointer-events-none absolute left-1/2 -translate-x-1/2 bottom-3 z-10 px-3.5 py-1.5 rounded-full bg-white/95 backdrop-blur-md ring-[0.5px] ring-black/[0.08] shadow-md text-[12px] font-semibold text-neutral-700 transition-opacity"
+          style={{
+            opacity: Math.min(1, pullUpDistance / 44),
+            transform: `translate(-50%, -${Math.min(18, pullUpDistance * 0.22)}px)`,
+          }}
+        >
+          {pullUpDistance >= 52 ? 'Release to switch chat' : 'Pull up to switch chat'}
+        </div>
+      )}
       <JumpToBottomButton
         visible={showJumpButton}
         newCount={newBelowCount}

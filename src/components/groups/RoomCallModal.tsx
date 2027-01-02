@@ -91,6 +91,8 @@ export const RoomCallModal: React.FC<RoomCallModalProps> = ({
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [isMuted, setIsMuted] = useState(false);
   const [isCameraOn, setIsCameraOn] = useState(initialVideo);
+  const [facingMode, setFacingMode] = useState<'user' | 'environment'>('user');
+  const [isFlippingCamera, setIsFlippingCamera] = useState(false);
   const [localStream, setLocalStream] = useState<MediaStream | null>(null);
   const [remoteStreams, setRemoteStreams] = useState<Record<string, MediaStream>>({});
   const [speakingIds, setSpeakingIds] = useState<Record<string, boolean>>({});
@@ -123,6 +125,7 @@ export const RoomCallModal: React.FC<RoomCallModalProps> = ({
         setStatus(nextStatus);
         if (err) setErrorMsg(err);
       },
+      onFacingModeChange: setFacingMode,
     });
     meshRef.current = manager;
 
@@ -170,8 +173,15 @@ export const RoomCallModal: React.FC<RoomCallModalProps> = ({
     void updateRoomCallParticipantState(call.id, isMuted, next);
   };
 
-  const handleFlipCamera = () => {
-    void meshRef.current?.flipCamera();
+  const handleFlipCamera = async () => {
+    if (!meshRef.current || isFlippingCamera) return;
+    setIsFlippingCamera(true);
+    try {
+      const nextMode = await meshRef.current.flipCamera();
+      setFacingMode(nextMode);
+    } finally {
+      setIsFlippingCamera(false);
+    }
   };
 
   const handleLeave = async () => {
@@ -329,7 +339,11 @@ export const RoomCallModal: React.FC<RoomCallModalProps> = ({
                 }`}
               >
                 {hasLiveVideo ? (
-                  <StreamVideo stream={stream} muted={isMe} mirrored={isMe} />
+                  <StreamVideo
+                    stream={stream}
+                    muted={isMe}
+                    mirrored={isMe && facingMode === 'user'}
+                  />
                 ) : (
                   <div className="flex flex-col items-center justify-center gap-3 p-4">
                     {p.avatar_url ? (
@@ -394,11 +408,12 @@ export const RoomCallModal: React.FC<RoomCallModalProps> = ({
         {isCameraOn && (
           <button
             type="button"
-            onClick={handleFlipCamera}
+            disabled={isFlippingCamera}
+            onClick={() => void handleFlipCamera()}
             aria-label="Switch camera"
-            className="w-14 h-14 rounded-full bg-white/14 hover:bg-white/20 text-white flex items-center justify-center active:scale-95 transition-all cursor-pointer"
+            className="w-14 h-14 rounded-full bg-white/14 hover:bg-white/20 text-white flex items-center justify-center active:scale-95 transition-all cursor-pointer disabled:opacity-50"
           >
-            <RefreshCw className="w-5 h-5" />
+            <RefreshCw className={`w-5 h-5 ${isFlippingCamera ? 'animate-spin' : ''}`} />
           </button>
         )}
 

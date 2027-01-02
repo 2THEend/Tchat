@@ -1,5 +1,5 @@
 import React, { useState, useRef, useEffect, KeyboardEvent } from 'react';
-import { AlertCircle, Plus, Mic, Smile, X } from 'lucide-react';
+import { AlertCircle, Plus, Mic, Smile, X, Camera, Image as ImageIcon } from 'lucide-react';
 import { MAX_MESSAGE_LENGTH, validateTextMessageContent } from '../../domains/conversations/validation';
 import { validateMediaFile } from '../../domains/media/validation';
 import { uploadMediaFile } from '../../domains/media/mediaService';
@@ -13,6 +13,7 @@ import { FeedMediaDraft } from '../../domains/feed/types';
 import { FeedVoiceRecorder } from '../feed/FeedVoiceRecorder';
 import { SendMessageButton } from '../shared/SendMessageButton';
 import { StickerGifPicker } from '../shared/StickerGifPicker';
+import { InAppCameraModal } from '../shared/InAppCameraModal';
 import { MediaAttachmentPreview } from './MediaAttachmentPreview';
 import { MediaCategory, TchatMediaAsset } from '../../domains/media/types';
 
@@ -72,6 +73,8 @@ export const MessageComposer: React.FC<MessageComposerProps> = ({
   const [isUploadingMedia, setIsUploadingMedia] = useState<boolean>(false);
   const [isRecordingVoice, setIsRecordingVoice] = useState<boolean>(false);
   const [isPickerOpen, setIsPickerOpen] = useState<boolean>(false);
+  const [isAttachMenuOpen, setIsAttachMenuOpen] = useState<boolean>(false);
+  const [isCameraOpen, setIsCameraOpen] = useState<boolean>(false);
 
   const textareaRef = useRef<HTMLTextAreaElement>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
@@ -94,16 +97,15 @@ export const MessageComposer: React.FC<MessageComposerProps> = ({
     };
   }, [thumbnailUrl]);
 
-  const handleFileSelect = (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
-    e.target.value = '';
-
-    if (!file) return;
-
+  const applySelectedFile = (file: File) => {
     const validation = validateMediaFile(file);
     if (!validation.isValid || !validation.mediaType) {
       setValidationError(validation.error || 'Invalid file format.');
       return;
+    }
+
+    if (thumbnailUrl) {
+      URL.revokeObjectURL(thumbnailUrl);
     }
 
     setValidationError(null);
@@ -116,6 +118,13 @@ export const MessageComposer: React.FC<MessageComposerProps> = ({
     } else {
       setThumbnailUrl(null);
     }
+  };
+
+  const handleFileSelect = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file) return;
+    applySelectedFile(file);
   };
 
   const handleSelectGifFile = (file: File) => {
@@ -318,17 +327,53 @@ export const MessageComposer: React.FC<MessageComposerProps> = ({
         />
       ) : (
         <div className="flex items-end gap-2">
-          {/* Attachment Button */}
-          <button
-            id="btn-attach-media"
-            type="button"
-            onClick={() => fileInputRef.current?.click()}
-            disabled={disabled || isSending || isUploadingMedia || selectedFile !== null}
-            aria-label="Attach media"
-            className="w-9 h-9 rounded-full bg-white ring-[0.5px] ring-black/[0.08] shadow-[0_1px_3px_rgba(0,0,0,0.04)] hover:bg-neutral-50 text-neutral-700 flex items-center justify-center transition-all disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer shrink-0 active:scale-95"
-          >
-            <Plus className="w-5 h-5 stroke-[2]" />
-          </button>
+          {/* Attachment Button (+ opens Camera / Library menu) */}
+          <div className="relative shrink-0">
+            {isAttachMenuOpen && (
+              <>
+                <div
+                  className="fixed inset-0 z-30"
+                  onClick={() => setIsAttachMenuOpen(false)}
+                />
+                <div className="absolute left-0 bottom-full mb-2 w-48 rounded-[18px] bg-white/95 backdrop-blur-xl ring-[0.5px] ring-black/[0.08] shadow-[0_12px_32px_rgba(0,0,0,0.16)] overflow-hidden divide-y divide-black/[0.05] z-40 animate-in fade-in slide-in-from-bottom-2 duration-120">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setIsAttachMenuOpen(false);
+                      setIsCameraOpen(true);
+                    }}
+                    className="w-full px-3.5 py-2.5 text-[14px] font-medium text-neutral-900 hover:bg-black/[0.04] flex items-center gap-2.5 cursor-pointer"
+                  >
+                    <Camera className="w-4 h-4 text-[#007AFF] shrink-0" />
+                    <span>Take photo</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setIsAttachMenuOpen(false);
+                      fileInputRef.current?.click();
+                    }}
+                    className="w-full px-3.5 py-2.5 text-[14px] font-medium text-neutral-900 hover:bg-black/[0.04] flex items-center gap-2.5 cursor-pointer"
+                  >
+                    <ImageIcon className="w-4 h-4 text-neutral-500 shrink-0" />
+                    <span>Photo, video or file</span>
+                  </button>
+                </div>
+              </>
+            )}
+            <button
+              id="btn-attach-media"
+              type="button"
+              onClick={() => setIsAttachMenuOpen((v) => !v)}
+              disabled={disabled || isSending || isUploadingMedia || selectedFile !== null}
+              aria-label="Add media"
+              className={`w-9 h-9 rounded-full bg-white ring-[0.5px] ring-black/[0.08] shadow-[0_1px_3px_rgba(0,0,0,0.04)] hover:bg-neutral-50 text-neutral-700 flex items-center justify-center transition-all disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer shrink-0 active:scale-95 ${
+                isAttachMenuOpen ? 'rotate-45 text-[#007AFF]' : ''
+              }`}
+            >
+              <Plus className="w-5 h-5 stroke-[2]" />
+            </button>
+          </div>
 
           {/* Rounded iOS Input Field */}
           <div className="flex-1 min-w-0 relative rounded-[20px] bg-white ring-[0.5px] ring-black/[0.08] shadow-[0_1px_3px_rgba(0,0,0,0.04)] focus-within:ring-[#007AFF]/45 transition-all flex items-end">
@@ -404,6 +449,12 @@ export const MessageComposer: React.FC<MessageComposerProps> = ({
         onClose={() => setIsPickerOpen(false)}
         onSelectSticker={handleSelectSticker}
         onSelectGifFile={handleSelectGifFile}
+      />
+
+      <InAppCameraModal
+        isOpen={isCameraOpen}
+        onClose={() => setIsCameraOpen(false)}
+        onCapture={applySelectedFile}
       />
     </footer>
   );

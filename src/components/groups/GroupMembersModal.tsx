@@ -62,6 +62,7 @@ export function GroupMembersModal({
   const [actionError, setActionError] = useState<string | null>(null);
   const [managingMember, setManagingMember] = useState<TchatGroupMember | null>(null);
   const [confirmAction, setConfirmAction] = useState<'remove' | 'ban' | 'transfer' | null>(null);
+  const [confirmRole, setConfirmRole] = useState<GroupRole | null>(null);
   const [isBusy, setIsBusy] = useState(false);
 
   const isAdmin = currentUserRole === 'admin';
@@ -98,6 +99,7 @@ export function GroupMembersModal({
     setTab('members');
     setManagingMember(null);
     setConfirmAction(null);
+    setConfirmRole(null);
     void loadData();
   }, [isOpen, loadData]);
 
@@ -122,6 +124,7 @@ export function GroupMembersModal({
     }
     setManagingMember(null);
     setConfirmAction(null);
+    setConfirmRole(null);
     await loadData();
     onMembersChanged?.();
   };
@@ -215,6 +218,7 @@ export function GroupMembersModal({
               if (managingMember) {
                 setManagingMember(null);
                 setConfirmAction(null);
+                setConfirmRole(null);
                 setActionError(null);
               } else {
                 onClose();
@@ -280,21 +284,37 @@ export function GroupMembersModal({
                     ] as const
                   ).map(({ role, label, Icon }) => {
                     const isCurrent = managingMember.role === role;
+                    const isConfirmingRole = confirmRole === role;
                     return (
                       <button
                         key={role}
                         type="button"
                         disabled={isBusy || isCurrent}
-                        onClick={() =>
-                          void runAction(() =>
-                            assignMemberRole(groupId, managingMember.user_id, role)
-                          )
-                        }
-                        className="w-full px-4 py-3 flex items-center justify-between text-[14.5px] text-neutral-900 hover:bg-black/[0.02] disabled:opacity-55 cursor-pointer"
+                        onClick={() => {
+                          setConfirmAction(null);
+                          if (isConfirmingRole) {
+                            void runAction(() =>
+                              assignMemberRole(groupId, managingMember.user_id, role)
+                            );
+                          } else {
+                            setConfirmRole(role);
+                          }
+                        }}
+                        className={`w-full px-4 py-3 flex items-center justify-between text-[14.5px] disabled:opacity-55 cursor-pointer transition-colors ${
+                          isConfirmingRole
+                            ? 'bg-[#007AFF]/[0.08] text-[#007AFF] font-semibold'
+                            : 'text-neutral-900 hover:bg-black/[0.02]'
+                        }`}
                       >
                         <span className="inline-flex items-center gap-2.5">
-                          <Icon className="w-4 h-4 text-neutral-500" />
-                          <span>{label}</span>
+                          <Icon
+                            className={`w-4 h-4 ${
+                              isConfirmingRole ? 'text-[#007AFF]' : 'text-neutral-500'
+                            }`}
+                          />
+                          <span>
+                            {isConfirmingRole ? `Tap again to set ${label}` : label}
+                          </span>
                         </span>
                         {isCurrent && (
                           <span className="text-[12px] font-semibold text-[#007AFF]">Current</span>
@@ -306,13 +326,16 @@ export function GroupMembersModal({
                   <button
                     type="button"
                     disabled={isBusy}
-                    onClick={() =>
-                      confirmAction === 'transfer'
-                        ? void runAction(() =>
-                            transferGroupAdmin(groupId, managingMember.user_id)
-                          )
-                        : setConfirmAction('transfer')
-                    }
+                    onClick={() => {
+                      setConfirmRole(null);
+                      if (confirmAction === 'transfer') {
+                        void runAction(() =>
+                          transferGroupAdmin(groupId, managingMember.user_id)
+                        );
+                      } else {
+                        setConfirmAction('transfer');
+                      }
+                    }}
                     className="w-full px-4 py-3 flex items-center justify-between text-[14.5px] text-[#007AFF] font-medium hover:bg-[#007AFF]/[0.05] cursor-pointer"
                   >
                     <span className="inline-flex items-center gap-2.5">
@@ -558,6 +581,7 @@ export function GroupMembersModal({
                           type="button"
                           onClick={() => {
                             setConfirmAction(null);
+                            setConfirmRole(null);
                             setActionError(null);
                             setManagingMember(member);
                           }}

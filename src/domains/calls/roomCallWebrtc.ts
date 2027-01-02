@@ -32,6 +32,7 @@ export interface RoomCallMeshCallbacks {
   onRemoteStreamsChange: (streams: Record<string, MediaStream>) => void;
   onSpeakingChange: (speakingIds: Record<string, boolean>) => void;
   onStatusChange: (status: 'connecting' | 'connected' | 'error', error?: string | null) => void;
+  onFacingModeChange?: (mode: 'user' | 'environment') => void;
 }
 
 export class RoomCallMeshManager {
@@ -214,26 +215,41 @@ export class RoomCallMeshManager {
       return false;
     }
 
+    // Stop and release existing video tracks BEFORE calling getUserMedia.
+    // Mobile Android/iOS devices refuse to open front and rear cameras simultaneously.
+    const hadLiveVideo = this.localStream.getVideoTracks().length > 0;
+    if (hadLiveVideo) {
+      this.localStream.getVideoTracks().forEach((t) => {
+        t.stop();
+        this.localStream?.removeTrack(t);
+      });
+      await new Promise((r) => window.setTimeout(r, 110));
+    }
+
     try {
       const camStream = await navigator.mediaDevices.getUserMedia({
-        video: { facingMode: this.facingMode, width: { ideal: 640 }, height: { ideal: 480 } },
+        video: {
+          facingMode: { ideal: this.facingMode },
+          width: { ideal: 640 },
+          height: { ideal: 480 },
+        },
         audio: false,
       });
       const newTrack = camStream.getVideoTracks()[0];
-      if (!newTrack) return false;
+      if (!newTrack) {
+        this.isCameraOn = false;
+        this.callbacks.onLocalStream(new MediaStream(this.localStream.getTracks()));
+        return false;
+      }
 
       if (this.destroyed) {
         newTrack.stop();
         return false;
       }
 
-      // Remove any previous video tracks
-      this.localStream.getVideoTracks().forEach((t) => {
-        t.stop();
-        this.localStream?.removeTrack(t);
-      });
       this.localStream.addTrack(newTrack);
       this.isCameraOn = true;
+      this.callbacks.onFacingModeChange?.(this.facingMode);
       this.callbacks.onLocalStream(new MediaStream(this.localStream.getTracks()));
 
       for (const [peerId, pc] of this.peers.entries()) {
@@ -249,14 +265,27 @@ export class RoomCallMeshManager {
       }
       return true;
     } catch {
+      // Fallback: if switching failed, revert facingMode and try restoring camera
+      if (hadLiveVideo) {
+        this.isCameraOn = false;
+        this.callbacks.onLocalStream(new MediaStream(this.localStream.getTracks()));
+      }
       return this.isCameraOn;
     }
   }
 
-  public async flipCamera(): Promise<void> {
-    if (!this.isCameraOn) return;
-    this.facingMode = this.facingMode === 'user' ? 'environment' : 'user';
-    await this.setCameraEnabled(true);
+  public async flipCamera(): Promise<'user' | 'environment'> {
+    if (!this.isCameraOn) return this.facingMode;
+    const prevMode = this.facingMode;
+    const nextMode: 'user' | 'environment' = prevMode === 'user' ? 'environment' : 'user';
+    this.facingMode = nextMode;
+    const ok = await this.setCameraEnabled(true);
+    if (!ok) {
+      this.facingMode = prevMode;
+      await this.setCameraEnabled(true);
+    }
+    this.callbacks.onFacingModeChange?.(this.facingMode);
+    return this.facingMode;
   }
 
   private async ensurePeer(peerId: string, createOffer: boolean): Promise<RTCPeerConnection> {

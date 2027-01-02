@@ -10,6 +10,7 @@ import {
   MicOff,
   Loader2,
   AlertCircle,
+  ArrowLeftRight,
 } from 'lucide-react';
 import { TchatParticipantProfile } from '../../domains/conversations/types';
 import {
@@ -33,6 +34,7 @@ interface ConversationHeaderProps {
   isArchived?: boolean;
   onArchive?: () => void;
   onUnarchive?: () => void;
+  onOpenSwitcher?: () => void;
 }
 
 export function ConversationHeader({
@@ -47,6 +49,7 @@ export function ConversationHeader({
   isArchived = false,
   onArchive,
   onUnarchive,
+  onOpenSwitcher,
 }: ConversationHeaderProps) {
   const [isMenuOpen, setIsMenuOpen] = useState(false);
   const [menuPos, setMenuPos] = useState<{ top: number; right: number }>({ top: 64, right: 16 });
@@ -236,6 +239,22 @@ export function ConversationHeader({
                   {hasPendingStreak && (
                     <span className="w-2 h-2 rounded-full bg-amber-500 shrink-0" />
                   )}
+                </button>
+              )}
+
+              {onOpenSwitcher && (
+                <button
+                  id="btn-menu-switch-chat"
+                  type="button"
+                  role="menuitem"
+                  onClick={() => {
+                    setIsMenuOpen(false);
+                    onOpenSwitcher();
+                  }}
+                  className="w-full px-4 py-3 text-[14px] text-neutral-900 hover:bg-black/[0.04] flex items-center gap-2.5 cursor-pointer transition-colors"
+                >
+                  <ArrowLeftRight className="w-4 h-4 text-[#007AFF] shrink-0" />
+                  <span>Switch chat</span>
                 </button>
               )}
 

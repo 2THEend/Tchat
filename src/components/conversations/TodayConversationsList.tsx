@@ -1,6 +1,6 @@
 import React, { useState, useEffect, useRef, useMemo, useCallback } from 'react';
 import { createPortal } from 'react-dom';
-import { MessageSquare, Clock, Archive, RotateCcw, Mail, MailOpen } from 'lucide-react';
+import { MessageSquare, Clock, Archive, RotateCcw, Mail, MailOpen, Pin, PinOff } from 'lucide-react';
 import { TchatConversation } from '../../domains/conversations/types';
 import { shouldConversationAppearOnHome } from '../../domains/conversations/validation';
 import {
@@ -21,6 +21,13 @@ import { getFeedInitials } from '../../domains/feed/validation';
 import { formatConversationPreview } from '../../domains/groups/replyFormat';
 import { StreakMark } from '../streaks/StreakMark';
 import { useFocusMode, shouldHideUnreadBadgeForUser } from '../../domains/focus/focusService';
+import {
+  getAllConversationDrafts,
+  getPinnedConversationIds,
+  subscribeDraftChanges,
+  subscribePinnedConversations,
+  togglePinnedConversationId,
+} from '../../domains/conversations/conversationState';
 
 interface TodayConversationsListProps {
   conversations: TchatConversation[];
@@ -81,6 +88,12 @@ export const TodayConversationsList: React.FC<TodayConversationsListProps> = ({
   const [manualUnreadIds, setManualUnreadIds] = useState<Set<string>>(() =>
     getManualUnreadIds(currentUserId)
   );
+  const [draftsMap, setDraftsMap] = useState<Record<string, string>>(() =>
+    getAllConversationDrafts()
+  );
+  const [pinnedIds, setPinnedIds] = useState<string[]>(() =>
+    getPinnedConversationIds(currentUserId)
+  );
   const touchStateRef = useRef<{ id: string; startX: number; startY: number; baseOffset: number } | null>(null);
   const longPressRef = useRef<number | null>(null);
   const didLongPressRef = useRef<boolean>(false);
@@ -115,18 +128,27 @@ export const TodayConversationsList: React.FC<TodayConversationsListProps> = ({
     [conversations]
   );
 
-  // Search filter (matches cleaned preview text, never raw quote prefixes)
+  // Search filter (matches cleaned preview text, never raw quote prefixes) + pinned-first sort
   const todayConversations = useMemo(() => {
     const q = searchQuery.toLowerCase().trim();
-    if (!q) return rawTodayConversations;
-    return rawTodayConversations.filter((conv) => {
-      const partner = conv.other_participant;
-      const nameMatch = partner?.display_name?.toLowerCase().includes(q);
-      const usernameMatch = partner?.username?.toLowerCase().includes(q);
-      const cleanPreview = formatConversationPreview(conv.last_message_preview, '').toLowerCase();
-      return Boolean(nameMatch || usernameMatch || cleanPreview.includes(q));
+    const filtered = !q
+      ? rawTodayConversations
+      : rawTodayConversations.filter((conv) => {
+          const partner = conv.other_participant;
+          const nameMatch = partner?.display_name?.toLowerCase().includes(q);
+          const usernameMatch = partner?.username?.toLowerCase().includes(q);
+          const cleanPreview = formatConversationPreview(conv.last_message_preview, '').toLowerCase();
+          const draftMatch = (draftsMap[conv.id] || '').toLowerCase().includes(q);
+          return Boolean(nameMatch || usernameMatch || cleanPreview.includes(q) || draftMatch);
+        });
+    if (pinnedIds.length === 0) return filtered;
+    const rank = new Map(pinnedIds.map((id, idx) => [id, idx]));
+    return [...filtered].sort((a, b) => {
+      const aPin = rank.has(a.id) ? rank.get(a.id)! : Infinity;
+      const bPin = rank.has(b.id) ? rank.get(b.id)! : Infinity;
+      return aPin - bPin;
     });
-  }, [rawTodayConversations, searchQuery]);
+  }, [rawTodayConversations, searchQuery, draftsMap, pinnedIds]);
 
   const fetchStreakForConversation = useCallback(async (convId: string) => {
     try {
@@ -202,6 +224,20 @@ export const TodayConversationsList: React.FC<TodayConversationsListProps> = ({
     setManualUnreadIds(getManualUnreadIds(currentUserId));
     return subscribeManualUnread(() => {
       setManualUnreadIds(getManualUnreadIds(currentUserId));
+    });
+  }, [currentUserId]);
+
+  useEffect(() => {
+    setDraftsMap(getAllConversationDrafts());
+    return subscribeDraftChanges(() => {
+      setDraftsMap(getAllConversationDrafts());
+    });
+  }, []);
+
+  useEffect(() => {
+    setPinnedIds(getPinnedConversationIds(currentUserId));
+    return subscribePinnedConversations(() => {
+      setPinnedIds(getPinnedConversationIds(currentUserId));
     });
   }, [currentUserId]);
 
@@ -286,7 +322,7 @@ export const TodayConversationsList: React.FC<TodayConversationsListProps> = ({
   const openContextMenu = (conv: TchatConversation, clientX: number, clientY: number) => {
     setContextMenu({
       conv,
-      top: Math.min(window.innerHeight - 140, Math.max(72, clientY - 10)),
+      top: Math.min(window.innerHeight - 200, Math.max(72, clientY - 10)),
       left: Math.min(window.innerWidth - 196, Math.max(12, clientX - 88)),
     });
   };
@@ -381,6 +417,8 @@ export const TodayConversationsList: React.FC<TodayConversationsListProps> = ({
             const isUnread = unread > 0 || isManualUnread;
             const isArchiving = isArchivingId === conv.id;
             const streak = streaksMap[conv.id];
+            const draftText = draftsMap[conv.id];
+            const isPinned = pinnedIds.includes(conv.id);
             const restingOffset =
               swipedId === conv.id ? (swipedSide === 'right' ? 84 : -84) : 0;
             const currentOffset = swipeOffset[conv.id] ?? restingOffset;
@@ -548,19 +586,29 @@ export const TodayConversationsList: React.FC<TodayConversationsListProps> = ({
                         )}
                       </div>
 
-                      <span className="text-[12px] text-neutral-400 tabular-nums shrink-0">
-                        {timeDisplay}
+                      <span className="inline-flex items-center gap-1 text-[12px] text-neutral-400 tabular-nums shrink-0">
+                        {isPinned && (
+                          <Pin className="w-3 h-3 text-[#007AFF] shrink-0" aria-label="Pinned chat" />
+                        )}
+                        <span>{timeDisplay}</span>
                       </span>
                     </div>
 
                     <div className="flex items-center justify-between gap-2">
-                      <p
-                        className={`text-[13px] truncate ${
-                          isUnread ? 'text-neutral-900 font-medium' : 'text-neutral-500'
-                        }`}
-                      >
-                        {formatConversationPreview(conv.last_message_preview, 'No messages yet')}
-                      </p>
+                      {draftText ? (
+                        <p className="text-[13px] truncate text-neutral-600">
+                          <span className="font-semibold text-[#007AFF]">Draft: </span>
+                          {draftText.replace(/\s+/g, ' ').trim()}
+                        </p>
+                      ) : (
+                        <p
+                          className={`text-[13px] truncate ${
+                            isUnread ? 'text-neutral-900 font-medium' : 'text-neutral-500'
+                          }`}
+                        >
+                          {formatConversationPreview(conv.last_message_preview, 'No messages yet')}
+                        </p>
+                      )}
                       {!((focus.enabled && focus.muteBadges) && shouldHideUnreadBadgeForUser(partner?.id)) && (
                         unread > 0 ? (
                           <span className="min-w-[20px] h-[20px] px-1.5 rounded-full bg-[#007AFF] text-white text-[11px] font-semibold flex items-center justify-center shrink-0 tabular-nums">
@@ -645,6 +693,28 @@ export const TodayConversationsList: React.FC<TodayConversationsListProps> = ({
                   <>
                     <Mail className="w-4 h-4 text-[#007AFF]" />
                     <span>Mark unread</span>
+                  </>
+                )}
+              </button>
+              <button
+                type="button"
+                role="menuitem"
+                onClick={() => {
+                  const target = contextMenu.conv;
+                  setContextMenu(null);
+                  togglePinnedConversationId(currentUserId, target.id);
+                }}
+                className="w-full px-3.5 py-2.5 text-[14px] text-neutral-900 hover:bg-neutral-100 flex items-center gap-2.5 cursor-pointer"
+              >
+                {pinnedIds.includes(contextMenu.conv.id) ? (
+                  <>
+                    <PinOff className="w-4 h-4 text-[#007AFF]" />
+                    <span>Unpin chat</span>
+                  </>
+                ) : (
+                  <>
+                    <Pin className="w-4 h-4 text-[#007AFF]" />
+                    <span>Pin chat</span>
                   </>
                 )}
               </button>

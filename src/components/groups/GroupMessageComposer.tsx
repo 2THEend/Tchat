@@ -1,13 +1,19 @@
 import React, { useState, useRef, useEffect, ChangeEvent, KeyboardEvent } from 'react';
-import { Paperclip, AlertCircle, X, Lock, Mic, Smile } from 'lucide-react';
+import { Plus, AlertCircle, X, Lock, Mic, Smile, Camera, Image as ImageIcon } from 'lucide-react';
 import { GroupLifecycleStatus, GroupMessageMedia } from '../../domains/groups/types';
 import { MediaAttachmentPreview } from '../conversations/MediaAttachmentPreview';
 import { FeedVoiceRecorder } from '../feed/FeedVoiceRecorder';
 import { SendMessageButton } from '../shared/SendMessageButton';
 import { StickerGifPicker } from '../shared/StickerGifPicker';
+import { InAppCameraModal } from '../shared/InAppCameraModal';
 import { FeedMediaDraft } from '../../domains/feed/types';
 import { validateMediaFile } from '../../domains/media/validation';
 import { ReplyTarget, encodeStickerMessage } from '../../domains/groups/replyFormat';
+import {
+  clearRoomDraft,
+  getRoomDraft,
+  storeRoomDraft,
+} from '../../domains/conversations/conversationState';
 
 interface GroupMessageComposerProps {
   groupId: string;
@@ -28,6 +34,7 @@ interface GroupMessageComposerProps {
 const MAX_MESSAGE_LENGTH = 2000;
 
 export const GroupMessageComposer: React.FC<GroupMessageComposerProps> = ({
+  groupId,
   isGroupActive,
   lifecycleStatus,
   replyingTo = null,
@@ -37,14 +44,20 @@ export const GroupMessageComposer: React.FC<GroupMessageComposerProps> = ({
   cooldownRemaining = 0,
   insertedPrompt = null,
 }) => {
-  const [content, setContent] = useState<string>('');
+  const [content, setContent] = useState<string>(() => getRoomDraft('group', groupId));
   const [selectedFile, setSelectedFile] = useState<File | null>(null);
   const [filePreviewUrl, setFilePreviewUrl] = useState<string | null>(null);
   const [allowRecipientSave, setAllowRecipientSave] = useState<boolean>(true);
   const [isSending, setIsSending] = useState<boolean>(false);
   const [isRecordingVoice, setIsRecordingVoice] = useState<boolean>(false);
   const [isPickerOpen, setIsPickerOpen] = useState<boolean>(false);
+  const [isAttachMenuOpen, setIsAttachMenuOpen] = useState<boolean>(false);
+  const [isCameraOpen, setIsCameraOpen] = useState<boolean>(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
+
+  useEffect(() => {
+    setContent(getRoomDraft('group', groupId));
+  }, [groupId]);
 
   const fileInputRef = useRef<HTMLInputElement>(null);
   const textareaRef = useRef<HTMLTextAreaElement>(null);
@@ -69,9 +82,10 @@ export const GroupMessageComposer: React.FC<GroupMessageComposerProps> = ({
   useEffect(() => {
     if (!insertedPrompt) return;
     setContent(insertedPrompt.text);
+    storeRoomDraft('group', groupId, insertedPrompt.text);
     setErrorMessage(null);
     textareaRef.current?.focus();
-  }, [insertedPrompt]);
+  }, [insertedPrompt, groupId]);
 
   // Clean up object URL
   useEffect(() => {
@@ -107,11 +121,8 @@ export const GroupMessageComposer: React.FC<GroupMessageComposerProps> = ({
     );
   }
 
-  const handleFileChange = (e: ChangeEvent<HTMLInputElement>) => {
+  const applySelectedFile = (file: File) => {
     setErrorMessage(null);
-    const file = e.target.files?.[0];
-    if (!file) return;
-
     const validation = validateMediaFile(file);
     if (!validation.isValid) {
       setErrorMessage(validation.error || 'Invalid media file');
@@ -129,6 +140,12 @@ export const GroupMessageComposer: React.FC<GroupMessageComposerProps> = ({
     } else {
       setFilePreviewUrl(null);
     }
+  };
+
+  const handleFileChange = (e: ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    applySelectedFile(file);
   };
 
   const handleSelectGifFile = (file: File) => {
@@ -219,6 +236,7 @@ export const GroupMessageComposer: React.FC<GroupMessageComposerProps> = ({
       }
 
       setContent('');
+      clearRoomDraft('group', groupId);
       handleRemoveAttachment();
       if (textareaRef.current) {
         textareaRef.current.style.height = '38px';
@@ -315,7 +333,7 @@ export const GroupMessageComposer: React.FC<GroupMessageComposerProps> = ({
         />
       ) : (
         <div className="flex items-end gap-2">
-          {/* Attachment Button */}
+          {/* Attachment Button (+ opens Camera / Library menu) */}
           <input
             ref={fileInputRef}
             type="file"
@@ -325,17 +343,53 @@ export const GroupMessageComposer: React.FC<GroupMessageComposerProps> = ({
             id="group-media-file-input"
             disabled={isSending}
           />
-          <button
-            type="button"
-            id="btn-group-attach-media"
-            onClick={() => fileInputRef.current?.click()}
-            disabled={isSending || Boolean(selectedFile)}
-            className="w-[38px] h-[38px] rounded-full bg-white ring-[0.5px] ring-black/[0.08] text-neutral-600 hover:text-neutral-900 flex items-center justify-center transition-colors cursor-pointer shrink-0 disabled:opacity-45 active:scale-95"
-            title="Attach photo or media"
-            aria-label="Attach photo or media"
-          >
-            <Paperclip className="w-[18px] h-[18px] stroke-[2]" />
-          </button>
+          <div className="relative shrink-0">
+            {isAttachMenuOpen && (
+              <>
+                <div
+                  className="fixed inset-0 z-30"
+                  onClick={() => setIsAttachMenuOpen(false)}
+                />
+                <div className="absolute left-0 bottom-full mb-2 w-48 rounded-[18px] bg-white/95 backdrop-blur-xl ring-[0.5px] ring-black/[0.08] shadow-[0_12px_32px_rgba(0,0,0,0.16)] overflow-hidden divide-y divide-black/[0.05] z-40 animate-in fade-in slide-in-from-bottom-2 duration-120">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setIsAttachMenuOpen(false);
+                      setIsCameraOpen(true);
+                    }}
+                    className="w-full px-3.5 py-2.5 text-[14px] font-medium text-neutral-900 hover:bg-black/[0.04] flex items-center gap-2.5 cursor-pointer"
+                  >
+                    <Camera className="w-4 h-4 text-[#007AFF] shrink-0" />
+                    <span>Take photo</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setIsAttachMenuOpen(false);
+                      fileInputRef.current?.click();
+                    }}
+                    className="w-full px-3.5 py-2.5 text-[14px] font-medium text-neutral-900 hover:bg-black/[0.04] flex items-center gap-2.5 cursor-pointer"
+                  >
+                    <ImageIcon className="w-4 h-4 text-neutral-500 shrink-0" />
+                    <span>Photo, video or file</span>
+                  </button>
+                </div>
+              </>
+            )}
+            <button
+              type="button"
+              id="btn-group-attach-media"
+              onClick={() => setIsAttachMenuOpen((v) => !v)}
+              disabled={isSending || Boolean(selectedFile)}
+              className={`w-[38px] h-[38px] rounded-full bg-white ring-[0.5px] ring-black/[0.08] text-neutral-700 hover:text-neutral-900 flex items-center justify-center transition-all cursor-pointer shrink-0 disabled:opacity-45 active:scale-95 ${
+                isAttachMenuOpen ? 'rotate-45 text-[#007AFF]' : ''
+              }`}
+              title="Add media"
+              aria-label="Add media"
+            >
+              <Plus className="w-5 h-5 stroke-[2]" />
+            </button>
+          </div>
 
           {/* Pill Textarea */}
           <div className="flex-1 min-w-0 relative rounded-[20px] bg-white ring-[0.5px] ring-black/[0.1] focus-within:ring-2 focus-within:ring-[#007AFF]/35 transition-shadow flex items-end">
@@ -343,7 +397,11 @@ export const GroupMessageComposer: React.FC<GroupMessageComposerProps> = ({
               ref={textareaRef}
               id="group-message-input"
               value={content}
-              onChange={(e) => setContent(e.target.value)}
+              onChange={(e) => {
+                const val = e.target.value;
+                setContent(val);
+                storeRoomDraft('group', groupId, val);
+              }}
               onKeyDown={handleKeyDown}
               placeholder={selectedFile ? 'Add a caption...' : 'Message'}
               rows={1}
@@ -405,6 +463,12 @@ export const GroupMessageComposer: React.FC<GroupMessageComposerProps> = ({
         onClose={() => setIsPickerOpen(false)}
         onSelectSticker={handleSelectSticker}
         onSelectGifFile={handleSelectGifFile}
+      />
+
+      <InAppCameraModal
+        isOpen={isCameraOpen}
+        onClose={() => setIsCameraOpen(false)}
+        onCapture={applySelectedFile}
       />
     </div>
   );

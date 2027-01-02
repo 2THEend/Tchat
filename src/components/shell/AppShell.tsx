@@ -1599,6 +1599,8 @@ export function AppShell() {
               initialReplyTarget={pendingReplyTarget}
               onInitialReplyConsumed={() => setPendingReplyTarget(null)}
               onBack={handleCloseConversation}
+              allConversations={conversations}
+              onSwitchConversation={handleOpenConversation}
             />
           ) : activeGroupSpace ? (
             <ActiveGroupView
