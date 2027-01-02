@@ -432,6 +432,25 @@ export async function markConversationRead(
 }
 
 /**
+ * Checks whether mutual read receipts are visible in a 1:1 conversation
+ * (both participants must have read_receipts_enabled = true).
+ */
+export async function getConversationReadReceiptsVisible(
+  conversationId: string
+): Promise<boolean> {
+  if (!supabase || !conversationId) return true;
+  try {
+    const { data, error } = await supabase.rpc('get_conversation_read_receipts_visible', {
+      p_conversation_id: conversationId,
+    });
+    if (error || typeof data !== 'boolean') return true;
+    return data;
+  } catch {
+    return true;
+  }
+}
+
+/**
  * Explicitly archives a 1:1 conversation for the current user.
  * 
  * - Per-user organizational state (does NOT affect the other participant)

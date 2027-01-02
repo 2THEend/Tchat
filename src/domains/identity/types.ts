@@ -15,6 +15,7 @@ export interface TchatProfile {
   bio: string | null;
   is_searchable?: boolean;
   allow_connection_requests?: boolean;
+  read_receipts_enabled?: boolean;
   created_at: string;
   updated_at: string;
 }

@@ -368,8 +368,9 @@ export async function updateOwnProfile(
 }
 
 export interface PrivacySettingsInput {
-  is_searchable: boolean;
-  allow_connection_requests: boolean;
+  is_searchable?: boolean;
+  allow_connection_requests?: boolean;
+  read_receipts_enabled?: boolean;
 }
 
 function isPrivacySchemaPendingError(err: { message?: string; code?: string } | null | undefined): boolean {
@@ -405,8 +406,9 @@ export async function updateOwnPrivacySettings(
 
   try {
     const { data: rpcData, error: rpcError } = await supabase.rpc('update_own_privacy_settings', {
-      p_is_searchable: input.is_searchable,
-      p_allow_connection_requests: input.allow_connection_requests,
+      p_is_searchable: input.is_searchable ?? null,
+      p_allow_connection_requests: input.allow_connection_requests ?? null,
+      p_read_receipts_enabled: input.read_receipts_enabled ?? null,
     });
 
     if (!rpcError && rpcData) {
@@ -424,13 +426,22 @@ export async function updateOwnPrivacySettings(
       return { success: false, error: 'User is not authenticated.' };
     }
 
+    const patch: Record<string, unknown> = {
+      updated_at: new Date().toISOString(),
+    };
+    if (typeof input.is_searchable === 'boolean') {
+      patch.is_searchable = input.is_searchable;
+    }
+    if (typeof input.allow_connection_requests === 'boolean') {
+      patch.allow_connection_requests = input.allow_connection_requests;
+    }
+    if (typeof input.read_receipts_enabled === 'boolean') {
+      patch.read_receipts_enabled = input.read_receipts_enabled;
+    }
+
     const { data: updatedProfile, error: updateError } = await supabase
       .from('profiles')
-      .update({
-        is_searchable: input.is_searchable,
-        allow_connection_requests: input.allow_connection_requests,
-        updated_at: new Date().toISOString(),
-      })
+      .update(patch)
       .eq('id', currentUserId)
       .select('*')
       .single();

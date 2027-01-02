@@ -243,6 +243,49 @@ export async function getSignedMediaUrl(
 }
 
 /**
+ * Fetches a single media asset by ID (subject to participant RLS) to immediately
+ * hydrate incoming realtime messages that only carry media_asset_id.
+ */
+export async function getMediaAssetById(
+  mediaAssetId: string
+): Promise<TchatMediaAsset | null> {
+  if (!supabase || !mediaAssetId) return null;
+
+  try {
+    const { data, error } = await supabase
+      .from('media_assets')
+      .select(
+        'id, conversation_id, uploader_id, storage_path, media_type, mime_type, file_size_bytes, original_filename, allow_recipient_save, is_saved, saved_at, saved_by_id, expires_at, created_at'
+      )
+      .eq('id', mediaAssetId)
+      .maybeSingle();
+
+    if (error || !data) return null;
+
+    const expired = isMediaExpired(data.expires_at, Boolean(data.is_saved));
+    return {
+      id: data.id,
+      conversation_id: data.conversation_id,
+      uploader_id: data.uploader_id,
+      storage_path: expired ? null : data.storage_path,
+      media_type: data.media_type,
+      mime_type: data.mime_type,
+      file_size_bytes: data.file_size_bytes ? Number(data.file_size_bytes) : null,
+      original_filename: data.original_filename,
+      allow_recipient_save: data.allow_recipient_save !== false,
+      is_saved: Boolean(data.is_saved),
+      saved_at: data.saved_at,
+      saved_by_id: data.saved_by_id,
+      expires_at: data.expires_at,
+      created_at: data.created_at,
+      is_expired: expired,
+    };
+  } catch {
+    return null;
+  }
+}
+
+/**
  * Clears signed URL cache for a specific media asset or all assets.
  */
 export function clearSignedUrlCache(storagePath?: string): void {
@@ -252,3 +295,4 @@ export function clearSignedUrlCache(storagePath?: string): void {
     signedUrlCache.clear();
   }
 }
+

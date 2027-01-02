@@ -11,9 +11,11 @@ import {
   getConversationMessages,
   sendMessage as apiSendMessage,
   markConversationRead,
+  getConversationReadReceiptsVisible,
   archiveConversation,
   unarchiveConversation,
 } from '../../domains/conversations/conversationsService';
+import { getMediaAssetById } from '../../domains/media/mediaService';
 import { clearConversationManualUnread } from '../../domains/conversations/unreadMarks';
 import { getConversationStreaks } from '../../domains/streaks/streaksService';
 import { getActiveCallForConversation } from '../../domains/calls/callsService';
@@ -70,6 +72,11 @@ export const ConversationView: React.FC<ConversationViewProps> = ({
   const [isSchemaPending, setIsSchemaPending] = useState<boolean>(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [isArchivedState, setIsArchivedState] = useState<boolean>(isArchived);
+  const [readReceiptsVisible, setReadReceiptsVisible] = useState<boolean>(true);
+  const readReceiptsVisibleRef = useRef<boolean>(true);
+  useEffect(() => {
+    readReceiptsVisibleRef.current = readReceiptsVisible;
+  }, [readReceiptsVisible]);
   const { reactionsByMessage, reactionNotice, toggleReaction, removeMessageReactions } = useContainerReactions(
     'dm',
     conversationId,
@@ -159,6 +166,13 @@ export const ConversationView: React.FC<ConversationViewProps> = ({
         clearConversationManualUnread(currentUserId, conversationId);
         markConversationRead(conversationId, currentUserId).catch(() => {});
       }
+      getConversationReadReceiptsVisible(conversationId)
+        .then((visible) => {
+          if (isMountedRef.current) {
+            setReadReceiptsVisible(visible);
+          }
+        })
+        .catch(() => {});
     } catch (err: any) {
       if (isMountedRef.current) {
         setErrorMessage(err?.message || 'Error loading conversation messages.');
@@ -203,6 +217,30 @@ export const ConversationView: React.FC<ConversationViewProps> = ({
           return [...prev, incomingMsg];
         });
 
+        // Hydrate media asset immediately for realtime messages so VNs/photos never flash expired
+        if (incomingMsg.media_asset_id && !incomingMsg.media) {
+          const targetAssetId = incomingMsg.media_asset_id;
+          const targetMsgId = incomingMsg.id;
+          const hydrate = async (attempt = 0) => {
+            const asset = await getMediaAssetById(targetAssetId);
+            if (!isMountedRef.current) return;
+            if (asset) {
+              setMessages((prev) =>
+                prev.map((m) =>
+                  m.id === targetMsgId || m.media_asset_id === targetAssetId
+                    ? { ...m, media: asset }
+                    : m
+                )
+              );
+            } else if (attempt < 2) {
+              window.setTimeout(() => {
+                if (isMountedRef.current) hydrate(attempt + 1);
+              }, 350 * (attempt + 1));
+            }
+          };
+          hydrate();
+        }
+
         if (incomingMsg.sender_id !== currentUserId) {
           markConversationRead(conversationId, currentUserId).catch(() => {});
           loadStreaks();
@@ -210,7 +248,23 @@ export const ConversationView: React.FC<ConversationViewProps> = ({
       },
       onMessageUpdated: (updatedMsg) => {
         setMessages((prev) =>
-          prev.map((m) => (m.id === updatedMsg.id ? { ...m, ...updatedMsg } : m))
+          prev.map((m) => {
+            if (m.id !== updatedMsg.id) return m;
+            const isMine = updatedMsg.sender_id === currentUserId;
+            const maskedStatus =
+              isMine && !readReceiptsVisibleRef.current && updatedMsg.status === 'read'
+                ? 'delivered'
+                : updatedMsg.status;
+            const maskedReadAt =
+              isMine && !readReceiptsVisibleRef.current ? null : updatedMsg.read_at;
+            return {
+              ...m,
+              ...updatedMsg,
+              status: maskedStatus,
+              read_at: maskedReadAt,
+              media: updatedMsg.media || m.media,
+            };
+          })
         );
       },
       onMessageDeleted: (deletedId) => {
@@ -507,6 +561,7 @@ export const ConversationView: React.FC<ConversationViewProps> = ({
           currentUserId={currentUserId}
           partner={partner}
           conversationId={conversationId}
+          readReceiptsVisible={readReceiptsVisible}
           onRetryMessage={handleRetryMessage}
           onMediaSaved={handleMediaSaved}
           onReplyMessage={setReplyingTo}

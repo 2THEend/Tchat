@@ -213,7 +213,7 @@ export const GroupMediaBubble: React.FC<GroupMediaBubbleProps> = ({
         ? createPortal(
             <div
               id={`group-media-modal-${assetState.id}`}
-              className="fixed inset-0 z-[100] bg-[#1C1C1E]/94 backdrop-blur-sm flex flex-col items-center justify-center animate-in fade-in duration-150"
+              className="fixed inset-0 z-[100] bg-black/96 backdrop-blur-sm flex flex-col items-center justify-center animate-in fade-in duration-150"
               onClick={(e) => {
                 e.stopPropagation();
                 closeViewer();
@@ -224,7 +224,7 @@ export const GroupMediaBubble: React.FC<GroupMediaBubbleProps> = ({
             >
               {/* Safe-area Top Bar: × · status · ••• */}
               <div
-                className="absolute top-0 left-0 right-0 px-4 pt-[max(0.75rem,env(safe-area-inset-top,0px))] pb-3 flex items-center justify-between z-[110]"
+                className="absolute top-0 left-0 right-0 px-4 pt-[max(0.75rem,env(safe-area-inset-top,0px))] pb-6 bg-gradient-to-b from-black/70 via-black/30 to-transparent flex items-center justify-between z-[110]"
                 onClick={(e) => e.stopPropagation()}
                 onPointerDown={(e) => e.stopPropagation()}
                 onPointerUp={(e) => e.stopPropagation()}
@@ -241,7 +241,7 @@ export const GroupMediaBubble: React.FC<GroupMediaBubbleProps> = ({
                   <X className="w-5 h-5 stroke-[2]" />
                 </button>
 
-                <span className="px-2 truncate text-[13px] font-medium text-white/80 tabular-nums select-none">
+                <span className="px-2 truncate text-[13px] font-medium text-white/90 tabular-nums select-none">
                   {statusLabel}
                 </span>
 
@@ -327,7 +327,7 @@ export const GroupMediaBubble: React.FC<GroupMediaBubbleProps> = ({
 
               {/* Centered Media */}
               <div
-                className="max-w-full max-h-full px-4 flex items-center justify-center"
+                className="w-full h-full p-0 sm:p-6 flex items-center justify-center overflow-hidden"
                 onClick={(e) => e.stopPropagation()}
               >
                 {assetState.media_type === 'video' ? (
@@ -336,7 +336,11 @@ export const GroupMediaBubble: React.FC<GroupMediaBubbleProps> = ({
                     controls
                     autoPlay
                     playsInline
-                    className="max-h-[82vh] max-w-[94vw] object-contain rounded-xl shadow-2xl"
+                    className={`object-contain sm:rounded-2xl shadow-2xl bg-black transition-transform duration-200 ${
+                      isRotated
+                        ? 'rotate-90 max-w-[100dvh] max-h-[100vw] w-auto h-auto'
+                        : 'w-full h-full max-w-[100vw] max-h-[100dvh] sm:max-w-[92vw] sm:max-h-[90vh]'
+                    }`}
                   />
                 ) : (
                   <img
@@ -344,8 +348,10 @@ export const GroupMediaBubble: React.FC<GroupMediaBubbleProps> = ({
                     alt="Media preview"
                     draggable={false}
                     onContextMenu={(e) => e.preventDefault()}
-                    className={`max-h-[82vh] max-w-[94vw] object-contain rounded-xl transition-transform duration-200 select-none shadow-2xl ${
-                      isRotated ? 'rotate-90' : ''
+                    className={`object-contain sm:rounded-2xl transition-transform duration-200 select-none shadow-2xl ${
+                      isRotated
+                        ? 'rotate-90 max-w-[100dvh] max-h-[100vw] w-auto h-auto'
+                        : 'w-full h-full max-w-[100vw] max-h-[100dvh] sm:max-w-[92vw] sm:max-h-[90vh]'
                     }`}
                     referrerPolicy="no-referrer"
                   />

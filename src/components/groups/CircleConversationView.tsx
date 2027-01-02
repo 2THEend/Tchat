@@ -36,6 +36,7 @@ import {
   subscribeToCircleMessages,
   resyncCircleMessages,
 } from '../../domains/groups/realtime';
+import { getMediaAssetById } from '../../domains/media/mediaService';
 import { CircleMembersModal } from './CircleMembersModal';
 import { GroupMediaBubble } from './GroupMediaBubble';
 import { OtherUserProfileModal } from '../profile/OtherUserProfileModal';
@@ -236,6 +237,38 @@ export function CircleConversationView({
           if (prev.some((m) => m.id === newMsg.id)) return prev;
           return [...prev, newMsg];
         });
+        if (newMsg.media_asset_id && !newMsg.media) {
+          const targetAssetId = newMsg.media_asset_id;
+          const targetMsgId = newMsg.id;
+          getMediaAssetById(targetAssetId).then((asset) => {
+            if (!asset) return;
+            setMessages((prev) =>
+              prev.map((m) =>
+                m.id === targetMsgId || m.media_asset_id === targetAssetId
+                  ? {
+                      ...m,
+                      media: {
+                        id: asset.id,
+                        uploader_id: asset.uploader_id,
+                        storage_path: asset.storage_path,
+                        media_type: asset.media_type,
+                        mime_type: asset.mime_type,
+                        file_size_bytes: asset.file_size_bytes,
+                        original_filename: asset.original_filename,
+                        allow_recipient_save: asset.allow_recipient_save,
+                        is_saved: asset.is_saved,
+                        saved_at: asset.saved_at,
+                        saved_by_id: asset.saved_by_id,
+                        expires_at: asset.expires_at,
+                        created_at: asset.created_at,
+                        is_expired: Boolean(asset.is_expired),
+                      },
+                    }
+                  : m
+              )
+            );
+          });
+        }
         advanceReadMarker(newMsg.id);
       },
       onMessageDeleted: (deletedId) => {

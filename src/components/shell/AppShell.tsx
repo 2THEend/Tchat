@@ -10,7 +10,7 @@ import { AuthEntry } from '../auth/AuthEntry';
 import { IdentitySetup } from '../identity/IdentitySetup';
 import { HomeAuthenticatedView } from '../home/HomeAuthenticatedView';
 import { ProfileView } from '../profile/ProfileView';
-import { SettingsView } from '../settings/SettingsView';
+import { SettingsSection, SettingsView } from '../settings/SettingsView';
 import { FeedView } from '../places/FeedView';
 import { FeedPostDetailView } from '../feed/FeedPostDetailView';
 import { FeedAudience, TchatFeedPost } from '../../domains/feed/types';
@@ -109,6 +109,7 @@ export function AppShell() {
   const [isFindingPeople, setIsFindingPeople] = useState<boolean>(false);
   const [isNewChatOpen, setIsNewChatOpen] = useState<boolean>(false);
   const [isViewingSettings, setIsViewingSettings] = useState<boolean>(false);
+  const [settingsSection, setSettingsSection] = useState<SettingsSection | null>(null);
   const [isHistoryDrawerOpen, setIsHistoryDrawerOpen] = useState<boolean>(false);
   const [historyDrawerTab, setHistoryDrawerTab] = useState<HistoryDrawerTab>('chats');
   const [historyDrawerSearchFocused, setHistoryDrawerSearchFocused] = useState<boolean>(false);
@@ -125,6 +126,7 @@ export function AppShell() {
 
   const handleOpenConnections = useCallback((tab: ConnectionsActiveTab = 'connections') => {
     setIsViewingSettings(false);
+    setSettingsSection(null);
     setConnectionsActiveTab(tab);
     setIsViewingConnections(true);
   }, []);
@@ -358,6 +360,172 @@ export function AppShell() {
     setPendingReplyTarget(null);
     setActiveConversation(null);
     clearStoredActiveConversationId();
+  }, []);
+
+  // Native-style mobile swipe-back / system back navigation via single History API guard entry.
+  // Swiping back steps out of the topmost sheet/sub-screen -> chat -> tab -> Home,
+  // and only exits the app once already resting at Home root.
+  const hasDismissibleLayer = Boolean(
+    user &&
+      profile &&
+      (isHistoryDrawerOpen ||
+        pendingInviteCode ||
+        isFindingPeople ||
+        isNewChatOpen ||
+        isDiscoveringGroups ||
+        isMyCirclesOpen ||
+        activeConversation ||
+        activeGroupSpace ||
+        selectedGroupId ||
+        isCreatingGroup ||
+        viewingGroup ||
+        isViewingConnections ||
+        isViewingSettings ||
+        activeFeedPost ||
+        currentPlace !== 'home')
+  );
+
+  const backSentinelActiveRef = useRef<boolean>(false);
+  const [backPopTick, setBackPopTick] = useState<number>(0);
+  const hasDismissibleLayerRef = useRef<boolean>(hasDismissibleLayer);
+  useEffect(() => {
+    hasDismissibleLayerRef.current = hasDismissibleLayer;
+  }, [hasDismissibleLayer]);
+
+  const dismissTopLayerRef = useRef<() => void>(() => {});
+  useEffect(() => {
+    dismissTopLayerRef.current = () => {
+      if (isHistoryDrawerOpen) {
+        setIsHistoryDrawerOpen(false);
+        setHistoryDrawerSearchFocused(false);
+        return;
+      }
+      if (pendingInviteCode) {
+        setPendingInviteCode(null);
+        return;
+      }
+      if (isFindingPeople) {
+        setIsFindingPeople(false);
+        if (user) refreshConnectionCounts(user.id);
+        return;
+      }
+      if (isNewChatOpen) {
+        setIsNewChatOpen(false);
+        return;
+      }
+      if (isDiscoveringGroups) {
+        setIsDiscoveringGroups(false);
+        return;
+      }
+      if (isMyCirclesOpen) {
+        setIsMyCirclesOpen(false);
+        return;
+      }
+      if (activeConversation) {
+        handleCloseConversation();
+        return;
+      }
+      if (activeGroupSpace) {
+        setActiveGroupSpace(null);
+        setReturnToGroupSpace(null);
+        setInitialCircleToOpen(null);
+        if (user) refreshUserGroups(user.id);
+        return;
+      }
+      if (selectedGroupId) {
+        if (returnToGroupSpace && returnToGroupSpace.id === selectedGroupId) {
+          const restored = returnToGroupSpace;
+          setReturnToGroupSpace(null);
+          setSelectedGroupId(null);
+          setActiveGroupSpace(restored);
+        } else {
+          setReturnToGroupSpace(null);
+          setSelectedGroupId(null);
+        }
+        if (user) refreshUserGroups(user.id);
+        return;
+      }
+      if (isCreatingGroup) {
+        setIsCreatingGroup(false);
+        return;
+      }
+      if (viewingGroup) {
+        setViewingGroup(null);
+        return;
+      }
+      if (isViewingConnections) {
+        setIsViewingConnections(false);
+        return;
+      }
+      if (isViewingSettings) {
+        if (settingsSection) {
+          setSettingsSection(null);
+        } else {
+          setIsViewingSettings(false);
+        }
+        return;
+      }
+      if (activeFeedPost) {
+        setActiveFeedPost(null);
+        return;
+      }
+      if (currentPlace === 'profile') {
+        setCurrentPlace('more');
+        return;
+      }
+      if (currentPlace !== 'home') {
+        setCurrentPlace('home');
+      }
+    };
+  }, [
+    isHistoryDrawerOpen,
+    pendingInviteCode,
+    isFindingPeople,
+    isNewChatOpen,
+    isDiscoveringGroups,
+    isMyCirclesOpen,
+    activeConversation,
+    activeGroupSpace,
+    selectedGroupId,
+    returnToGroupSpace,
+    isCreatingGroup,
+    viewingGroup,
+    isViewingConnections,
+    isViewingSettings,
+    settingsSection,
+    activeFeedPost,
+    currentPlace,
+    user,
+    handleCloseConversation,
+    refreshConnectionCounts,
+    refreshUserGroups,
+  ]);
+
+  // Ensure exactly one back-guard entry exists whenever deeper than Home root.
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    if (hasDismissibleLayer && !backSentinelActiveRef.current) {
+      window.history.pushState({ tchatBackGuard: true }, '');
+      backSentinelActiveRef.current = true;
+    } else if (!hasDismissibleLayer && backSentinelActiveRef.current) {
+      backSentinelActiveRef.current = false;
+      if (window.history.state?.tchatBackGuard) {
+        window.history.back();
+      }
+    }
+  }, [hasDismissibleLayer, backPopTick]);
+
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    const onPopState = () => {
+      backSentinelActiveRef.current = false;
+      if (hasDismissibleLayerRef.current) {
+        dismissTopLayerRef.current();
+        setBackPopTick((t) => t + 1);
+      }
+    };
+    window.addEventListener('popstate', onPopState);
+    return () => window.removeEventListener('popstate', onPopState);
   }, []);
 
   // Resolve authoritative pending incoming call for the authenticated user
@@ -1602,8 +1770,14 @@ export function AppShell() {
               user={user}
               profile={profile}
               blockedCount={blockedCount}
-              onBack={() => setIsViewingSettings(false)}
+              activeSection={settingsSection}
+              onChangeSection={setSettingsSection}
+              onBack={() => {
+                setSettingsSection(null);
+                setIsViewingSettings(false);
+              }}
               onOpenProfile={() => {
+                setSettingsSection(null);
                 setIsViewingSettings(false);
                 setIsViewingConnections(false);
                 setCurrentPlace('profile');

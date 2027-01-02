@@ -32,6 +32,7 @@ interface MessageListProps {
   currentUserId: string;
   partner: TchatParticipantProfile;
   conversationId: string;
+  readReceiptsVisible?: boolean;
   onRetryMessage?: (msg: TchatMessage) => void;
   onMediaSaved?: (updatedAsset: TchatMediaAsset) => void;
   onReplyMessage?: (target: ReplyTarget) => void;
@@ -84,6 +85,7 @@ export const MessageList: React.FC<MessageListProps> = ({
   currentUserId,
   partner,
   conversationId,
+  readReceiptsVisible = true,
   onRetryMessage,
   onMediaSaved,
   onReplyMessage,
@@ -388,27 +390,23 @@ export const MessageList: React.FC<MessageListProps> = ({
                       onMediaSaved={onMediaSaved}
                     />
                   ) : (
-                    <MediaBubble
-                      media={{
-                        id: msg.media_asset_id!,
-                        conversation_id: conversationId,
-                        uploader_id: msg.sender_id,
-                        storage_path: null,
-                        media_type: 'image',
-                        mime_type: null,
-                        file_size_bytes: null,
-                        original_filename: 'Attachment',
-                        allow_recipient_save: true,
-                        is_saved: false,
-                        expires_at: msg.created_at,
-                        created_at: msg.created_at,
-                        is_expired: false,
-                      }}
-                      currentUserId={currentUserId}
-                      conversationId={conversationId}
-                      isMine={isMine}
-                      onMediaSaved={onMediaSaved}
-                    />
+                    <div
+                      id={`media-loading-${msg.media_asset_id}`}
+                      className={`px-3.5 py-2.5 rounded-[18px] flex items-center gap-2.5 max-w-[220px] select-none shadow-[0_1px_2px_rgba(0,0,0,0.03)] ${
+                        isMine
+                          ? 'bg-[#007AFF]/85 text-white'
+                          : 'bg-white ring-[0.5px] ring-black/[0.06] text-neutral-500'
+                      }`}
+                    >
+                      <div
+                        className={`w-4 h-4 border-2 rounded-full animate-spin shrink-0 ${
+                          isMine
+                            ? 'border-white/35 border-t-white'
+                            : 'border-neutral-300 border-t-neutral-600'
+                        }`}
+                      />
+                      <span className="text-[12.5px] font-medium">Loading media…</span>
+                    </div>
                   )}
                 </div>
               )}
@@ -491,7 +489,11 @@ export const MessageList: React.FC<MessageListProps> = ({
                       <CheckCheck className="w-3.5 h-3.5 text-neutral-400" aria-label="Delivered" />
                     )}
                     {msg.status === 'read' && (
-                      <CheckCheck className="w-3.5 h-3.5 text-[#007AFF]" aria-label="Read" />
+                      readReceiptsVisible ? (
+                        <CheckCheck className="w-3.5 h-3.5 text-[#007AFF]" aria-label="Read" />
+                      ) : (
+                        <CheckCheck className="w-3.5 h-3.5 text-neutral-400" aria-label="Delivered" />
+                      )
                     )}
                     {isFailed && (
                       <span className="inline-flex items-center gap-1 text-[#FF3B30] ml-0.5">

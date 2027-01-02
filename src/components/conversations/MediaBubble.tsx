@@ -309,7 +309,7 @@ export const MediaBubble: React.FC<MediaBubbleProps> = ({
       ? createPortal(
           <div
             id="media-lightbox-modal"
-            className="fixed inset-0 z-[100] bg-[#1C1C1E]/94 backdrop-blur-sm flex flex-col items-center justify-center animate-in fade-in duration-150"
+            className="fixed inset-0 z-[100] bg-black/96 backdrop-blur-sm flex flex-col items-center justify-center animate-in fade-in duration-150"
             onClick={(e) => {
               e.stopPropagation();
               closeViewer();
@@ -319,7 +319,7 @@ export const MediaBubble: React.FC<MediaBubbleProps> = ({
             onContextMenu={(e) => e.preventDefault()}
           >
             <div
-              className="absolute top-0 left-0 right-0 px-4 pt-[max(0.75rem,env(safe-area-inset-top,0px))] pb-3 flex items-center justify-between z-[110]"
+              className="absolute top-0 left-0 right-0 px-4 pt-[max(0.75rem,env(safe-area-inset-top,0px))] pb-6 bg-gradient-to-b from-black/70 via-black/30 to-transparent flex items-center justify-between z-[110]"
               onClick={(e) => e.stopPropagation()}
               onPointerDown={(e) => e.stopPropagation()}
             >
@@ -336,7 +336,7 @@ export const MediaBubble: React.FC<MediaBubbleProps> = ({
                 <X className="w-5 h-5 stroke-[2]" />
               </button>
 
-              <span className="text-[13px] font-medium text-white/85 tabular-nums select-none">
+              <span className="text-[13px] font-medium text-white/90 tabular-nums select-none">
                 {statusLabel}
               </span>
 
@@ -418,7 +418,7 @@ export const MediaBubble: React.FC<MediaBubbleProps> = ({
             </div>
 
             <div
-              className="max-w-full max-h-full px-4 flex items-center justify-center"
+              className="w-full h-full p-0 sm:p-6 flex items-center justify-center overflow-hidden"
               onClick={(e) => e.stopPropagation()}
             >
               {assetState.media_type === 'video' ? (
@@ -430,8 +430,10 @@ export const MediaBubble: React.FC<MediaBubbleProps> = ({
                   playsInline
                   draggable={false}
                   onContextMenu={(e) => e.preventDefault()}
-                  className={`max-h-[82vh] max-w-[94vw] object-contain rounded-xl shadow-2xl transition-transform duration-200 bg-black select-none ${
-                    isHorizontalRotated ? 'rotate-90' : ''
+                  className={`object-contain sm:rounded-2xl shadow-2xl transition-transform duration-200 bg-black select-none ${
+                    isHorizontalRotated
+                      ? 'rotate-90 max-w-[100dvh] max-h-[100vw] w-auto h-auto'
+                      : 'w-full h-full max-w-[100vw] max-h-[100dvh] sm:max-w-[92vw] sm:max-h-[90vh]'
                   }`}
                 />
               ) : (
@@ -440,8 +442,10 @@ export const MediaBubble: React.FC<MediaBubbleProps> = ({
                   alt={assetState.original_filename || 'Media'}
                   draggable={false}
                   onContextMenu={(e) => e.preventDefault()}
-                  className={`max-h-[82vh] max-w-[94vw] object-contain rounded-xl shadow-2xl transition-transform duration-200 select-none ${
-                    isHorizontalRotated ? 'rotate-90' : ''
+                  className={`object-contain sm:rounded-2xl shadow-2xl transition-transform duration-200 select-none ${
+                    isHorizontalRotated
+                      ? 'rotate-90 max-w-[100dvh] max-h-[100vw] w-auto h-auto'
+                      : 'w-full h-full max-w-[100vw] max-h-[100dvh] sm:max-w-[92vw] sm:max-h-[90vh]'
                   }`}
                   referrerPolicy="no-referrer"
                 />

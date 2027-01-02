@@ -265,7 +265,7 @@ export const FeedMediaAttachment: React.FC<FeedMediaAttachmentProps> = ({
               onPointerDown={(e) => e.stopPropagation()}
               onPointerUp={(e) => e.stopPropagation()}
               onContextMenu={(e) => e.preventDefault()}
-              className="fixed inset-0 z-[120] bg-[#1C1C1E]/94 backdrop-blur-md flex flex-col items-center justify-center p-4"
+              className="fixed inset-0 z-[120] bg-black/96 backdrop-blur-md flex flex-col items-center justify-center p-0 sm:p-6"
             >
               <button
                 type="button"
@@ -274,7 +274,7 @@ export const FeedMediaAttachment: React.FC<FeedMediaAttachmentProps> = ({
                   setLightboxOpen(false);
                 }}
                 aria-label="Close video"
-                className="absolute top-[max(1rem,env(safe-area-inset-top,0px))] right-4 w-10 h-10 rounded-full bg-white/15 hover:bg-white/25 text-white flex items-center justify-center backdrop-blur-md cursor-pointer transition-colors"
+                className="absolute top-[max(0.75rem,env(safe-area-inset-top,0px))] right-4 z-10 w-10 h-10 rounded-full bg-white/15 hover:bg-white/25 text-white flex items-center justify-center backdrop-blur-md cursor-pointer transition-colors"
               >
                 <X className="w-5 h-5" />
               </button>
@@ -286,7 +286,7 @@ export const FeedMediaAttachment: React.FC<FeedMediaAttachmentProps> = ({
                 playsInline
                 onClick={(e) => e.stopPropagation()}
                 onContextMenu={(e) => e.preventDefault()}
-                className="max-w-full max-h-[82vh] rounded-2xl shadow-2xl bg-black"
+                className="w-full h-full max-w-[100vw] max-h-[100dvh] sm:max-w-[92vw] sm:max-h-[90vh] object-contain sm:rounded-2xl shadow-2xl bg-black"
               />
             </div>,
             document.body
@@ -339,7 +339,7 @@ export const FeedMediaAttachment: React.FC<FeedMediaAttachmentProps> = ({
             onPointerDown={(e) => e.stopPropagation()}
             onPointerUp={(e) => e.stopPropagation()}
             onContextMenu={(e) => e.preventDefault()}
-            className="fixed inset-0 z-[120] bg-[#1C1C1E]/94 backdrop-blur-md flex flex-col items-center justify-center p-4"
+            className="fixed inset-0 z-[120] bg-black/96 backdrop-blur-md flex flex-col items-center justify-center p-0 sm:p-6"
           >
             <button
               type="button"
@@ -348,7 +348,7 @@ export const FeedMediaAttachment: React.FC<FeedMediaAttachmentProps> = ({
                 setLightboxOpen(false);
               }}
               aria-label="Close viewer"
-              className="absolute top-[max(1rem,env(safe-area-inset-top,0px))] right-4 w-10 h-10 rounded-full bg-white/15 hover:bg-white/25 text-white flex items-center justify-center backdrop-blur-md cursor-pointer transition-colors"
+              className="absolute top-[max(0.75rem,env(safe-area-inset-top,0px))] right-4 z-10 w-10 h-10 rounded-full bg-white/15 hover:bg-white/25 text-white flex items-center justify-center backdrop-blur-md cursor-pointer transition-colors"
             >
               <X className="w-5 h-5" />
             </button>
@@ -358,7 +358,7 @@ export const FeedMediaAttachment: React.FC<FeedMediaAttachmentProps> = ({
               draggable={false}
               onClick={(e) => e.stopPropagation()}
               onContextMenu={(e) => e.preventDefault()}
-              className="max-w-full max-h-[82vh] rounded-2xl object-contain shadow-2xl select-none"
+              className="w-full h-full max-w-[100vw] max-h-[100dvh] sm:max-w-[92vw] sm:max-h-[90vh] sm:rounded-2xl object-contain shadow-2xl select-none"
             />
           </div>,
           document.body
