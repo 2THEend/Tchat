@@ -68,6 +68,15 @@ import {
   getRoomSettings,
   updateRoomSettings,
 } from '../../domains/groups/roomSettingsService';
+import { CheckInPromptBar } from '../shared/CheckInPromptBar';
+import { CircleRecapCard } from './CircleRecapCard';
+import {
+  computeCircleRecap,
+  dismissCheckIn,
+  getCheckInPrompts,
+  isCheckInDismissed,
+  isRoomQuiet,
+} from '../../domains/prompts/checkInPrompts';
 
 interface CircleConversationViewProps {
   circle: TchatCircle;
@@ -137,6 +146,14 @@ export function CircleConversationView({
   const [isRoomSettingsOpen, setIsRoomSettingsOpen] = useState<boolean>(false);
   const [isSavingRoomSettings, setIsSavingRoomSettings] = useState<boolean>(false);
   const [roomSettingsError, setRoomSettingsError] = useState<string | null>(null);
+  const [promptsDismissed, setPromptsDismissed] = useState<boolean>(() =>
+    isCheckInDismissed('circle', initialCircle.id)
+  );
+  const inputRef = useRef<HTMLInputElement>(null);
+
+  useEffect(() => {
+    setPromptsDismissed(isCheckInDismissed('circle', circle.id));
+  }, [circle.id]);
 
   useEffect(() => {
     return () => {
@@ -962,6 +979,13 @@ export function CircleConversationView({
             );
           })
         )}
+          {isExpired && !isLoadingMessages && (
+            <CircleRecapCard
+              recap={computeCircleRecap(circle, parentGroup.name, messages)}
+              onBackToGroup={onBackToGroup}
+            />
+          )}
+
           <div ref={messagesEndRef} />
         </div>
         <JumpToBottomButton
@@ -971,7 +995,25 @@ export function CircleConversationView({
         />
       </div>
 
-      {/* 3. Composer or Join Bar */}
+      {/* 3. Quiet check-in prompts + Composer or Join Bar */}
+      {!isLoadingMessages &&
+        canInteract &&
+        !promptsDismissed &&
+        isRoomQuiet(messages.length > 0 ? messages[messages.length - 1].created_at : null) && (
+          <CheckInPromptBar
+            prompts={getCheckInPrompts('circle', circle.id)}
+            onSelectPrompt={(prompt) => {
+              setInputText(prompt);
+              dismissCheckIn('circle', circle.id);
+              setPromptsDismissed(true);
+              inputRef.current?.focus();
+            }}
+            onDismiss={() => {
+              dismissCheckIn('circle', circle.id);
+              setPromptsDismissed(true);
+            }}
+          />
+        )}
       {!circle.is_member ? (
         <div className="shrink-0 px-4 pt-3 pb-[max(1rem,env(safe-area-inset-bottom,0px))] bg-white/85 backdrop-blur-md border-t border-black/[0.06] flex items-center justify-between gap-3">
           <div className="min-w-0">
@@ -1043,6 +1085,7 @@ export function CircleConversationView({
 
               <div className="flex-1 min-w-0 h-[38px] bg-white ring-[0.5px] ring-black/[0.1] rounded-full focus-within:ring-2 focus-within:ring-[#007AFF]/35 transition-shadow flex items-center">
                 <input
+                  ref={inputRef}
                   type="text"
                   value={inputText}
                   onChange={(e) => setInputText(e.target.value)}

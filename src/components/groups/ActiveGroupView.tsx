@@ -54,6 +54,13 @@ import {
   getRoomSettings,
   updateRoomSettings,
 } from '../../domains/groups/roomSettingsService';
+import { CheckInPromptBar } from '../shared/CheckInPromptBar';
+import {
+  dismissCheckIn,
+  getCheckInPrompts,
+  isCheckInDismissed,
+  isRoomQuiet,
+} from '../../domains/prompts/checkInPrompts';
 
 interface ActiveGroupViewProps {
   group: GroupDetails;
@@ -118,6 +125,15 @@ export function ActiveGroupView({
   const [isRoomSettingsOpen, setIsRoomSettingsOpen] = useState<boolean>(false);
   const [isSavingRoomSettings, setIsSavingRoomSettings] = useState<boolean>(false);
   const [roomSettingsError, setRoomSettingsError] = useState<string | null>(null);
+  const [promptsDismissed, setPromptsDismissed] = useState<boolean>(() =>
+    isCheckInDismissed('group', group.id)
+  );
+  const [insertedPrompt, setInsertedPrompt] = useState<{ text: string; nonce: number } | null>(null);
+
+  useEffect(() => {
+    setPromptsDismissed(isCheckInDismissed('group', group.id));
+    setInsertedPrompt(null);
+  }, [group.id]);
 
   // Member cache for enriching realtime messages
   const memberCacheRef = useRef<Map<string, TchatGroupMember>>(new Map());
@@ -868,7 +884,25 @@ export function ActiveGroupView({
         />
       </div>
 
-      {/* 3. Composer */}
+      {/* 3. Quiet check-in prompts + Composer */}
+      {!isLoadingMessages &&
+        isGroupActive &&
+        !promptsDismissed &&
+        isRoomQuiet(messages.length > 0 ? messages[messages.length - 1].created_at : null) && (
+          <CheckInPromptBar
+            prompts={getCheckInPrompts('group', group.id)}
+            onSelectPrompt={(prompt) => {
+              setInsertedPrompt({ text: prompt, nonce: Date.now() });
+              dismissCheckIn('group', group.id);
+              setPromptsDismissed(true);
+            }}
+            onDismiss={() => {
+              dismissCheckIn('group', group.id);
+              setPromptsDismissed(true);
+            }}
+          />
+        )}
+
       <div className="shrink-0">
         <GroupMessageComposer
           groupId={group.id}
@@ -879,6 +913,7 @@ export function ActiveGroupView({
           onSendMessage={handleSendMessage}
           onUploadMedia={handleUploadMedia}
           cooldownRemaining={isAdminOrMod ? 0 : cooldownRemaining}
+          insertedPrompt={insertedPrompt}
         />
       </div>
 

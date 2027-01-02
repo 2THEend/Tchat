@@ -28,6 +28,7 @@ interface MessageComposerProps {
   disabled?: boolean;
   replyingTo?: ReplyTarget | null;
   onCancelReply?: () => void;
+  insertedPrompt?: { text: string; nonce: number } | null;
 }
 
 export const MessageComposer: React.FC<MessageComposerProps> = ({
@@ -37,6 +38,7 @@ export const MessageComposer: React.FC<MessageComposerProps> = ({
   disabled = false,
   replyingTo = null,
   onCancelReply,
+  insertedPrompt = null,
 }) => {
   // Restore any unsent text draft for this conversation (string-only, never files)
   const [text, setText] = useState<string>(() => getConversationDraft(conversationId));
@@ -52,6 +54,15 @@ export const MessageComposer: React.FC<MessageComposerProps> = ({
       textareaRef.current?.focus();
     }
   }, [replyingTo]);
+
+  // Populate draft when user taps a quiet check-in prompt chip
+  useEffect(() => {
+    if (!insertedPrompt) return;
+    setText(insertedPrompt.text);
+    storeConversationDraft(conversationId, insertedPrompt.text);
+    setValidationError(null);
+    textareaRef.current?.focus();
+  }, [insertedPrompt, conversationId]);
 
   // Media Attachment State
   const [selectedFile, setSelectedFile] = useState<File | null>(null);

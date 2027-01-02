@@ -22,6 +22,7 @@ interface GroupMessageComposerProps {
   ) => Promise<{ error: string | null }>;
   onUploadMedia: (file: File, options?: { allowRecipientSave?: boolean }) => Promise<{ data: GroupMessageMedia | null; error: string | null }>;
   cooldownRemaining?: number;
+  insertedPrompt?: { text: string; nonce: number } | null;
 }
 
 const MAX_MESSAGE_LENGTH = 2000;
@@ -34,6 +35,7 @@ export const GroupMessageComposer: React.FC<GroupMessageComposerProps> = ({
   onSendMessage,
   onUploadMedia,
   cooldownRemaining = 0,
+  insertedPrompt = null,
 }) => {
   const [content, setContent] = useState<string>('');
   const [selectedFile, setSelectedFile] = useState<File | null>(null);
@@ -62,6 +64,14 @@ export const GroupMessageComposer: React.FC<GroupMessageComposerProps> = ({
       textareaRef.current?.focus();
     }
   }, [replyingTo]);
+
+  // Populate draft when user taps a quiet check-in prompt chip
+  useEffect(() => {
+    if (!insertedPrompt) return;
+    setContent(insertedPrompt.text);
+    setErrorMessage(null);
+    textareaRef.current?.focus();
+  }, [insertedPrompt]);
 
   // Clean up object URL
   useEffect(() => {

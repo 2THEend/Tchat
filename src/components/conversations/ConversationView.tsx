@@ -40,6 +40,13 @@ import { StreaksModal } from './streaks/StreaksModal';
 import { OtherUserProfileModal } from '../profile/OtherUserProfileModal';
 import { PendingCallBanner } from './calls/PendingCallBanner';
 import { CallRequestModal } from './calls/CallRequestModal';
+import { CheckInPromptBar } from '../shared/CheckInPromptBar';
+import {
+  dismissCheckIn,
+  getCheckInPrompts,
+  isCheckInDismissed,
+  isRoomQuiet,
+} from '../../domains/prompts/checkInPrompts';
 
 interface ConversationViewProps {
   conversationId: string;
@@ -89,6 +96,15 @@ export const ConversationView: React.FC<ConversationViewProps> = ({
   const [isSubmittingReport, setIsSubmittingReport] = useState(false);
   const [reportError, setReportError] = useState<string | null>(null);
   const [reportNotice, setReportNotice] = useState<string | null>(null);
+  const [promptsDismissed, setPromptsDismissed] = useState<boolean>(() =>
+    isCheckInDismissed('dm', conversationId)
+  );
+  const [insertedPrompt, setInsertedPrompt] = useState<{ text: string; nonce: number } | null>(null);
+
+  useEffect(() => {
+    setPromptsDismissed(isCheckInDismissed('dm', conversationId));
+    setInsertedPrompt(null);
+  }, [conversationId]);
 
   useEffect(() => {
     setIsArchivedState(isArchived);
@@ -578,6 +594,24 @@ export const ConversationView: React.FC<ConversationViewProps> = ({
         />
       )}
 
+      {!isLoading &&
+        !isSchemaPending &&
+        !promptsDismissed &&
+        isRoomQuiet(messages.length > 0 ? messages[messages.length - 1].created_at : null) && (
+          <CheckInPromptBar
+            prompts={getCheckInPrompts('dm', conversationId)}
+            onSelectPrompt={(prompt) => {
+              setInsertedPrompt({ text: prompt, nonce: Date.now() });
+              dismissCheckIn('dm', conversationId);
+              setPromptsDismissed(true);
+            }}
+            onDismiss={() => {
+              dismissCheckIn('dm', conversationId);
+              setPromptsDismissed(true);
+            }}
+          />
+        )}
+
       <MessageComposer
         conversationId={conversationId}
         onSend={handleSendMessage}
@@ -585,6 +619,7 @@ export const ConversationView: React.FC<ConversationViewProps> = ({
         disabled={isSchemaPending}
         replyingTo={replyingTo}
         onCancelReply={() => setReplyingTo(null)}
+        insertedPrompt={insertedPrompt}
       />
 
       <StreaksModal
