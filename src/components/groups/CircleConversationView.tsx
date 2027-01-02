@@ -17,6 +17,7 @@ import {
   Trash2,
   Flag,
   Pin,
+  Smile,
 } from 'lucide-react';
 import {
   CircleMessage,
@@ -43,9 +44,12 @@ import { OtherUserProfileModal } from '../profile/OtherUserProfileModal';
 import { FeedVoiceRecorder } from '../feed/FeedVoiceRecorder';
 import { JumpToBottomButton, NewMessagesDivider } from '../shared/JumpToBottomButton';
 import { SendMessageButton } from '../shared/SendMessageButton';
+import { StickerGifPicker } from '../shared/StickerGifPicker';
 import {
   encodeSilentMessage,
+  encodeStickerMessage,
   isSilentMessage,
+  parseStickerMessage,
   stripSilentMarker,
 } from '../../domains/groups/replyFormat';
 import { FeedMediaDraft } from '../../domains/feed/types';
@@ -98,6 +102,7 @@ export function CircleConversationView({
   const [isSending, setIsSending] = useState(false);
   const [isUploadingMedia, setIsUploadingMedia] = useState(false);
   const [isRecordingVoice, setIsRecordingVoice] = useState(false);
+  const [isPickerOpen, setIsPickerOpen] = useState(false);
   const [pendingVoiceFile, setPendingVoiceFile] = useState<File | null>(null);
   const [allowRecipientSave, setAllowRecipientSave] = useState(true);
 
@@ -424,6 +429,47 @@ export function CircleConversationView({
 
     setIsUploadingMedia(false);
     if (fileInputRef.current) fileInputRef.current.value = '';
+  };
+
+  const handleSelectSticker = async (emoji: string) => {
+    if (isSending || isUploadingMedia || !canInteract) return;
+    setActionError(null);
+    setIsSending(true);
+    const res = await sendCircleMessage(circle.id, encodeStickerMessage(emoji), 'text');
+    setIsSending(false);
+    if (res.data) {
+      const sentMsg = res.data;
+      setMessages((prev) => {
+        if (prev.some((m) => m.id === sentMsg.id)) return prev;
+        return [...prev, sentMsg];
+      });
+      advanceReadMarker(sentMsg.id);
+      if (!isAdminOrMod && slowModeSeconds > 0) {
+        setCooldownRemaining(slowModeSeconds);
+      }
+    } else if (res.error) {
+      setActionError(res.error);
+    }
+  };
+
+  const handleSelectGifFile = async (file: File) => {
+    if (!canInteract) return;
+    setIsUploadingMedia(true);
+    setActionError(null);
+    const uploadRes = await uploadCircleMediaFile(circle.id, parentGroup.id, file);
+    if (uploadRes.data) {
+      const sendRes = await sendCircleMessage(circle.id, file.name, 'media', uploadRes.data.id);
+      if (sendRes.data) {
+        const sentMsg = sendRes.data;
+        setMessages((prev) => {
+          if (prev.some((m) => m.id === sentMsg.id)) return prev;
+          return [...prev, sentMsg];
+        });
+      }
+    } else if (uploadRes.error) {
+      setActionError(uploadRes.error);
+    }
+    setIsUploadingMedia(false);
   };
 
   const handleJoinCircle = async () => {
@@ -862,13 +908,23 @@ export function CircleConversationView({
                       const raw = msg.content || '';
                       const isSilent = isSilentMessage(raw);
                       const clean = stripSilentMarker(raw);
+                      const stickerEmoji = parseStickerMessage(clean);
                       const showBubble =
+                        !stickerEmoji &&
                         clean.trim().length > 0 &&
                         (!msg.media || clean !== msg.media.original_filename);
                       const msgReactions = reactionsByMessage[msg.id] || [];
                       return (
                         <>
-                          {showBubble && (
+                          {stickerEmoji ? (
+                            <span
+                              role="img"
+                              aria-label="Sticker"
+                              className="text-[56px] leading-none py-1 px-1 select-none drop-shadow-[0_2px_6px_rgba(0,0,0,0.08)]"
+                            >
+                              {stickerEmoji}
+                            </span>
+                          ) : showBubble && (
                             <div
                               className={`px-3.5 py-2 rounded-[20px] text-[15px] leading-[1.38] break-words ${
                                 isMe
@@ -985,15 +1041,27 @@ export function CircleConversationView({
                 )}
               </button>
 
-              <input
-                type="text"
-                value={inputText}
-                onChange={(e) => setInputText(e.target.value)}
-                placeholder={pendingVoiceFile ? 'Add a caption...' : 'Message'}
-                maxLength={1000}
-                disabled={isSending || isUploadingMedia}
-                className="flex-1 h-[38px] px-4 bg-white ring-[0.5px] ring-black/[0.1] rounded-full text-neutral-900 placeholder:text-neutral-400 text-[15px] focus:outline-none focus:ring-2 focus:ring-[#007AFF]/35 transition-shadow"
-              />
+              <div className="flex-1 min-w-0 h-[38px] bg-white ring-[0.5px] ring-black/[0.1] rounded-full focus-within:ring-2 focus-within:ring-[#007AFF]/35 transition-shadow flex items-center">
+                <input
+                  type="text"
+                  value={inputText}
+                  onChange={(e) => setInputText(e.target.value)}
+                  placeholder={pendingVoiceFile ? 'Add a caption...' : 'Message'}
+                  maxLength={1000}
+                  disabled={isSending || isUploadingMedia}
+                  className="flex-1 min-w-0 h-full pl-4 pr-1 bg-transparent text-neutral-900 placeholder:text-neutral-400 text-[15px] focus:outline-none"
+                />
+                <button
+                  id="btn-circle-open-sticker-gif-picker"
+                  type="button"
+                  onClick={() => setIsPickerOpen(true)}
+                  disabled={isSending || isUploadingMedia}
+                  aria-label="Stickers and GIFs"
+                  className="w-8 h-8 mr-1 rounded-full text-neutral-500 hover:text-[#007AFF] hover:bg-black/[0.04] flex items-center justify-center shrink-0 cursor-pointer transition-colors disabled:opacity-40"
+                >
+                  <Smile className="w-[18px] h-[18px] stroke-[2]" />
+                </button>
+              </div>
 
               {!isAdminOrMod && cooldownRemaining > 0 ? (
                 <div
@@ -1180,9 +1248,9 @@ export function CircleConversationView({
                     <button
                       type="button"
                       onClick={() => {
-                        navigator.clipboard
-                          ?.writeText(stripSilentMarker(contextMenuMsg.content || ''))
-                          .catch(() => {});
+                        const rawClean = stripSilentMarker(contextMenuMsg.content || '');
+                        const toCopy = parseStickerMessage(rawClean) || rawClean;
+                        navigator.clipboard?.writeText(toCopy).catch(() => {});
                         setContextMenuMsg(null);
                       }}
                       className="w-full h-11 px-4 flex items-center justify-between text-[15px] text-neutral-900 hover:bg-black/[0.04] transition-colors cursor-pointer"
@@ -1279,6 +1347,12 @@ export function CircleConversationView({
             setRoomSettingsError(null);
           }
         }}
+      />
+      <StickerGifPicker
+        isOpen={isPickerOpen}
+        onClose={() => setIsPickerOpen(false)}
+        onSelectSticker={handleSelectSticker}
+        onSelectGifFile={handleSelectGifFile}
       />
     </div>
   );

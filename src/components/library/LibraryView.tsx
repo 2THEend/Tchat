@@ -127,7 +127,11 @@ const LibraryGridTile: React.FC<{
             preload="metadata"
             muted
             playsInline
-            className="w-full h-full object-cover bg-black"
+            controlsList="nodownload"
+            disablePictureInPicture
+            draggable={false}
+            onContextMenu={(e) => e.preventDefault()}
+            className="w-full h-full object-cover bg-black select-none"
           />
           <span className="absolute inset-0 bg-black/15 flex items-center justify-center">
             <span className="w-8 h-8 rounded-full bg-white/90 text-neutral-900 flex items-center justify-center shadow">
@@ -141,6 +145,7 @@ const LibraryGridTile: React.FC<{
           alt={item.original_filename || 'Saved media'}
           loading="lazy"
           draggable={false}
+          onContextMenu={(e) => e.preventDefault()}
           referrerPolicy="no-referrer"
           className="w-full h-full object-cover select-none"
         />
@@ -627,15 +632,20 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
                 <video
                   src={viewer.url}
                   controls
+                  controlsList="nodownload"
+                  disablePictureInPicture={!canDownloadViewer}
                   autoPlay
                   playsInline
-                  className="w-full h-full max-w-[100vw] max-h-[100dvh] sm:max-w-[92vw] sm:max-h-[90vh] object-contain sm:rounded-2xl shadow-2xl bg-black"
+                  draggable={false}
+                  onContextMenu={(e) => e.preventDefault()}
+                  className="w-full h-full max-w-[100vw] max-h-[100dvh] sm:max-w-[92vw] sm:max-h-[90vh] object-contain sm:rounded-2xl shadow-2xl bg-black select-none"
                 />
               ) : (
                 <img
                   src={viewer.url}
                   alt={viewer.item.original_filename || 'Saved photo'}
                   draggable={false}
+                  onContextMenu={(e) => e.preventDefault()}
                   referrerPolicy="no-referrer"
                   className="w-full h-full max-w-[100vw] max-h-[100dvh] sm:max-w-[92vw] sm:max-h-[90vh] object-contain sm:rounded-2xl shadow-2xl select-none"
                 />

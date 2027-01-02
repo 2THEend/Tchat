@@ -1,5 +1,5 @@
 import React, { useState, useRef, useEffect, KeyboardEvent } from 'react';
-import { AlertCircle, Plus, Mic, X } from 'lucide-react';
+import { AlertCircle, Plus, Mic, Smile, X } from 'lucide-react';
 import { MAX_MESSAGE_LENGTH, validateTextMessageContent } from '../../domains/conversations/validation';
 import { validateMediaFile } from '../../domains/media/validation';
 import { uploadMediaFile } from '../../domains/media/mediaService';
@@ -8,10 +8,11 @@ import {
   storeConversationDraft,
   clearConversationDraft,
 } from '../../domains/conversations/conversationState';
-import { ReplyTarget, isPostReplyTarget } from '../../domains/groups/replyFormat';
+import { ReplyTarget, encodeStickerMessage, isPostReplyTarget } from '../../domains/groups/replyFormat';
 import { FeedMediaDraft } from '../../domains/feed/types';
 import { FeedVoiceRecorder } from '../feed/FeedVoiceRecorder';
 import { SendMessageButton } from '../shared/SendMessageButton';
+import { StickerGifPicker } from '../shared/StickerGifPicker';
 import { MediaAttachmentPreview } from './MediaAttachmentPreview';
 import { MediaCategory, TchatMediaAsset } from '../../domains/media/types';
 
@@ -59,6 +60,7 @@ export const MessageComposer: React.FC<MessageComposerProps> = ({
   const [allowRecipientSave, setAllowRecipientSave] = useState<boolean>(true);
   const [isUploadingMedia, setIsUploadingMedia] = useState<boolean>(false);
   const [isRecordingVoice, setIsRecordingVoice] = useState<boolean>(false);
+  const [isPickerOpen, setIsPickerOpen] = useState<boolean>(false);
 
   const textareaRef = useRef<HTMLTextAreaElement>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
@@ -102,6 +104,31 @@ export const MessageComposer: React.FC<MessageComposerProps> = ({
       setThumbnailUrl(url);
     } else {
       setThumbnailUrl(null);
+    }
+  };
+
+  const handleSelectGifFile = (file: File) => {
+    const validation = validateMediaFile(file);
+    if (!validation.isValid || !validation.mediaType) {
+      setValidationError(validation.error || 'Invalid GIF format.');
+      return;
+    }
+    if (thumbnailUrl) {
+      URL.revokeObjectURL(thumbnailUrl);
+    }
+    setValidationError(null);
+    setSelectedFile(file);
+    setSelectedMediaType(validation.mediaType);
+    setThumbnailUrl(URL.createObjectURL(file));
+  };
+
+  const handleSelectSticker = async (emoji: string) => {
+    if (isSending || isUploadingMedia || disabled) return;
+    setValidationError(null);
+    try {
+      await onSend(encodeStickerMessage(emoji));
+    } catch (err: any) {
+      setValidationError(err?.message || 'Failed to send sticker');
     }
   };
 
@@ -293,7 +320,7 @@ export const MessageComposer: React.FC<MessageComposerProps> = ({
           </button>
 
           {/* Rounded iOS Input Field */}
-          <div className="flex-1 min-w-0 relative rounded-[20px] bg-white ring-[0.5px] ring-black/[0.08] shadow-[0_1px_3px_rgba(0,0,0,0.04)] focus-within:ring-[#007AFF]/45 transition-all">
+          <div className="flex-1 min-w-0 relative rounded-[20px] bg-white ring-[0.5px] ring-black/[0.08] shadow-[0_1px_3px_rgba(0,0,0,0.04)] focus-within:ring-[#007AFF]/45 transition-all flex items-end">
             <textarea
               ref={textareaRef}
               id="message-input-textarea"
@@ -308,12 +335,23 @@ export const MessageComposer: React.FC<MessageComposerProps> = ({
               onKeyDown={handleKeyDown}
               disabled={disabled || isSending || isUploadingMedia}
               placeholder={selectedFile ? 'Add a caption...' : 'Message'}
-              className="w-full px-3.5 py-2 bg-transparent text-[15px] text-neutral-900 placeholder:text-neutral-400 focus:outline-none resize-none max-h-32 leading-snug disabled:opacity-50"
+              className="flex-1 min-w-0 pl-3.5 pr-1 py-2 bg-transparent text-[15px] text-neutral-900 placeholder:text-neutral-400 focus:outline-none resize-none max-h-32 leading-snug disabled:opacity-50"
             />
+
+            <button
+              id="btn-open-sticker-gif-picker"
+              type="button"
+              onClick={() => setIsPickerOpen(true)}
+              disabled={disabled || isSending || isUploadingMedia}
+              aria-label="Stickers and GIFs"
+              className="w-8 h-8 mb-[2px] mr-1 rounded-full text-neutral-500 hover:text-[#007AFF] hover:bg-black/[0.04] flex items-center justify-center shrink-0 cursor-pointer transition-colors disabled:opacity-40"
+            >
+              <Smile className="w-[18px] h-[18px] stroke-[2]" />
+            </button>
 
             {isNearLimit && (
               <div
-                className={`absolute right-3 bottom-1.5 text-[10px] tabular-nums ${
+                className={`absolute right-10 bottom-1.5 text-[10px] tabular-nums ${
                   isOverLimit ? 'text-[#FF3B30] font-semibold' : 'text-neutral-400'
                 }`}
               >
@@ -349,6 +387,13 @@ export const MessageComposer: React.FC<MessageComposerProps> = ({
           )}
         </div>
       )}
+
+      <StickerGifPicker
+        isOpen={isPickerOpen}
+        onClose={() => setIsPickerOpen(false)}
+        onSelectSticker={handleSelectSticker}
+        onSelectGifFile={handleSelectGifFile}
+      />
     </footer>
   );
 };

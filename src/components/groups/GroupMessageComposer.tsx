@@ -1,12 +1,13 @@
 import React, { useState, useRef, useEffect, ChangeEvent, KeyboardEvent } from 'react';
-import { Paperclip, AlertCircle, X, Lock, Mic } from 'lucide-react';
+import { Paperclip, AlertCircle, X, Lock, Mic, Smile } from 'lucide-react';
 import { GroupLifecycleStatus, GroupMessageMedia } from '../../domains/groups/types';
 import { MediaAttachmentPreview } from '../conversations/MediaAttachmentPreview';
 import { FeedVoiceRecorder } from '../feed/FeedVoiceRecorder';
 import { SendMessageButton } from '../shared/SendMessageButton';
+import { StickerGifPicker } from '../shared/StickerGifPicker';
 import { FeedMediaDraft } from '../../domains/feed/types';
 import { validateMediaFile } from '../../domains/media/validation';
-import { ReplyTarget } from '../../domains/groups/replyFormat';
+import { ReplyTarget, encodeStickerMessage } from '../../domains/groups/replyFormat';
 
 interface GroupMessageComposerProps {
   groupId: string;
@@ -40,6 +41,7 @@ export const GroupMessageComposer: React.FC<GroupMessageComposerProps> = ({
   const [allowRecipientSave, setAllowRecipientSave] = useState<boolean>(true);
   const [isSending, setIsSending] = useState<boolean>(false);
   const [isRecordingVoice, setIsRecordingVoice] = useState<boolean>(false);
+  const [isPickerOpen, setIsPickerOpen] = useState<boolean>(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
 
   const fileInputRef = useRef<HTMLInputElement>(null);
@@ -116,6 +118,34 @@ export const GroupMessageComposer: React.FC<GroupMessageComposerProps> = ({
       setFilePreviewUrl(URL.createObjectURL(file));
     } else {
       setFilePreviewUrl(null);
+    }
+  };
+
+  const handleSelectGifFile = (file: File) => {
+    const validation = validateMediaFile(file);
+    if (!validation.isValid) {
+      setErrorMessage(validation.error || 'Invalid GIF file');
+      return;
+    }
+    if (filePreviewUrl) {
+      URL.revokeObjectURL(filePreviewUrl);
+    }
+    setErrorMessage(null);
+    setSelectedFile(file);
+    setFilePreviewUrl(URL.createObjectURL(file));
+  };
+
+  const handleSelectSticker = async (emoji: string) => {
+    if (isSending || cooldownRemaining > 0) return;
+    setErrorMessage(null);
+    setIsSending(true);
+    try {
+      const sendRes = await onSendMessage(encodeStickerMessage(emoji));
+      if (sendRes.error) setErrorMessage(sendRes.error);
+    } catch (err: any) {
+      setErrorMessage(err?.message || 'Failed to send sticker.');
+    } finally {
+      setIsSending(false);
     }
   };
 
@@ -298,7 +328,7 @@ export const GroupMessageComposer: React.FC<GroupMessageComposerProps> = ({
           </button>
 
           {/* Pill Textarea */}
-          <div className="flex-1 min-w-0 relative">
+          <div className="flex-1 min-w-0 relative rounded-[20px] bg-white ring-[0.5px] ring-black/[0.1] focus-within:ring-2 focus-within:ring-[#007AFF]/35 transition-shadow flex items-end">
             <textarea
               ref={textareaRef}
               id="group-message-input"
@@ -309,8 +339,18 @@ export const GroupMessageComposer: React.FC<GroupMessageComposerProps> = ({
               rows={1}
               maxLength={MAX_MESSAGE_LENGTH}
               disabled={isSending}
-              className="block w-full resize-none px-4 py-[8px] rounded-[20px] bg-white ring-[0.5px] ring-black/[0.1] text-neutral-900 placeholder:text-neutral-400 text-[15px] focus:outline-none focus:ring-2 focus:ring-[#007AFF]/35 transition-shadow leading-[1.35] disabled:opacity-50"
+              className="flex-1 min-w-0 resize-none pl-4 pr-1 py-[8px] bg-transparent text-neutral-900 placeholder:text-neutral-400 text-[15px] focus:outline-none leading-[1.35] disabled:opacity-50"
             />
+            <button
+              id="btn-group-open-sticker-gif-picker"
+              type="button"
+              onClick={() => setIsPickerOpen(true)}
+              disabled={isSending}
+              aria-label="Stickers and GIFs"
+              className="w-8 h-8 mb-[3px] mr-1 rounded-full text-neutral-500 hover:text-[#007AFF] hover:bg-black/[0.04] flex items-center justify-center shrink-0 cursor-pointer transition-colors disabled:opacity-40"
+            >
+              <Smile className="w-[18px] h-[18px] stroke-[2]" />
+            </button>
           </div>
 
           {/* Right Action: Cooldown pill, Mic when empty, Send otherwise */}
@@ -349,6 +389,13 @@ export const GroupMessageComposer: React.FC<GroupMessageComposerProps> = ({
           )}
         </div>
       )}
+
+      <StickerGifPicker
+        isOpen={isPickerOpen}
+        onClose={() => setIsPickerOpen(false)}
+        onSelectSticker={handleSelectSticker}
+        onSelectGifFile={handleSelectGifFile}
+      />
     </div>
   );
 };

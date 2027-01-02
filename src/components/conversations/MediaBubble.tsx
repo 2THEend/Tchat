@@ -426,6 +426,7 @@ export const MediaBubble: React.FC<MediaBubbleProps> = ({
                   src={signedUrl}
                   controls
                   controlsList="nodownload"
+                  disablePictureInPicture={!canDownload}
                   autoPlay
                   playsInline
                   draggable={false}
@@ -485,6 +486,7 @@ export const MediaBubble: React.FC<MediaBubbleProps> = ({
               playsInline
               preload="metadata"
               controlsList="nodownload"
+              disablePictureInPicture={!canDownload}
               draggable={false}
               onContextMenu={(e) => e.preventDefault()}
               onClick={() => setIsModalOpen(true)}

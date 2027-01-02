@@ -19,6 +19,7 @@ import {
   ReplyTarget,
   getReplyPreviewText,
   parseReplyMessage,
+  parseStickerMessage,
   isSilentMessage,
   stripSilentMarker,
 } from '../../domains/groups/replyFormat';
@@ -252,7 +253,8 @@ export const MessageList: React.FC<MessageListProps> = ({
         const cleanRawText = stripSilentMarker(rawText);
         const parsedReply = parseReplyMessage(cleanRawText);
         const bodyText = parsedReply ? parsedReply.body : cleanRawText;
-        const hasText = Boolean(bodyText && bodyText.trim().length > 0);
+        const stickerEmoji = parseStickerMessage(bodyText);
+        const hasText = Boolean(bodyText && bodyText.trim().length > 0 && !stickerEmoji);
 
         const prevMsg = index > 0 ? messages[index - 1] : null;
         const nextMsg = index < messages.length - 1 ? messages[index + 1] : null;
@@ -411,8 +413,26 @@ export const MessageList: React.FC<MessageListProps> = ({
                 </div>
               )}
 
-              {/* Text / Quoted Reply Bubble */}
-              {(hasText || parsedReply) && (
+              {/* Text / Quoted Reply / Sticker Bubble */}
+              {stickerEmoji ? (
+                <div className={`flex flex-col gap-1 ${isMine ? 'items-end' : 'items-start'}`}>
+                  {parsedReply && (
+                    <div className="px-3 py-1.5 rounded-[14px] bg-white ring-[0.5px] ring-black/[0.07] text-[12px] text-neutral-600 max-w-[220px]">
+                      <p className="font-semibold text-[11px] text-[#007AFF] truncate">
+                        {parsedReply.senderName}
+                      </p>
+                      <p className="truncate">{parsedReply.preview}</p>
+                    </div>
+                  )}
+                  <span
+                    role="img"
+                    aria-label="Sticker"
+                    className="text-[56px] leading-none py-1 px-1 select-none drop-shadow-[0_2px_6px_rgba(0,0,0,0.08)]"
+                  >
+                    {stickerEmoji}
+                  </span>
+                </div>
+              ) : (hasText || parsedReply) && (
                 <div
                   className={`px-3.5 py-2 rounded-[20px] text-[15px] leading-[1.35] break-words shadow-[0_1px_2px_rgba(0,0,0,0.04)] ${
                     isMine
@@ -576,7 +596,8 @@ export const MessageList: React.FC<MessageListProps> = ({
                     onClick={() => {
                       const cleaned = stripSilentMarker(contextMenu.message.content || '');
                       const parsed = parseReplyMessage(cleaned);
-                      const textToCopy = parsed ? parsed.body : cleaned;
+                      const rawBody = parsed ? parsed.body : cleaned;
+                      const textToCopy = parseStickerMessage(rawBody) || rawBody;
                       navigator.clipboard?.writeText(textToCopy).catch(() => {});
                       setContextMenu(null);
                     }}

@@ -9,6 +9,7 @@ import { saveGroupMediaAsset } from '../../domains/groups/groupsService';
 import {
   ReplyTarget,
   parseReplyMessage,
+  parseStickerMessage,
   getReplyPreviewText,
   isSilentMessage,
   stripSilentMarker,
@@ -143,7 +144,8 @@ export const GroupMessageBubble: React.FC<GroupMessageBubbleProps> = ({
   const cleanContent = stripSilentMarker(rawContent);
   const parsedReply = parseReplyMessage(cleanContent);
   const displayContent = parsedReply ? parsedReply.body : cleanContent;
-  const hasText = Boolean(displayContent && displayContent.trim().length > 0);
+  const stickerEmoji = parseStickerMessage(displayContent);
+  const hasText = Boolean(displayContent && displayContent.trim().length > 0 && !stickerEmoji);
   const hasActiveMedia = Boolean(
     message.media && !isMediaExpired(message.media.expires_at, message.media.is_saved)
   );
@@ -237,9 +239,10 @@ export const GroupMessageBubble: React.FC<GroupMessageBubbleProps> = ({
   };
 
   const handleCopy = async () => {
-    if (!hasText) return;
+    const copyVal = stickerEmoji || displayContent;
+    if (!copyVal) return;
     try {
-      await navigator.clipboard.writeText(displayContent);
+      await navigator.clipboard.writeText(copyVal);
       setCopied(true);
       setTimeout(() => {
         setIsMenuOpen(false);
@@ -526,7 +529,25 @@ export const GroupMessageBubble: React.FC<GroupMessageBubbleProps> = ({
             </div>
           )}
 
-          {(hasText || parsedReply) && (
+          {stickerEmoji ? (
+            <div className={`flex flex-col gap-1 ${isMine ? 'items-end' : 'items-start'}`}>
+              {parsedReply && (
+                <div className="px-3 py-1.5 rounded-[14px] bg-white ring-[0.5px] ring-black/[0.07] text-[12px] text-neutral-600 max-w-[220px]">
+                  <p className="font-semibold text-[11px] text-[#007AFF] truncate">
+                    {parsedReply.senderName}
+                  </p>
+                  <p className="truncate">{parsedReply.preview}</p>
+                </div>
+              )}
+              <span
+                role="img"
+                aria-label="Sticker"
+                className="text-[56px] leading-none py-1 px-1 select-none drop-shadow-[0_2px_6px_rgba(0,0,0,0.08)]"
+              >
+                {stickerEmoji}
+              </span>
+            </div>
+          ) : (hasText || parsedReply) && (
             <div
               className={`px-3.5 py-2 rounded-[20px] text-[15px] leading-[1.38] break-words select-none ${
                 isMine

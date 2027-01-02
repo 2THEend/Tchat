@@ -220,7 +220,7 @@ export const GroupMediaBubble: React.FC<GroupMediaBubbleProps> = ({
               }}
               onPointerDown={(e) => e.stopPropagation()}
               onPointerUp={(e) => e.stopPropagation()}
-              onContextMenu={(e) => e.stopPropagation()}
+              onContextMenu={(e) => e.preventDefault()}
             >
               {/* Safe-area Top Bar: × · status · ••• */}
               <div
@@ -334,9 +334,13 @@ export const GroupMediaBubble: React.FC<GroupMediaBubbleProps> = ({
                   <video
                     src={signedUrl}
                     controls
+                    controlsList="nodownload"
+                    disablePictureInPicture={!canDownload}
                     autoPlay
                     playsInline
-                    className={`object-contain sm:rounded-2xl shadow-2xl bg-black transition-transform duration-200 ${
+                    draggable={false}
+                    onContextMenu={(e) => e.preventDefault()}
+                    className={`object-contain sm:rounded-2xl shadow-2xl bg-black transition-transform duration-200 select-none ${
                       isRotated
                         ? 'rotate-90 max-w-[100dvh] max-h-[100vw] w-auto h-auto'
                         : 'w-full h-full max-w-[100vw] max-h-[100dvh] sm:max-w-[92vw] sm:max-h-[90vh]'
@@ -377,6 +381,7 @@ export const GroupMediaBubble: React.FC<GroupMediaBubbleProps> = ({
               src={signedUrl}
               alt="Shared photo"
               draggable={false}
+              onContextMenu={(e) => e.preventDefault()}
               onClick={() => setIsModalOpen(true)}
               className="max-h-72 w-auto min-w-[120px] object-cover cursor-pointer select-none block"
               referrerPolicy="no-referrer"
@@ -387,8 +392,12 @@ export const GroupMediaBubble: React.FC<GroupMediaBubbleProps> = ({
               src={signedUrl}
               playsInline
               preload="metadata"
+              controlsList="nodownload"
+              disablePictureInPicture={!canDownload}
+              draggable={false}
+              onContextMenu={(e) => e.preventDefault()}
               onClick={() => setIsModalOpen(true)}
-              className="w-60 sm:w-64 max-h-64 object-cover bg-black cursor-pointer block"
+              className="w-60 sm:w-64 max-h-64 object-cover bg-black cursor-pointer block select-none"
             />
           ) : (
             <div className="w-56 h-40 bg-neutral-100 flex items-center justify-center text-neutral-400 text-[12px]">

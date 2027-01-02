@@ -16,6 +16,8 @@ export interface ParsedReply {
 const MAX_PREVIEW_LEN = 90;
 const POST_REPLY_SUFFIX = ' · Post';
 const SILENT_MARKER = '[[quiet]]';
+const STICKER_PREFIX = '[[sticker:';
+const STICKER_SUFFIX = ']]';
 
 function sanitizeSingleLine(text: string): string {
   return text.replace(/\s+/g, ' ').trim();
@@ -40,6 +42,22 @@ export function encodeSilentMessage(content: string): string {
   return clean.length > 0 ? `${SILENT_MARKER}\n${clean}` : SILENT_MARKER;
 }
 
+export function encodeStickerMessage(emoji: string): string {
+  const clean = emoji.trim();
+  return `${STICKER_PREFIX}${clean}${STICKER_SUFFIX}`;
+}
+
+export function parseStickerMessage(rawContent: string | null | undefined): string | null {
+  if (!rawContent) return null;
+  const cleaned = stripSilentMarker(rawContent).trim();
+  if (!cleaned.startsWith(STICKER_PREFIX) || !cleaned.endsWith(STICKER_SUFFIX)) {
+    return null;
+  }
+  const inner = cleaned.slice(STICKER_PREFIX.length, -STICKER_SUFFIX.length).trim();
+  if (!inner || inner.length > 32 || inner.includes('\n')) return null;
+  return inner;
+}
+
 export interface ReplyPreviewMessageLike {
   content?: string | null;
   media?: {
@@ -52,6 +70,10 @@ export function getReplyPreviewText(message: GroupMessage | ReplyPreviewMessageL
   const cleaned = stripSilentMarker(message.content || '');
   const parsed = parseReplyMessage(cleaned);
   const rawBody = parsed ? parsed.body : cleaned;
+  const sticker = parseStickerMessage(rawBody);
+  if (sticker) {
+    return `${sticker} Sticker`;
+  }
   const clean = sanitizeSingleLine(rawBody);
 
   if (clean.length > 0) {
@@ -118,8 +140,15 @@ export function formatConversationPreview(
   const stripped = stripSilentMarker(preview);
   if (!stripped.trim()) return isSilentMessage(preview) ? 'Quiet attachment' : fallback;
 
+  const topSticker = parseStickerMessage(stripped);
+  if (topSticker) {
+    return `${topSticker} Sticker`;
+  }
+
   const parsed = parseReplyMessage(stripped);
   if (parsed) {
+    const replySticker = parseStickerMessage(parsed.body);
+    if (replySticker) return `${replySticker} Sticker`;
     const cleanBody = sanitizeSingleLine(parsed.body);
     if (cleanBody) return cleanBody;
     return parsed.isPostReply ? 'Replied to a post' : `Replied to ${parsed.senderName}`;
