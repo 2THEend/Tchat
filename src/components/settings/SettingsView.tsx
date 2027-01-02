@@ -25,6 +25,7 @@ import {
   Palette,
   Lock,
   UserRound,
+  Trash2,
 } from 'lucide-react';
 import { User } from '@supabase/supabase-js';
 import { TchatProfile } from '../../domains/identity/types';
@@ -48,6 +49,8 @@ import {
 import { setPresenceSharingEnabled } from '../../domains/presence/presenceService';
 import { LegalModal } from '../auth/LegalModal';
 import { ChangePasswordSheet } from './ChangePasswordSheet';
+import { ChangeEmailSheet } from './ChangeEmailSheet';
+import { DeleteAccountSheet } from './DeleteAccountSheet';
 import { FocusModeSheet } from './FocusModeSheet';
 import { formatFocusUntilLabel, useFocusMode } from '../../domains/focus/focusService';
 import { PWAInstallButton } from '../pwa/PWAInstallButton';
@@ -143,6 +146,8 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
 
   const [showConfirmSignOut, setShowConfirmSignOut] = useState(false);
   const [showChangePassword, setShowChangePassword] = useState(false);
+  const [showChangeEmail, setShowChangeEmail] = useState(false);
+  const [showDeleteAccount, setShowDeleteAccount] = useState(false);
   const [showFocusMode, setShowFocusMode] = useState(false);
   const [legalDoc, setLegalDoc] = useState<LegalDocumentType | null>(null);
   const { focus } = useFocusMode();
@@ -796,9 +801,14 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
 
         {/* Sub-screen: Account */}
         {activeSection === 'account' && (
-          <section className="space-y-1.5">
+          <section className="space-y-4">
             <div className="rounded-[22px] ios-tile overflow-hidden divide-y divide-black/[0.06]">
-              <div className="px-4 py-3.5 flex items-center justify-between gap-3">
+              <button
+                id="btn-settings-change-email"
+                type="button"
+                onClick={() => setShowChangeEmail(true)}
+                className="w-full px-4 py-3.5 flex items-center justify-between gap-3 text-left hover:bg-black/[0.015] transition-colors cursor-pointer"
+              >
                 <div className="flex items-center gap-3 shrink-0">
                   <div className="w-8 h-8 rounded-[9px] bg-neutral-100 flex items-center justify-center text-neutral-600">
                     <Mail className="w-4 h-4 stroke-[2]" />
@@ -807,10 +817,13 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                     Email
                   </span>
                 </div>
-                <span className="text-[14px] text-neutral-500 truncate min-w-0 text-right">
-                  {user.email || 'Not linked'}
-                </span>
-              </div>
+                <div className="flex items-center gap-1.5 min-w-0">
+                  <span className="text-[14px] text-neutral-500 truncate min-w-0 text-right">
+                    {user.email || 'Not linked'}
+                  </span>
+                  <ChevronRight className="w-4 h-4 text-neutral-400 shrink-0" />
+                </div>
+              </button>
 
               <button
                 id="btn-settings-change-password"
@@ -849,6 +862,30 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                   </div>
                 </div>
               )}
+            </div>
+
+            <div className="rounded-[22px] ios-tile overflow-hidden">
+              <button
+                id="btn-settings-delete-account"
+                type="button"
+                onClick={() => setShowDeleteAccount(true)}
+                className="w-full px-4 py-3.5 flex items-center justify-between gap-3 text-left hover:bg-rose-50/70 transition-colors cursor-pointer"
+              >
+                <div className="flex items-center gap-3 min-w-0">
+                  <div className="w-8 h-8 rounded-[9px] bg-[#FF3B30]/12 flex items-center justify-center text-[#FF3B30] shrink-0">
+                    <Trash2 className="w-4 h-4 stroke-[2]" />
+                  </div>
+                  <div className="min-w-0">
+                    <div className="text-[15.5px] font-medium text-[#FF3B30]">
+                      Delete account
+                    </div>
+                    <div className="text-[12.5px] text-neutral-500 truncate">
+                      Permanently remove your profile and data
+                    </div>
+                  </div>
+                </div>
+                <ChevronRight className="w-4 h-4 text-[#FF3B30]/60 shrink-0" />
+              </button>
             </div>
           </section>
         )}
@@ -962,6 +999,21 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
       <ChangePasswordSheet
         isOpen={showChangePassword}
         onClose={() => setShowChangePassword(false)}
+      />
+
+      {/* Change Email Sheet */}
+      <ChangeEmailSheet
+        isOpen={showChangeEmail}
+        currentEmail={user.email}
+        onClose={() => setShowChangeEmail(false)}
+      />
+
+      {/* Delete Account Sheet */}
+      <DeleteAccountSheet
+        isOpen={showDeleteAccount}
+        user={user}
+        onClose={() => setShowDeleteAccount(false)}
+        onDeleted={onSignOut}
       />
 
       {/* Focus Mode Sheet */}
